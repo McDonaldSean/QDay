@@ -111,6 +111,7 @@ public class ReportModelTests
         Assert.Single(ReportWriters.All, w => w is CsvReportWriter);
         Assert.Single(ReportWriters.All, w => w is MarkdownReportWriter);
         Assert.Single(ReportWriters.All, w => w is SarifReportWriter);
+        Assert.Single(ReportWriters.All, w => w is CycloneDxReportWriter);
         Assert.All(ReportWriters.All, w => Assert.Same(w, ReportWriters.Find(w.Format)));
     }
 }
