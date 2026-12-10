@@ -34,6 +34,13 @@ internal static class AzureErrors
     /// what a bug in QDay's own code throws. A caller must therefore use this method only in a <c>catch</c> whose <c>try</c> block holds nothing but the
     /// SDK call and trivial statements, so that a bug in QDay's own logic is not mistaken for a bad answer from the service.
     /// </para>
+    /// <para>
+    /// Only an <see cref="OperationCanceledException"/> (or an aggregate of only those) is recognised as the caller's cancellation here. When the caller
+    /// cancelled while a request was in flight, what comes back can be anything else: an <see cref="IOException"/> from the torn-down connection, or an
+    /// <see cref="AuthenticationFailedException"/> from a credential that wraps the cancellation. This method maps those like any other failure, and it runs in
+    /// exception filters, so it does not throw. A caller therefore checks its token first: the first statement of every <c>catch</c> that goes through this method
+    /// is <c>cancellationToken.ThrowIfCancellationRequested()</c>, so that a caller that cancelled gets the cancellation and not a skipped entry.
+    /// </para>
     /// </summary>
     /// <param name="exception">The exception to map.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
