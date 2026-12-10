@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/QDay.AppHost/QDay.AppHost.csproj" />
+    <Project Path="src/QDay.Azure/QDay.Azure.csproj" />
+    <Project Path="src/QDay.Cli/QDay.Cli.csproj" />
+    <Project Path="src/QDay.Core/QDay.Core.csproj" />
+    <Project Path="src/QDay.MockAzure/QDay.MockAzure.csproj" />
+    <Project Path="src/QDay.Reporting/QDay.Reporting.csproj" />
+    <Project Path="src/QDay.ServiceDefaults/QDay.ServiceDefaults.csproj" />
+    <Project Path="src/QDay.Worker/QDay.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/QDay.Azure.Tests/QDay.Azure.Tests.csproj" />
+    <Project Path="tests/QDay.Cli.Tests/QDay.Cli.Tests.csproj" />
+    <Project Path="tests/QDay.Core.Tests/QDay.Core.Tests.csproj" />
+    <Project Path="tests/QDay.MockAzure.Tests/QDay.MockAzure.Tests.csproj" />
+    <Project Path="tests/QDay.Reporting.Tests/QDay.Reporting.Tests.csproj" />
+  </Folder>
+</Solution>
