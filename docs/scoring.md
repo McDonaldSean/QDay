@@ -1,0 +1,144 @@
+# How QDay scores findings
+
+This page explains how QDay turns what it finds into a score and a priority, so that you
+can decide what to migrate first. It is written for the person who has to make that call.
+
+## What a finding is
+
+QDay inventories cryptographic assets: certificates, keys and (in later phases) protocol
+settings. For each asset it records which algorithms are in use and what each one does for
+the asset (its role: public key, signature, key exchange, encryption, key wrap, integrity).
+
+A finding is raised when an asset uses an algorithm that a future quantum computer
+weakens or breaks, or that QDay cannot classify. Algorithms that are safe against quantum
+attack produce no finding. Each algorithm is placed in one of these classes:
+
+- **Vulnerable**: broken outright by Shor's algorithm (RSA, DSA, Diffie-Hellman, elliptic
+  curves, EdDSA, X25519, X448), at any key size.
+- **Weakened**: its security margin shrinks under Grover's algorithm (AES-128, 3DES).
+- **Transitional**: a hybrid of a classical and a post-quantum algorithm.
+- **Unknown**: QDay does not recognise it, so a person has to look.
+- **Safe**: post-quantum algorithms, and symmetric algorithms with enough margin
+  (AES-192, AES-256, ChaCha20).
+
+## The two exposure types
+
+Every finding has an exposure: what an attacker with a quantum computer could do.
+
+- **Confidentiality**: the attacker can read data. This applies to key exchange,
+  encryption and key wrapping.
+- **Authentication**: the attacker can forge a signature or impersonate someone. This
+  applies to signatures, certificates and the other roles.
+
+Confidentiality outranks authentication because of "harvest now, decrypt later". An
+attacker can record encrypted traffic or stored ciphertext today and decrypt it years from
+now, once a capable quantum computer exists. Data that must stay secret for a long time is
+already exposed to that attack. Authentication has no equivalent: a forged signature is
+only useful once the quantum computer exists, so you can still replace the algorithm
+before then. That is why, by default, the confidentiality weight is three times the authentication
+weight.
+
+## How the score is built
+
+The score is a sum of factors, clamped to the range 0 to 100. Every finding lists the
+factors that produced it, in the order they were applied, so you can see why it scored
+what it did.
+
+1. A base factor for the class of the algorithm (Vulnerable, Unknown, Weakened or
+   Transitional).
+2. An exposure factor: Confidentiality or Authentication.
+3. For certificates only: CertificateAuthority when the certificate is a certificate
+   authority, ValidBeyondHorizon when it is valid after 31 December of the horizon year,
+   and Expired when its end date has already passed.
+
+### Weights
+
+All values can be changed by passing a different `ScoringWeights` to the scanner. The
+numbers below are the defaults.
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| VulnerableAlgorithm | 40 | Base points for an algorithm that Shor's algorithm breaks. |
+| UnknownAlgorithm | 20 | Base points for an algorithm QDay does not recognise. |
+| WeakenedAlgorithm | 10 | Base points for an algorithm whose margin Grover's algorithm reduces. |
+| TransitionalAlgorithm | 5 | Base points for a hybrid of a classical and a post-quantum algorithm. |
+| ConfidentialityExposure | 30 | Added when the algorithm protects secrecy (key exchange, encryption, key wrap). |
+| AuthenticationExposure | 10 | Added when the algorithm protects identity (signatures, certificates, other roles). |
+| CertificateAuthority | 15 | Added for a certificate authority, because its key vouches for other certificates. |
+| ValidBeyondHorizon | 15 | Added when a certificate stays valid after 31 December of the horizon year. |
+| Expired | -30 | Added (it is negative) when a certificate's end date has passed. |
+| HorizonYear | 2030 | The year used by ValidBeyondHorizon. It is a year, not points. |
+| CriticalThreshold | 80 | Lowest score that is Critical. |
+| HighThreshold | 60 | Lowest score that is High. |
+| MediumThreshold | 40 | Lowest score that is Medium. |
+| LowThreshold | 20 | Lowest score that is Low. |
+
+### From score to priority
+
+The priority is the highest threshold the score reaches:
+
+- 80 or more: Critical
+- 60 to 79: High
+- 40 to 59: Medium
+- 20 to 39: Low
+- below 20: Info
+
+A score exactly on a threshold gets that threshold's priority.
+
+## Certificates in phase 1
+
+Certificate findings are decided by the first rule that matches, and an asset gets at
+most one:
+
+1. QDAY1001: the certificate's public key is Vulnerable.
+2. QDAY1002: the public key is not Vulnerable, but the signature on the certificate is.
+3. QDAY1003: the public key or the signature is Unknown.
+4. QDAY1004: the public key or the signature is Transitional.
+
+Every other asset gets one finding per algorithm use that is not Safe: QDAY2001
+(Vulnerable), QDAY2002 (Weakened), QDAY2003 (Unknown) or QDAY2004 (Transitional).
+
+In phase 1 every certificate finding has Authentication exposure. A certificate on its own
+does not tell QDay whether its key also protects confidentiality (for example, whether it
+sits behind a TLS key exchange that records can be decrypted from). Calling it
+Confidentiality without that evidence would overstate the risk. Later phases will read
+protocol data and refine this. Until then, a certificate whose key is also used for
+encryption may deserve more urgency than its score suggests.
+
+## Worked examples
+
+**A root certificate authority with an RSA-2048 key, valid until 2040 and not yet expired.**
+The key is Vulnerable (QDAY1001).
+
+- VulnerableAlgorithm: 40
+- AuthenticationExposure: 10
+- CertificateAuthority: 15
+- ValidBeyondHorizon: 15
+- Total: 80, which is Critical.
+
+**An RSA-2048 key used to wrap other keys, on an asset that is not a certificate.** The
+algorithm is Vulnerable (QDAY2001) and the role is key wrap, so the exposure is
+Confidentiality.
+
+- VulnerableAlgorithm: 40
+- ConfidentialityExposure: 30
+- Total: 70, which is High.
+
+If a certificate with the first example's key had already expired, Expired (-30) would
+bring its score down to 50, which is Medium. An expired certificate can still matter if
+something keeps trusting it, which is why it is reduced rather than dropped.
+
+## What the score does not tell you
+
+- It is a ranking aid, not a measurement of risk. It does not know how long your data must
+  stay secret, how much of it there is, or how likely an attacker is to have it.
+- It does not model when a capable quantum computer will exist.
+- It does not know whether you can change the asset. Each finding carries a
+  remediability flag (customer-controlled or provider-controlled), which is separate from
+  the score. A provider-controlled finding may score high but need a request to the
+  provider, not a change by you.
+- The default weights are judgement, not research. Change them if your situation differs.
+- A clean scan is not a clean estate. QDay reads cloud control-plane configuration only. It
+  does not inspect traffic, application code, data stored in your resources, or anything
+  outside the scopes and permissions it was given. Resources it could not read are
+  reported as skipped, and an algorithm QDay cannot see produces no finding.
