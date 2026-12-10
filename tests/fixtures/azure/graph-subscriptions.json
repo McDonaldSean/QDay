@@ -5,20 +5,20 @@
     "url": "https://management.azure.com/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01",
     "authenticated": true,
     "body": {
-      "options": {
-        "resultFormat": "objectArray"
-      },
       "subscriptions": [
         "11111111-1111-1111-1111-111111111111"
       ],
-      "query": "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId, name, tenantId, state = tostring(properties.state) | order by subscriptionId asc"
+      "query": "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId, name, tenantId, state = tostring(properties.state) | order by subscriptionId asc",
+      "options": {
+        "resultFormat": "objectArray"
+      }
     }
   },
   "response": {
     "status": 200,
     "headers": {
       "Content-Type": "application/json; charset=utf-8",
-      "x-ms-user-quota-remaining": "11",
+      "x-ms-user-quota-remaining": "9",
       "x-ms-user-quota-resets-after": "00:00:05"
     },
     "body": {

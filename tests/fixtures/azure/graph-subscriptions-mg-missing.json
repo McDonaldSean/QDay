@@ -1,0 +1,37 @@
+{
+  "name": "graph-subscriptions-mg-missing",
+  "request": {
+    "method": "POST",
+    "url": "https://management.azure.com/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01",
+    "authenticated": true,
+    "body": {
+      "managementGroups": [
+        "qday-does-not-exist"
+      ],
+      "query": "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId, name, tenantId, state = tostring(properties.state) | order by subscriptionId asc",
+      "options": {
+        "resultFormat": "objectArray"
+      }
+    }
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "x-ms-user-quota-remaining": "7",
+      "x-ms-user-quota-resets-after": "00:00:05"
+    },
+    "body": {
+      "error": {
+        "code": "BadRequest",
+        "message": "Please provide below info when asking for support: timestamp = 2026-12-10T05:47:03.9966328Z, correlationId = 00000000-0000-0000-0000-000000000003.",
+        "details": [
+          {
+            "code": "ManagementGroupsNotFoundInTenant",
+            "message": "The provided management groups not found in the tenant. Given: 'qday-does-not-exist'."
+          }
+        ]
+      }
+    }
+  }
+}

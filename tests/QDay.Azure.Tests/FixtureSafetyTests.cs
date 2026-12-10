@@ -38,6 +38,7 @@ public partial class FixtureSafetyTests
         "kv-qday-rbac.vault.azure.net",
         "kv-qday-policy.vault.azure.net",
         "kv-qday-firewall.vault.azure.net",
+        "kv-qday-private.vault.azure.net",
         "kv-qday-missing.vault.azure.net",
         "vault.azure.net",
         "login.microsoftonline.com",
