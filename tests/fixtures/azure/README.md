@@ -40,9 +40,9 @@ run them again, so the fixtures stay what Azure really returned.
 | Files | Content |
 | --- | --- |
 | `arm-*` | Resource Manager: the subscription list, one subscription, a subscription that does not exist, the tenant list. |
-| `graph-*` | Resource Graph: the Key Vaults of the subscription (in one page and in pages of two), the subscription as a resource container, the two resource types that the sandbox does not hold, and a query that is refused. |
+| `graph-*` | Resource Graph: the Key Vaults of the subscription (in one page, in pages of two, and in one query that also names a subscription the caller cannot see), the subscription as a resource container (by subscription, by management group and for a management group that does not exist), the two resource types that the sandbox does not hold, and a query that is refused. |
 | `kv-main-*` | A vault that can be read: the certificate list (in one page and in pages of five), every certificate, its versions, a certificate that does not exist and an unknown API version. |
-| `kv-rbac-*`, `kv-policy-*`, `kv-firewall-*` | Three vaults that refuse access: no role, no access policy, and a firewall. |
+| `kv-rbac-*`, `kv-policy-*`, `kv-firewall-*`, `kv-private-*` | Four vaults that refuse access: no role (`ForbiddenByRbac`), no access policy (`AccessDenied`), a firewall (`ForbiddenByFirewall`), and public network access disabled for a caller that has a role (`ForbiddenByConnection`). |
 | `kv-missing-host` | A vault name that does not resolve. |
 
 The certificates are throwaway test certificates under the reserved name `qday-sandbox.example`.
@@ -59,7 +59,7 @@ Nothing in these files identifies a real subscription.
 | Caller object ID | `33333333-3333-3333-3333-333333333333` |
 | Caller application ID | `44444444-4444-4444-4444-444444444444` |
 | Any other GUID | `00000000-0000-0000-0000-00000000000N` |
-| Vault names | `kv-qday-main`, `kv-qday-rbac`, `kv-qday-policy`, `kv-qday-firewall`, `kv-qday-missing` |
+| Vault names | `kv-qday-main`, `kv-qday-rbac`, `kv-qday-policy`, `kv-qday-firewall`, `kv-qday-private`, `kv-qday-missing` |
 | Resource group names | `rg-qday-main`, `rg-qday-sandbox` |
 | Certificate version IDs | `0000000000000000000000000000000N` |
 | Subscription and tenant names, tenant domain | `QDay Fixture Subscription`, `QDay Fixture Tenant`, `qdayfixture.onmicrosoft.com` |

@@ -5,14 +5,14 @@
     "url": "https://management.azure.com/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01",
     "authenticated": true,
     "body": {
-      "options": {
-        "resultFormat": "objectArray",
-        "$top": 2
-      },
       "subscriptions": [
         "11111111-1111-1111-1111-111111111111"
       ],
-      "query": "resources | where type =~ 'microsoft.keyvault/vaults' | project id, name, location, resourceGroup, subscriptionId, tenantId, vaultUri = tostring(properties.vaultUri), enableRbacAuthorization = tobool(properties.enableRbacAuthorization), publicNetworkAccess = tostring(properties.publicNetworkAccess), networkDefaultAction = tostring(properties.networkAcls.defaultAction) | order by id asc"
+      "query": "resources | where type =~ 'microsoft.keyvault/vaults' | project id, name, location, resourceGroup, subscriptionId, tenantId, vaultUri = tostring(properties.vaultUri), enableRbacAuthorization = tobool(properties.enableRbacAuthorization), publicNetworkAccess = tostring(properties.publicNetworkAccess), networkDefaultAction = tostring(properties.networkAcls.defaultAction) | order by id asc",
+      "options": {
+        "resultFormat": "objectArray",
+        "$top": 2
+      }
     }
   },
   "response": {
@@ -23,7 +23,7 @@
       "x-ms-user-quota-resets-after": "00:00:05"
     },
     "body": {
-      "totalRecords": 4,
+      "totalRecords": 5,
       "count": 2,
       "data": [
         {
