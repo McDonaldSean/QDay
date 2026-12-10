@@ -9,6 +9,9 @@
     <Project Path="src/QDay.ServiceDefaults/QDay.ServiceDefaults.csproj" />
     <Project Path="src/QDay.Worker/QDay.Worker.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/QDay.Samples.KeyVaultCertificates/QDay.Samples.KeyVaultCertificates.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/QDay.Azure.Tests/QDay.Azure.Tests.csproj" />
     <Project Path="tests/QDay.Cli.Tests/QDay.Cli.Tests.csproj" />
