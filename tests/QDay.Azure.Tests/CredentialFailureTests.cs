@@ -144,6 +144,30 @@ public class CredentialFailureTests
         Assert.Same(thrown, fromListing);
     }
 
+    // Section 20.6: what the documentation of GetVulnerableCertificatesAsync says. A network failure or a timeout of the credential is a skipped vault (Unreachable),
+    // like the same failure of the service; it is not thrown as a bug.
+    [Theory]
+    [InlineData("IOException")]
+    [InlineData("HttpRequestException")]
+    [InlineData("TimeoutException")]
+    public async Task A_credential_that_fails_with_a_network_failure_or_a_timeout_gives_a_skipped_vault_that_is_unreachable(string failure)
+    {
+        using var harness = new AzureTestHarness();
+        Exception thrown = failure switch
+        {
+            "IOException" => new IOException("The connection was torn down."),
+            "HttpRequestException" => new HttpRequestException(HttpRequestError.ConnectionError, "No connection."),
+            _ => new TimeoutException("The credential timed out."),
+        };
+        var scanner = harness.CreateScanner(configureOptions: options => options.Credential = new ThrowingCredential(thrown));
+
+        var scan = await scanner.GetVulnerableCertificatesAsync(CertificateFixtures.MainVaultUri, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(scan.IsComplete);
+        var skipped = Assert.Single(scan.Skipped);
+        Assert.Equal((SkipReason.Unreachable, "Microsoft.KeyVault/vaults"), (skipped.Reason, skipped.ResourceType));
+    }
+
     [Fact]
     public async Task A_credential_that_is_unavailable_is_passed_on_as_the_same_instance_and_is_a_skipped_vault()
     {
