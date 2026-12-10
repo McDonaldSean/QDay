@@ -10,7 +10,8 @@ namespace QDay.Reporting.Tests;
 /// <summary>The shape of a SARIF 2.1.0 log as the writer writes it, taken from the official schema (errata 01). It has its own lists.</summary>
 internal static class SarifShapeChecker
 {
-    private const string DatePattern = @"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$";
+    // \z and not $: in a .NET pattern, $ also matches before a final line feed, which the schema (an ECMA pattern) does not accept.
+    private const string DatePattern = @"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\z";
 
     private static readonly string[] Levels = ["none", "note", "warning", "error"];
 
@@ -20,6 +21,16 @@ internal static class SarifShapeChecker
 
     private static readonly Check Level = OneOf(Levels);
 
+    // A property bag of a descriptor: free, but the tags are an array of distinct strings.
+    private static readonly Check DescriptorProperties = (element, path) =>
+    {
+        Bag(element, path);
+        if (element.TryGetProperty("tags", out var tags))
+        {
+            Arr(Str, distinct: true)(tags, path + "/tags");
+        }
+    };
+
     private static readonly Check Descriptor = Obj(
         Req("id", Str),
         Req("name", Str),
@@ -27,7 +38,7 @@ internal static class SarifShapeChecker
         Opt("fullDescription", DescriptorText),
         Opt("help", DescriptorText),
         Req("defaultConfiguration", Obj(Req("level", Level))),
-        Opt("properties", Bag));
+        Opt("properties", DescriptorProperties));
 
     private static readonly Check LogicalLocation = Obj(
         Opt("name", Str),
