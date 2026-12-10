@@ -225,7 +225,7 @@ public class ReadOnlyGuardTests
     public void Allows_the_request_of_every_fixture(string fixtureName)
     {
         var (method, url) = TestRequests.OfFixture(fixtureName);
-        var guard = new ReadOnlyGuard(AzureCloud.Public);
+        var guard = TestGuards.For(AzureCloud.Public, new Uri(url));
 
         guard.Check(TestRequests.Create(method, url));
     }
@@ -239,7 +239,7 @@ public class ReadOnlyGuardTests
         var withPort = new UriBuilder(uri) { Port = 443 }.Uri;
         Assert.Contains(":443", withPort.OriginalString, StringComparison.Ordinal);
 
-        var guard = new ReadOnlyGuard(AzureCloud.Public);
+        var guard = TestGuards.For(AzureCloud.Public, uri);
 
         guard.Check(method, withPort, []);
         guard.Check(TestRequests.Create(method, withPort.OriginalString));
@@ -249,7 +249,7 @@ public class ReadOnlyGuardTests
     [MemberData(nameof(OtherAllowed))]
     public void Allows_the_other_forms_the_rules_accept(string method, string url, AzureCloud cloud)
     {
-        var guard = new ReadOnlyGuard(cloud);
+        var guard = TestGuards.For(cloud, new Uri(url));
 
         guard.Check(method, new Uri(url), []);
         guard.Check(TestRequests.Create(method, url));
@@ -259,10 +259,12 @@ public class ReadOnlyGuardTests
     [MemberData(nameof(Refused))]
     public void Refuses(string method, string url, AzureCloud cloud, string? header)
     {
-        var guard = new ReadOnlyGuard(cloud);
         string[] headers = header is null ? [] : [header];
 
-        AssertRefused(guard, method, new Uri(url), headers);
+        foreach (var guard in TestGuards.ForRefusal(cloud, new Uri(url)))
+        {
+            AssertRefused(guard, method, new Uri(url), headers);
+        }
     }
 
     // The same cases through a real SDK request, where the request can carry the URL (it drops user information and a fragment, and maps a look-alike host).
@@ -270,27 +272,29 @@ public class ReadOnlyGuardTests
     [MemberData(nameof(Refused))]
     public void Refuses_through_a_real_request(string method, string url, AzureCloud cloud, string? header)
     {
-        var guard = new ReadOnlyGuard(cloud);
         var uri = new Uri(url);
         var request = TestRequests.Create(method, url, header is null ? [] : [header]);
         var onTheWire = request.Uri.ToUri();
 
-        var rebuilt = onTheWire.OriginalString != uri.OriginalString || request.Method.Method != method;
-        if (rebuilt && IsAllowedOnTheWire(guard, request))
+        foreach (var guard in TestGuards.ForRefusal(cloud, onTheWire))
         {
-            // The request builder removed the part that made this case wrong (user information, a fragment, a look-alike host, the casing of
-            // the method), so what would be sent is a different request, and that one is allowed.
-            Assert.True(
-                uri.UserInfo.Length > 0 || uri.Fragment.Length > 0 || !uri.OriginalString.All(char.IsAscii) || request.Method.Method != method,
-                "Only user information, a fragment, a look-alike host or the casing of the method may be changed by the request builder.");
-            return;
-        }
+            var rebuilt = onTheWire.OriginalString != uri.OriginalString || request.Method.Method != method;
+            if (rebuilt && IsAllowedOnTheWire(guard, request))
+            {
+                // The request builder removed the part that made this case wrong (user information, a fragment, a look-alike host, the casing of
+                // the method), so what would be sent is a different request, and that one is allowed.
+                Assert.True(
+                    uri.UserInfo.Length > 0 || uri.Fragment.Length > 0 || !uri.OriginalString.All(char.IsAscii) || request.Method.Method != method,
+                    "Only user information, a fragment, a look-alike host or the casing of the method may be changed by the request builder.");
+                continue;
+            }
 
-        var exception = Assert.Throws<ReadOnlyGuardException>(() => guard.Check(request));
-        Assert.DoesNotContain("test-header-value", exception.Message, StringComparison.Ordinal);
-        if (onTheWire.Query.Length > 1)
-        {
-            Assert.DoesNotContain(onTheWire.Query[1..], exception.Message, StringComparison.Ordinal);
+            var exception = Assert.Throws<ReadOnlyGuardException>(() => guard.Check(request));
+            Assert.DoesNotContain("test-header-value", exception.Message, StringComparison.Ordinal);
+            if (onTheWire.Query.Length > 1)
+            {
+                Assert.DoesNotContain(onTheWire.Query[1..], exception.Message, StringComparison.Ordinal);
+            }
         }
     }
 
@@ -313,7 +317,7 @@ public class ReadOnlyGuardTests
         var request = TestRequests.Create("GET", $"{Vault}/certificates?{VaultVersion}");
         request.Uri.Host = "\u212Av-qday-main.vault.azure.net";
 
-        var exception = Assert.Throws<ReadOnlyGuardException>(() => new ReadOnlyGuard(AzureCloud.Public).Check(request));
+        var exception = Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(AzureCloud.Public).Check(request));
 
         Assert.Contains("ASCII", exception.Message, StringComparison.Ordinal);
     }
@@ -324,7 +328,7 @@ public class ReadOnlyGuardTests
         var request = TestRequests.Create("GET", $"{Vault}/certificates?{VaultVersion}");
         request.Uri.Host = null;
 
-        var exception = Assert.Throws<ReadOnlyGuardException>(() => new ReadOnlyGuard(AzureCloud.Public).Check(request));
+        var exception = Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(AzureCloud.Public).Check(request));
 
         Assert.Contains("GET", exception.Message, StringComparison.Ordinal);
     }
@@ -332,7 +336,7 @@ public class ReadOnlyGuardTests
     [Fact]
     public void The_message_names_the_method_scheme_host_and_path_and_the_rule()
     {
-        var guard = new ReadOnlyGuard(AzureCloud.Public);
+        var guard = TestGuards.MainVault(AzureCloud.Public);
 
         var exception = Assert.Throws<ReadOnlyGuardException>(
             () => guard.Check("DELETE", new Uri($"{Vault}/certificates/x?{VaultVersion}&secret-parameter=secret-value"), []));
@@ -353,7 +357,7 @@ public class ReadOnlyGuardTests
         var request = TestRequests.Create("GET", $"{Vault}/certificates?{VaultVersion}");
         request.Headers.Add("X-HTTP-Method-Override", "unique-override-value-123");
 
-        var exception = Assert.Throws<ReadOnlyGuardException>(() => new ReadOnlyGuard(AzureCloud.Public).Check(request));
+        var exception = Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(AzureCloud.Public).Check(request));
 
         Assert.DoesNotContain("unique-override-value-123", exception.Message, StringComparison.Ordinal);
     }
@@ -364,13 +368,13 @@ public class ReadOnlyGuardTests
         var request = TestRequests.Create("GET", $"{Vault}/certificates?{VaultVersion}");
         request.Headers.Add("X-Request-Id", "abc");
 
-        new ReadOnlyGuard(AzureCloud.Public).Check(request);
+        TestGuards.MainVault(AzureCloud.Public).Check(request);
     }
 
     [Fact]
     public void The_exception_is_a_scan_integrity_exception()
     {
-        var guard = new ReadOnlyGuard(AzureCloud.Public);
+        var guard = TestGuards.MainVault(AzureCloud.Public);
 
         var exception = Assert.Throws<ReadOnlyGuardException>(() => guard.Check("DELETE", new Uri($"{Vault}/certificates"), []));
 
@@ -380,6 +384,6 @@ public class ReadOnlyGuardTests
     [Fact]
     public void Refuses_a_cloud_that_is_not_defined()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ReadOnlyGuard((AzureCloud)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ReadOnlyGuard.ForResourceManager((AzureCloud)99));
     }
 }

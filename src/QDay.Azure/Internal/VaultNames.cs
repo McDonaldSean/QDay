@@ -16,6 +16,8 @@ internal static class VaultNames
     private const int MinNameLength = 3;
     private const int MaxNameLength = 24;
     private const int HttpsPort = 443;
+    private const int MaxCertificateNameLength = 127;
+    private const int CertificateVersionLength = 32;
 
     /// <summary>Checks a vault name: 3 to 24 lower-case letters, digits and hyphens, starting with a letter, ending with a letter or digit, no two hyphens in a row.</summary>
     /// <param name="name">The name to check.</param>
@@ -44,6 +46,52 @@ internal static class VaultNames
                 previousWasHyphen = false;
             }
             else
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Checks the shape of a certificate name: 1 to 127 characters, each an ASCII letter or digit or a hyphen. This is the one implementation of the
+    /// pattern <c>^[0-9A-Za-z-]{1,127}$</c>: the read-only guard uses it for the path of a request and the certificate reader uses it for every name a
+    /// vault lists. It does not look at the reserved names <c>issuers</c> and <c>contacts</c>; both callers check those separately.
+    /// </summary>
+    /// <param name="name">The name to check.</param>
+    /// <returns><see langword="true"/> when the name has the shape of a certificate name.</returns>
+    public static bool IsValidCertificateName(ReadOnlySpan<char> name)
+    {
+        if (name.Length is 0 or > MaxCertificateNameLength)
+        {
+            return false;
+        }
+
+        foreach (var c in name)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c != '-')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Checks the shape of a certificate version ID: exactly 32 hexadecimal digits. The read-only guard and the certificate reader both use it.</summary>
+    /// <param name="version">The version ID to check.</param>
+    /// <returns><see langword="true"/> when the text is 32 hexadecimal digits.</returns>
+    public static bool IsValidCertificateVersion(ReadOnlySpan<char> version)
+    {
+        if (version.Length != CertificateVersionLength)
+        {
+            return false;
+        }
+
+        foreach (var c in version)
+        {
+            if (!char.IsAsciiHexDigit(c))
             {
                 return false;
             }

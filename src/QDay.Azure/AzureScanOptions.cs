@@ -34,9 +34,11 @@ public sealed class AzureScanOptions
     /// <summary>
     /// Gets or sets the HTTP client that carries every request. QDay never disposes it.
     /// <para>
-    /// The client's handler must not follow redirects (set <c>AllowAutoRedirect</c> to <see langword="false"/>). The read-only guard checks
-    /// each request before it is handed to the client, and a redirect that the handler follows afterwards is not checked. For the same reason
+    /// The read-only guard checks each request that QDay's pipeline hands to the transport. An <see cref="System.Net.Http.HttpClient"/> that the host
+    /// supplies sits below the guard and must send the request as it is: automatic redirects must be off in its handler
+    /// (<c>AllowAutoRedirect</c> set to <see langword="false"/>), because a redirect that the handler follows is not checked. For the same reason
     /// the client should not add default request headers and its handler should not rewrite requests: only the request QDay hands over is checked.
+    /// The transport that is used when no <see cref="HttpClient"/> and no transport is supplied does not follow redirects.
     /// </para>
     /// </summary>
     public HttpClient? HttpClient { get; set; }
@@ -47,6 +49,16 @@ public sealed class AzureScanOptions
     /// or diagnostics, or set a transport. Whatever transport is set after the callback is wrapped by the read-only guard, so a transport set here
     /// cannot receive a request that the guard refuses. Logging the <c>Authorization</c> header and turning off the Key Vault challenge resource
     /// verification are not allowed: the scanner or provider then throws <see cref="InvalidOperationException"/> when it is created.
+    /// <para>
+    /// The read-only guard checks each request that QDay's pipeline hands to the transport. A transport that the host sets here sits below the guard
+    /// and must send the request as it is: it must not follow redirects by itself, because a redirect that the transport follows is not checked
+    /// (the guard refuses a transport that is told to enable redirects). The transport that is used when the host supplies none does not follow redirects.
+    /// </para>
+    /// <para>
+    /// The options object must not be changed after the callback returns, and a host should not keep it. QDay ignores a transport that is set on it
+    /// later, and it refuses to create a Key Vault client (an <see cref="InvalidOperationException"/> is thrown while a vault is read) when a forbidden
+    /// setting, such as the <c>Authorization</c> header in the logged headers or the turned-off challenge resource verification, was set later.
+    /// </para>
     /// </summary>
     public Action<AzureClientKind, ClientOptions>? ConfigureClientOptions { get; set; }
 

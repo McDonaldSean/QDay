@@ -347,6 +347,300 @@ public class AzureClientFactoryTests
         Assert.Empty(harness.Credential.Requests);
     }
 
+    // The hardening round: one guard per client, and options that the host kept.
+
+    private static readonly Uri RbacVault = new("https://kv-qday-rbac.vault.azure.net/");
+
+    private static string ListPageWithNextLink(string nextLink) =>
+        "{\"value\":[{\"id\":\"https://kv-qday-main.vault.azure.net/certificates/rsa2048-leaf\",\"attributes\":{\"enabled\":true}}],\"nextLink\":\"" + nextLink + "\"}";
+
+    private static async Task<List<string>> ListNamesAsync(CertificateClient client)
+    {
+        var names = new List<string>();
+        await foreach (var certificate in client.GetPropertiesOfCertificatesAsync(includePending: false, TestContext.Current.CancellationToken))
+        {
+            names.Add(certificate.Name);
+        }
+
+        return names;
+    }
+
+    [Theory]
+    [InlineData("https://kv-qday-rbac.vault.azure.net/certificates?api-version=2026-04-01")]
+    [InlineData("https://management.azure.com/subscriptions?api-version=2022-12-01")]
+    [InlineData("https://kv-qday-main.vault.azure.net/secrets/x?api-version=2026-04-01")]
+    [InlineData("https://kv-qday-main.vault.azure.net:443/secrets/rsa2048-leaf?api-version=2026-04-01")]
+    [InlineData("https://evil.example/")]
+    [InlineData("https://evil.example/certificates?api-version=2026-04-01")]
+    public async Task A_vault_client_that_is_sent_to_another_target_by_a_paging_link_ends_in_a_guard_exception(string nextLink)
+    {
+        using var harness = new AzureTestHarness();
+        harness.Handler.Override(
+            request => CertificateFixtures.IsListOf(request, CertificateFixtures.MainHost),
+            _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, ListPageWithNextLink(nextLink)));
+        var client = CreateFactory(harness).CreateCertificateClient(MainVault);
+        var target = new Uri(nextLink);
+
+        await Assert.ThrowsAsync<ReadOnlyGuardException>(async () => await ListNamesAsync(client));
+
+        Assert.DoesNotContain(harness.Handler.Requests, request => request.Url.IdnHost == target.IdnHost && request.Url.AbsolutePath == target.AbsolutePath);
+        Assert.All(harness.Handler.Requests, request => Assert.Equal(CertificateFixtures.MainHost, request.Url.IdnHost));
+    }
+
+    [Theory]
+    [InlineData("https://kv-qday-main.vault.azure.net/certificates?api-version=2026-04-01")]
+    [InlineData("https://kv-qday-rbac.vault.azure.net/certificates?api-version=2026-04-01")]
+    [InlineData("https://management.azure.com/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01")]
+    [InlineData("https://management.usgovcloudapi.net/subscriptions?api-version=2022-12-01")]
+    [InlineData("https://evil.example/")]
+    public async Task A_resource_manager_client_that_is_sent_to_another_target_by_a_paging_link_ends_in_a_guard_exception(string nextLink)
+    {
+        using var harness = new AzureTestHarness();
+        harness.Handler.Override(
+            request => request.Authenticated && request.Url.IdnHost == "management.azure.com" && request.Url.AbsolutePath == "/subscriptions",
+            _ => FixtureReplayHandler.JsonResponse(
+                HttpStatusCode.OK,
+                "{\"value\":[{\"id\":\"/subscriptions/" + CertificateFixtures.SubscriptionId + "\",\"subscriptionId\":\"" + CertificateFixtures.SubscriptionId + "\",\"displayName\":\"x\",\"state\":\"Enabled\"}],\"nextLink\":\"" + nextLink + "\"}"));
+        var factory = CreateFactory(harness);
+        var target = new Uri(nextLink);
+
+        await Assert.ThrowsAsync<ReadOnlyGuardException>(async () =>
+        {
+            await foreach (var unused in factory.ArmClient.GetSubscriptions().GetAllAsync(TestContext.Current.CancellationToken))
+            {
+                // Reading on follows the link of the first page.
+            }
+        });
+
+        Assert.DoesNotContain(harness.Handler.Requests, request => request.Url.IdnHost == target.IdnHost && request.Url.AbsolutePath == target.AbsolutePath);
+        Assert.All(harness.Handler.Requests, request => Assert.Equal("management.azure.com", request.Url.IdnHost));
+    }
+
+    [Fact]
+    public async Task A_transport_set_on_the_retained_options_after_the_factory_was_built_is_ignored()
+    {
+        using var harness = new AzureTestHarness();
+        var counter = new CountingTransport(new HttpClientTransport(harness.HttpClient));
+        CertificateClientOptions? stored = null;
+        var factory = CreateFactory(harness, (_, options) => stored ??= options as CertificateClientOptions);
+        Assert.NotNull(stored);
+
+        stored.Transport = counter;
+        var client = factory.CreateCertificateClient(MainVault);
+
+        // Refused by the guard of the vault, and the host's transport is never reached.
+        await Assert.ThrowsAsync<ReadOnlyGuardException>(async () => await client.StartDeleteCertificateAsync("x", TestContext.Current.CancellationToken));
+        Assert.Equal(0, counter.Count);
+
+        // A normal list through a new client still goes through the original transport and replays the fixture.
+        var names = await ListNamesAsync(factory.CreateCertificateClient(MainVault));
+        Assert.Equal(12, names.Count);
+        Assert.Contains(harness.Handler.Requests, request => request.Fixture == "kv-main-list");
+        Assert.Equal(0, counter.Count);
+        harness.AssertNoUnmatched();
+    }
+
+    [Fact]
+    public async Task A_transport_set_on_the_retained_options_cannot_send_a_delete_to_the_vault()
+    {
+        using var harness = new AzureTestHarness();
+        var counter = new CountingTransport(new HttpClientTransport(harness.HttpClient));
+        CertificateClientOptions? stored = null;
+        var factory = CreateFactory(harness, (_, options) => stored ??= options as CertificateClientOptions);
+        Assert.NotNull(stored);
+        stored.Transport = counter;
+
+        await Assert.ThrowsAsync<ReadOnlyGuardException>(
+            async () => await factory.CreateCertificateClient(MainVault).UpdateCertificatePropertiesAsync(new CertificateProperties("x") { Enabled = false }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(0, counter.Count);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task The_options_carry_a_transport_that_refuses_everything_between_two_calls()
+    {
+        using var harness = new AzureTestHarness();
+        CertificateClientOptions? stored = null;
+        var factory = CreateFactory(harness, (_, options) => stored ??= options as CertificateClientOptions);
+        Assert.NotNull(stored);
+        _ = factory.CreateCertificateClient(MainVault);
+
+        // What a client that is built straight from the retained options would send: nothing.
+        var direct = new CertificateClient(MainVault, harness.Credential, stored);
+
+        await Assert.ThrowsAsync<ReadOnlyGuardException>(async () => await ListNamesAsync(direct));
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task A_retained_arm_options_object_cannot_reroute_the_arm_client_after_the_factory_was_built()
+    {
+        using var harness = new AzureTestHarness();
+        var counter = new CountingTransport(new HttpClientTransport(harness.HttpClient));
+        ArmClientOptions? stored = null;
+        var factory = CreateFactory(harness, (_, options) => stored ??= options as ArmClientOptions);
+        Assert.NotNull(stored);
+
+        stored.Transport = counter;
+
+        var ids = new List<string>();
+        await foreach (var subscription in factory.ArmClient.GetSubscriptions().GetAllAsync(TestContext.Current.CancellationToken))
+        {
+            ids.Add(subscription.Data.SubscriptionId);
+        }
+
+        Assert.Equal(0, counter.Count);
+        Assert.Equal([CertificateFixtures.SubscriptionId], ids);
+    }
+
+    [Theory]
+    [InlineData("Authorization")]
+    [InlineData("authorization")]
+    [InlineData("*")]
+    public void Logging_the_authorization_header_after_the_factory_was_built_stops_the_next_client(string headerName)
+    {
+        using var harness = new AzureTestHarness();
+        CertificateClientOptions? stored = null;
+        var factory = CreateFactory(harness, (_, options) => stored ??= options as CertificateClientOptions);
+        Assert.NotNull(stored);
+        _ = factory.CreateCertificateClient(MainVault);
+
+        stored.Diagnostics.LoggedHeaderNames.Add(headerName);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => factory.CreateCertificateClient(MainVault));
+        Assert.Contains("changed after the scanner or provider was created", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("LoggedHeaderNames", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    [Fact]
+    public void Turning_off_the_challenge_resource_verification_after_the_factory_was_built_stops_the_next_client()
+    {
+        using var harness = new AzureTestHarness();
+        CertificateClientOptions? stored = null;
+        var factory = CreateFactory(harness, (_, options) => stored ??= options as CertificateClientOptions);
+        Assert.NotNull(stored);
+        _ = factory.CreateCertificateClient(MainVault);
+
+        stored.DisableChallengeResourceVerification = true;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => factory.CreateCertificateClient(MainVault));
+        Assert.Contains("changed after the scanner or provider was created", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("DisableChallengeResourceVerification", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    [Fact]
+    public void A_setting_that_is_set_back_lets_the_next_client_be_created()
+    {
+        using var harness = new AzureTestHarness();
+        CertificateClientOptions? stored = null;
+        var factory = CreateFactory(harness, (_, options) => stored ??= options as CertificateClientOptions);
+        Assert.NotNull(stored);
+        stored.DisableChallengeResourceVerification = true;
+        Assert.Throws<InvalidOperationException>(() => factory.CreateCertificateClient(MainVault));
+
+        stored.DisableChallengeResourceVerification = false;
+
+        Assert.NotNull(factory.CreateCertificateClient(MainVault));
+    }
+
+    [Theory]
+    [InlineData("https://evil.example/")]
+    [InlineData("https://kv-qday-main.vault.usgovcloudapi.net/")]
+    [InlineData("http://kv-qday-main.vault.azure.net/")]
+    [InlineData("https://kv-qday-main.vault.azure.net/certificates")]
+    [InlineData("https://kv-qday-main.vault.azure.net:8443/")]
+    [InlineData("https://management.azure.com/")]
+    public void CreateCertificateClient_refuses_a_URI_that_is_not_a_vault_URI_of_the_cloud(string uri)
+    {
+        using var harness = new AzureTestHarness();
+
+        Assert.Throws<ArgumentException>(() => CreateFactory(harness).CreateCertificateClient(new Uri(uri)));
+    }
+
+    [Fact]
+    public async Task A_client_that_was_created_before_the_next_one_keeps_its_own_vault()
+    {
+        using var harness = new AzureTestHarness();
+        var factory = CreateFactory(harness);
+        var clientA = factory.CreateCertificateClient(MainVault);
+        var clientB = factory.CreateCertificateClient(RbacVault);
+
+        // A was built first, and the options were changed for B in between: A still lists its own vault through its own guard.
+        var names = await ListNamesAsync(clientA);
+        Assert.Equal(12, names.Count);
+        Assert.All(harness.Handler.Requests, request => Assert.Equal(CertificateFixtures.MainHost, request.Url.IdnHost));
+
+        // And B reaches its own vault, not A's.
+        var refused = await Assert.ThrowsAsync<RequestFailedException>(async () => await ListNamesAsync(clientB));
+        Assert.Equal(403, refused.Status);
+        Assert.Contains(harness.Handler.Requests, request => request.Url.IdnHost == RbacVault.IdnHost);
+    }
+
+    [Fact]
+    public async Task Clients_that_are_created_from_many_threads_each_reach_only_their_own_vault()
+    {
+        using var harness = new AzureTestHarness();
+        var factory = CreateFactory(harness);
+        const int Count = 400;
+        var clients = new CertificateClient[Count];
+
+        Parallel.For(
+            0,
+            Count,
+            new ParallelOptions { MaxDegreeOfParallelism = 16 },
+            index => clients[index] = factory.CreateCertificateClient(index % 2 == 0 ? MainVault : RbacVault));
+
+        // Every client answers its first page with a link to the other vault, which its guard has to refuse.
+        harness.Handler.Override(
+            request => request.Url.AbsolutePath == "/certificates" && !request.Url.Query.Contains("hostile", StringComparison.Ordinal),
+            request => FixtureReplayHandler.JsonResponse(
+                HttpStatusCode.OK,
+                ListPageWithNextLink("https://" + (request.Url.IdnHost == CertificateFixtures.MainHost ? RbacVault.IdnHost : CertificateFixtures.MainHost) + "/certificates?api-version=2026-04-01&$skiptoken=hostile")));
+
+        for (var index = 0; index < Count; index++)
+        {
+            var host = index % 2 == 0 ? CertificateFixtures.MainHost : RbacVault.IdnHost;
+            var before = harness.Handler.Requests.Count;
+
+            await Assert.ThrowsAsync<ReadOnlyGuardException>(async () => await ListNamesAsync(clients[index]));
+
+            var sent = harness.Handler.Requests.Skip(before).ToArray();
+            Assert.NotEmpty(sent);
+            Assert.All(sent, request => Assert.Equal(host, request.Url.IdnHost));
+            Assert.DoesNotContain(sent, request => request.Url.Query.Contains("hostile", StringComparison.Ordinal));
+        }
+    }
+
+    private sealed class CountingTransport : HttpPipelineTransport
+    {
+        private readonly HttpPipelineTransport _real;
+        private int _count;
+
+        public CountingTransport(HttpPipelineTransport real)
+        {
+            _real = real;
+        }
+
+        public int Count => Volatile.Read(ref _count);
+
+        public override Request CreateRequest() => _real.CreateRequest();
+
+        public override void Process(HttpMessage message)
+        {
+            Interlocked.Increment(ref _count);
+            throw new InvalidOperationException("The transport of the host was reached.");
+        }
+
+        public override ValueTask ProcessAsync(HttpMessage message)
+        {
+            Interlocked.Increment(ref _count);
+            throw new InvalidOperationException("The transport of the host was reached.");
+        }
+    }
+
     private sealed class CountingHandler : HttpMessageHandler
     {
         private int _count;

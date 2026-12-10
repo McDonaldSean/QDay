@@ -12,12 +12,21 @@ namespace QDay.Azure.Internal;
 /// unless the request is on a short allowlist of reads (listing and reading Key Vault certificates, listing subscriptions and tenants, and
 /// posting a Resource Graph query). It is default-deny: anything the rules below do not name is refused, whatever the code above it asked for.
 /// <para>
+/// A guard belongs to one client and allows one host only. <see cref="ForResourceManager"/> allows the Resource Manager host of the cloud and its
+/// routes; <see cref="ForVault"/> allows exactly one vault host and the vault routes; <see cref="DenyAll"/> refuses every request. A client can
+/// therefore not be led to another host, not even to another vault of the same cloud, for example by a paging link in a response.
+/// </para>
+/// <para>
 /// The rules apply to the URI the pipeline is about to put on the wire. In every case: scheme <c>https</c>, port 443, no user information, no
-/// fragment, only ASCII characters, and a host that is exactly the Resource Manager host of the cloud or a vault host of the cloud
-/// (<c>{name}.{suffix}</c>, compared on <see cref="Uri.IdnHost"/> without any case folding). The path is compared ordinally with the patterns of
-/// the route. The query is split on <c>&amp;</c>; a part without <c>=</c>, an empty or unlisted or repeated name is refused, and
-/// <c>api-version</c> is required. The headers <c>X-HTTP-Method</c>, <c>X-HTTP-Method-Override</c> and <c>X-Method-Override</c> are refused in
-/// any casing, because a service that honoured one would turn a GET into something else.
+/// fragment, only ASCII characters in the URI as it was written, and a host that is exactly the host the guard was built for.
+/// <see cref="Uri"/> lower-cases the host when it parses it, so a host written in upper case is the same host; the guard compares
+/// <see cref="Uri.IdnHost"/> ordinally with the allowed host (which is in lower case), so a Unicode look-alike, a punycode label or a trailing dot
+/// never matches. The path is compared ordinally with the patterns of the route. The query is split on <c>&amp;</c>; a part without <c>=</c>,
+/// an empty or unlisted or repeated name is refused, <c>api-version</c> is required, and the values of <c>api-version</c>, <c>includePending</c>,
+/// <c>maxresults</c> and <c>$skiptoken</c> must have the shapes spelled out below (a <c>$skiptoken</c> is limited to ASCII letters, digits and a few
+/// safe punctuation characters, written plainly or as a percent escape of one of them). The headers <c>X-HTTP-Method</c>,
+/// <c>X-HTTP-Method-Override</c>, <c>X-Method-Override</c> and <c>Host</c> are refused in any casing: a service that honoured a method override
+/// would turn a GET into something else, and an explicit <c>Host</c> header would address another virtual host than the one that was checked.
 /// </para>
 /// <para>
 /// The guard covers the two resource clients (Resource Manager and Key Vault). Credentials acquire tokens through their own channels,
@@ -30,8 +39,6 @@ internal sealed class ReadOnlyGuard
     private const int MaxApiVersionLength = 40;
     private const int MaxResultsDigits = 4;
     private const int MaxSkipTokenLength = 4096;
-    private const int MaxCertificateNameLength = 127;
-    private const int VersionLength = 32;
 
     private static readonly string[] MethodOverrideHeaders = ["X-HTTP-Method", "X-HTTP-Method-Override", "X-Method-Override"];
 
@@ -40,15 +47,53 @@ internal sealed class ReadOnlyGuard
     private static readonly string[] CertificateListQuery = ["api-version", "includePending", "maxresults", "$skiptoken"];
     private static readonly string[] CertificateVersionsQuery = ["api-version", "maxresults", "$skiptoken"];
 
-    private readonly AzureCloud _cloud;
-    private readonly string _resourceManagerHost;
+    private readonly GuardKind _kind;
+    private readonly string _allowedHost;
 
-    /// <summary>Initializes a new instance of the <see cref="ReadOnlyGuard"/> class for one cloud.</summary>
-    /// <param name="cloud">The cloud whose hosts are allowed.</param>
-    public ReadOnlyGuard(AzureCloud cloud)
+    private ReadOnlyGuard(GuardKind kind, string allowedHost)
     {
-        _resourceManagerHost = AzureEndpoints.GetResourceManagerHost(cloud);
-        _cloud = cloud;
+        _kind = kind;
+        _allowedHost = allowedHost;
+    }
+
+    private enum GuardKind
+    {
+        ResourceManager,
+        Vault,
+        DenyAll,
+    }
+
+    /// <summary>Creates the guard of a Resource Manager client: it allows only the Resource Manager host of the cloud, with the Resource Manager routes. A vault host is refused.</summary>
+    /// <param name="cloud">The cloud whose Resource Manager host is allowed.</param>
+    /// <returns>The guard.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
+    public static ReadOnlyGuard ForResourceManager(AzureCloud cloud) =>
+        new(GuardKind.ResourceManager, AzureEndpoints.GetResourceManagerHost(cloud));
+
+    /// <summary>Creates the guard of the client of one vault: it allows only exactly that host, with the vault routes. The Resource Manager host and every other vault are refused.</summary>
+    /// <param name="cloud">The cloud the vault host must belong to.</param>
+    /// <param name="vaultHost">The host of the vault, as <see cref="Uri.IdnHost"/> gives it.</param>
+    /// <returns>The guard.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
+    /// <exception cref="ArgumentException"><paramref name="vaultHost"/> is not a vault host of the cloud.</exception>
+    public static ReadOnlyGuard ForVault(AzureCloud cloud, string vaultHost)
+    {
+        if (!VaultNames.IsVaultHost(vaultHost, cloud))
+        {
+            throw new ArgumentException("The host is not a Key Vault host of the cloud.", nameof(vaultHost));
+        }
+
+        return new ReadOnlyGuard(GuardKind.Vault, vaultHost);
+    }
+
+    /// <summary>Creates a guard that refuses every request. A client whose options sit under it can build its pipeline but can send nothing.</summary>
+    /// <param name="cloud">The cloud. It is only checked to be a defined value.</param>
+    /// <returns>The guard.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
+    public static ReadOnlyGuard DenyAll(AzureCloud cloud)
+    {
+        _ = AzureEndpoints.GetResourceManagerHost(cloud);
+        return new ReadOnlyGuard(GuardKind.DenyAll, string.Empty);
     }
 
     /// <summary>Throws unless the request is on the allowlist.</summary>
@@ -119,6 +164,11 @@ internal sealed class ReadOnlyGuard
 
     private string? FindViolation(string? method, Uri uri, IEnumerable<string> headerNames)
     {
+        if (_kind == GuardKind.DenyAll)
+        {
+            return "this client is not allowed to send any request";
+        }
+
         if (!uri.IsAbsoluteUri)
         {
             return "the URI is not absolute";
@@ -149,21 +199,15 @@ internal sealed class ReadOnlyGuard
             return "the URI must not carry a fragment";
         }
 
-        var host = uri.IdnHost;
-        Route? route;
-        if (string.Equals(host, _resourceManagerHost, StringComparison.Ordinal))
+        // System.Uri has lower-cased the host. It is compared ordinally with the one host this guard was built for.
+        if (!string.Equals(uri.IdnHost, _allowedHost, StringComparison.Ordinal))
         {
-            route = FindResourceManagerRoute(uri.AbsolutePath);
-        }
-        else if (VaultNames.IsVaultHost(host, _cloud))
-        {
-            route = FindVaultRoute(uri.AbsolutePath);
-        }
-        else
-        {
-            return "the host is neither the Resource Manager host nor a Key Vault host of the cloud";
+            return _kind == GuardKind.ResourceManager
+                ? "the host is not the Resource Manager host this client was built for"
+                : "the host is not the Key Vault this client was built for";
         }
 
+        var route = _kind == GuardKind.ResourceManager ? FindResourceManagerRoute(uri.AbsolutePath) : FindVaultRoute(uri.AbsolutePath);
         if (route is null)
         {
             return "the path is not on the allowlist for this host";
@@ -176,6 +220,11 @@ internal sealed class ReadOnlyGuard
 
         foreach (var name in headerNames)
         {
+            if (string.Equals(name, "Host", StringComparison.OrdinalIgnoreCase))
+            {
+                return "the request carries a Host header";
+            }
+
             if (MethodOverrideHeaders.Any(forbidden => string.Equals(forbidden, name, StringComparison.OrdinalIgnoreCase)))
             {
                 return "the request carries a method-override header";
@@ -245,45 +294,14 @@ internal sealed class ReadOnlyGuard
             return new Route("GET", CertificateVersionsQuery);
         }
 
-        return IsVersion(last) ? new Route("GET", ApiVersionOnly) : null;
+        return VaultNames.IsValidCertificateVersion(last) ? new Route("GET", ApiVersionOnly) : null;
     }
 
-    private static bool IsCertificateName(ReadOnlySpan<char> name)
-    {
-        if (name.Length is 0 or > MaxCertificateNameLength)
-        {
-            return false;
-        }
-
-        foreach (var c in name)
-        {
-            if (!char.IsAsciiLetterOrDigit(c) && c != '-')
-            {
-                return false;
-            }
-        }
-
-        // These are other resources of the vault, not certificates.
-        return !name.Equals("issuers", StringComparison.OrdinalIgnoreCase) && !name.Equals("contacts", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsVersion(ReadOnlySpan<char> value)
-    {
-        if (value.Length != VersionLength)
-        {
-            return false;
-        }
-
-        foreach (var c in value)
-        {
-            if (!char.IsAsciiHexDigit(c))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    // The shape comes from the one shared implementation. These two names are other resources of the vault, not certificates.
+    private static bool IsCertificateName(ReadOnlySpan<char> name) =>
+        VaultNames.IsValidCertificateName(name)
+        && !name.Equals("issuers", StringComparison.OrdinalIgnoreCase)
+        && !name.Equals("contacts", StringComparison.OrdinalIgnoreCase);
 
     private static string? CheckQuery(string query, string[] allowedNames)
     {
@@ -370,9 +388,50 @@ internal sealed class ReadOnlyGuard
             return true;
         }
 
-        // $skiptoken: opaque, 1 to 4096 characters.
-        return value.Length is > 0 and <= MaxSkipTokenLength;
+        // The only other name that can get here is $skiptoken.
+        return IsValidSkipToken(value);
     }
+
+    // 1 to 4096 characters. Each is an ASCII letter or digit, one of - _ . ~ + / =, or a percent escape %XX that decodes to one of those.
+    // Anything else (& ; : a space, a control character, a lone % or an escaped % or &) could change what the service reads as the query.
+    private static bool IsValidSkipToken(ReadOnlySpan<char> value)
+    {
+        if (value.Length is 0 or > MaxSkipTokenLength)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c != '%')
+            {
+                if (!IsSkipTokenCharacter(c))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (i + 2 >= value.Length || !char.IsAsciiHexDigit(value[i + 1]) || !char.IsAsciiHexDigit(value[i + 2]))
+            {
+                return false;
+            }
+
+            var decoded = (char)((Uri.FromHex(value[i + 1]) << 4) | Uri.FromHex(value[i + 2]));
+            if (!IsSkipTokenCharacter(decoded))
+            {
+                return false;
+            }
+
+            i += 2;
+        }
+
+        return true;
+    }
+
+    private static bool IsSkipTokenCharacter(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '~' or '+' or '/' or '=';
 
     private sealed record Route(string Method, string[] QueryNames);
 }
