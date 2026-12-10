@@ -84,6 +84,70 @@ public class ScanEngineRobustnessTests
     }
 
     [Fact]
+    public async Task A_scan_integrity_exception_that_is_the_inner_exception_of_a_wrapper_still_stops_the_scan()
+    {
+        var guard = new ScanIntegrityException("guard");
+        var provider = Fakes.Provider("p", (_, _) => throw new InvalidOperationException("wrapper", guard));
+
+        var ex = await Assert.ThrowsAsync<ScanIntegrityException>(() => Fakes.Run(provider));
+
+        Assert.Same(guard, ex);
+    }
+
+    [Fact]
+    public async Task A_scan_integrity_exception_two_wrappers_down_still_stops_the_scan()
+    {
+        var guard = new ScanIntegrityException("guard");
+        var provider = Fakes.Provider("p", (_, _) => throw new InvalidOperationException("outer", new IOException("inner", guard)));
+
+        var ex = await Assert.ThrowsAsync<ScanIntegrityException>(() => Fakes.Run(provider));
+
+        Assert.Same(guard, ex);
+    }
+
+    [Fact]
+    public async Task A_scan_integrity_exception_in_a_later_entry_of_an_aggregate_inside_a_wrapper_still_stops_the_scan()
+    {
+        var guard = new ScanIntegrityException("guard");
+        var provider = Fakes.Provider("p", (_, _) => throw new InvalidOperationException(
+            "outer",
+            new AggregateException(new IOException("first"), new TimeoutException("second", guard))));
+
+        var ex = await Assert.ThrowsAsync<ScanIntegrityException>(() => Fakes.Run(provider));
+
+        Assert.Same(guard, ex);
+    }
+
+    [Fact]
+    public async Task A_wrapped_scan_integrity_exception_from_scope_resolution_propagates()
+    {
+        var guard = new ScanIntegrityException("guard");
+        var provider = new FakeProvider(
+            "p",
+            [Fakes.Analyzer("a", "vault")],
+            (_, ct) => FakeProvider.ThenThrow([], new InvalidOperationException("wrapper", guard), ct));
+
+        var ex = await Assert.ThrowsAsync<ScanIntegrityException>(() => Fakes.Run(provider));
+
+        Assert.Same(guard, ex);
+    }
+
+    [Fact]
+    public async Task A_wrapper_around_an_ordinary_exception_is_still_an_ordinary_failure()
+    {
+        var failing = Fakes.Analyzer("failing", "vault", (_, _) => throw new InvalidOperationException("outer", new IOException("inner")));
+        var fine = Fakes.Analyzer("fine", "vault", (c, _) => Fakes.Examine(c, Fakes.Asset("a")));
+        var provider = new FakeProvider("p", [failing, fine], [Fakes.Scope("p", "vault", "v1")]);
+
+        var result = await Fakes.Run(provider);
+
+        var failed = Assert.Single(result.Scopes, scope => scope.Status == ScopeStatus.Failed);
+        Assert.Equal("failing", failed.AnalyzerId);
+        Assert.Equal(nameof(InvalidOperationException), failed.ErrorCode);
+        Assert.Equal("a", Assert.Single(result.Assets).Id);
+    }
+
+    [Fact]
     public async Task A_scan_integrity_exception_inside_an_aggregate_exception_from_scope_resolution_propagates()
     {
         var provider = new FakeProvider(
