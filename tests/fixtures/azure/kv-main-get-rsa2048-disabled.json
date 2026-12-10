@@ -1,0 +1,87 @@
+{
+  "name": "kv-main-get-rsa2048-disabled",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/certificates/rsa2048-disabled?api-version=2026-04-01",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "id": "https://kv-qday-main.vault.azure.net/certificates/rsa2048-disabled/00000000000000000000000000000005",
+      "kid": "https://kv-qday-main.vault.azure.net/keys/rsa2048-disabled/00000000000000000000000000000005",
+      "sid": "https://kv-qday-main.vault.azure.net/secrets/rsa2048-disabled/00000000000000000000000000000005",
+      "x5t": "R9iboPp8eSSA5DjriOyKzF_yBA0",
+      "cer": "MIIDmDCCAoCgAwIBAgIIKa/81047KhYwDQYJKoZIhvcNAQELBQAwRzEVMBMGA1UEChMMUURheSBTYW5kYm94MS4wLAYDVQQDEyVyc2EyMDQ4LWRpc2FibGVkLnFkYXktc2FuZGJveC5leGFtcGxlMB4XDTI2MTIwOTAwMDAwMFoXDTI3MTIwOTAwMDAwMFowRzEVMBMGA1UEChMMUURheSBTYW5kYm94MS4wLAYDVQQDEyVyc2EyMDQ4LWRpc2FibGVkLnFkYXktc2FuZGJveC5leGFtcGxlMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwBkq5n4BOT+5QswUIT+jm+wMMcEM+px5rcX7LEwStm+ey9MMvktrLfZFH9dbsfSYc+y0o4hXwGDTd0y3Ec6Tfk0uEGn90fa9U3xGqb9tEm0Y1G6dj4c8xe9FzrR8GAI1zGxLXMNTNbrfK7NtGBMTW3RnBdavDRE5LGKx0B+NGLsDVp8DFgtbhC/RmZhYjosW5ITdZmaFsFj0XcSaV+mahfN9Kbj/V1Jtlo5hDX6ScvwTdWIvDNgZMqkcw14Dd/+crjmHmP054oyis8X7W/+KH0VJZbifaNG9ZVI8zAxWQTPjJ1Jwm/QpO6h5WIZImH1tQXbiHmkaoRQlEyqk2Tw/uQIDAQABo4GHMIGEMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgWgMBMGA1UdJQQMMAoGCCsGAQUFBwMBMDAGA1UdEQQpMCeCJXJzYTIwNDgtZGlzYWJsZWQucWRheS1zYW5kYm94LmV4YW1wbGUwHQYDVR0OBBYEFKGUlOqWSXoWeQ4v9VQ9Tpc1ZhBQMA0GCSqGSIb3DQEBCwUAA4IBAQAfqMWQ5V9f73xFT0Cm2CmLwXXQHlMWcVECRpC3z2OCfwJW7uTLDCNib5AP0Re7y2BsbBASl3UNJDM8W8oZcxdZmJMjf6vrjAFimbfdU7BiFZDB9iBAgVV5PnPFYUhEWhYeTvYZPkJFdND+e/4c+3LhROqQqjGhuVLCcWHapK4E9Ioer34jBO7PJKM3VXcKg+mo80BSHswLqybLxmCdWLJl3pqW6etk4Kqw8d/90HPWSwl3IUbO6gFfsIs6nVdTMo9UhkpgTmz+ijXdMF+JZNzX0XCTO9Xx/GlnFTKsuE6RUf+wMqsVkJfmP4/qBOrry2CrCHOx37wGkhyVgjrzbNk7",
+      "attributes": {
+        "enabled": false,
+        "nbf": 1796774400,
+        "exp": 1828310400,
+        "created": 1796877995,
+        "updated": 1796877997,
+        "recoveryLevel": "Recoverable+Purgeable",
+        "recoverableDays": 90
+      },
+      "tags": {
+        "purpose": "qday-sandbox",
+        "createdBy": "qday-sandbox-script"
+      },
+      "policy": {
+        "id": "https://kv-qday-main.vault.azure.net/certificates/rsa2048-disabled/policy",
+        "key_props": {
+          "exportable": true,
+          "kty": "RSA",
+          "key_size": 2048,
+          "reuse_key": false
+        },
+        "secret_props": {
+          "contentType": "application/x-pkcs12"
+        },
+        "x509_props": {
+          "subject": "CN=rsa2048-disabled.qday-sandbox.example, O=QDay Sandbox",
+          "sans": {
+            "emails": [],
+            "dns_names": [
+              "rsa2048-disabled.qday-sandbox.example"
+            ],
+            "upns": [],
+            "uris": [],
+            "ipAddresses": []
+          },
+          "ekus": [
+            "1.3.6.1.5.5.7.3.1"
+          ],
+          "key_usage": [
+            "digitalSignature",
+            "keyEncipherment"
+          ],
+          "validity_months": 12,
+          "basic_constraints": {
+            "ca": false
+          }
+        },
+        "lifetime_actions": [
+          {
+            "trigger": {
+              "lifetime_percentage": 80
+            },
+            "action": {
+              "action_type": "EmailContacts"
+            }
+          }
+        ],
+        "issuer": {
+          "name": "Unknown"
+        },
+        "attributes": {
+          "enabled": true,
+          "created": 1796877995,
+          "updated": 1796877995
+        }
+      }
+    }
+  }
+}

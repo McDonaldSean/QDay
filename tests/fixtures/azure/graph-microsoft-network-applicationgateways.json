@@ -1,0 +1,32 @@
+{
+  "name": "graph-microsoft-network-applicationgateways",
+  "request": {
+    "method": "POST",
+    "url": "https://management.azure.com/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01",
+    "authenticated": true,
+    "body": {
+      "options": {
+        "resultFormat": "objectArray"
+      },
+      "subscriptions": [
+        "11111111-1111-1111-1111-111111111111"
+      ],
+      "query": "resources | where type =~ 'microsoft.network/applicationgateways' | project id, name, location, resourceGroup, subscriptionId, tenantId | order by id asc"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "x-ms-user-quota-remaining": "9",
+      "x-ms-user-quota-resets-after": "00:00:05"
+    },
+    "body": {
+      "totalRecords": 0,
+      "count": 0,
+      "data": [],
+      "facets": [],
+      "resultTruncated": "false"
+    }
+  }
+}

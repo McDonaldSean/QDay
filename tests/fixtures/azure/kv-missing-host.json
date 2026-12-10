@@ -1,0 +1,9 @@
+{
+  "name": "kv-missing-host",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-missing.vault.azure.net/certificates?api-version=2026-04-01&includePending=false",
+    "authenticated": true
+  },
+  "failure": "NameResolutionError"
+}
