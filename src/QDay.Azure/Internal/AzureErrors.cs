@@ -20,6 +20,8 @@ namespace QDay.Azure.Internal;
 internal static class AzureErrors
 {
     private const int MaxCodeLength = 64;
+    private const int GuidLength = 36;
+    private const int GuidDigits = 32;
 
     /// <summary>
     /// Maps an exception. It returns <see langword="false"/> when the exception must not become a skip entry: the caller cancelled,
@@ -29,7 +31,7 @@ internal static class AzureErrors
     /// <param name="exception">The exception to map.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
     /// <param name="reason">The reason, when the method returns <see langword="true"/>.</param>
-    /// <param name="errorCode">The error code, when the method returns <see langword="true"/>. It has no white space and is at most 64 characters.</param>
+    /// <param name="errorCode">The error code, when the method returns <see langword="true"/>. It is 1 to 64 characters, starts with a letter, has only ASCII letters, digits and <c>_ . -</c>, and holds no GUID, no run of 32 hexadecimal digits and no IPv4 address, so it cannot carry an object ID, a tenant ID or an IP address into a result or a log. A code from the service that breaks one of these rules is replaced by the next candidate, and in the end by <c>Http</c> and the status.</param>
     /// <returns><see langword="true"/> when the exception was mapped.</returns>
     public static bool TryMap(Exception exception, CancellationToken cancellationToken, out SkipReason reason, out string errorCode)
     {
@@ -234,9 +236,11 @@ internal static class AzureErrors
             ? value.GetString()
             : null;
 
+    // A code goes into results and logs, so it must not be able to carry an object ID, a tenant ID or an IP address there. It is usable only when it is
+    // 1 to 64 characters, starts with a letter, has only ASCII letters, digits and _ . -, and holds no GUID, no run of 32 hex digits and no IPv4 address.
     private static bool IsUsableCode(string? code)
     {
-        if (code is null || code.Length is 0 or > MaxCodeLength)
+        if (code is null || code.Length is 0 or > MaxCodeLength || !char.IsAsciiLetter(code[0]))
         {
             return false;
         }
@@ -249,6 +253,71 @@ internal static class AzureErrors
             }
         }
 
-        return true;
+        return !ContainsGuidShape(code) && !ContainsHexRun(code, GuidDigits) && !ContainsIpv4Shape(code);
+    }
+
+    // 8-4-4-4-12 hexadecimal digits with hyphens, anywhere in the code.
+    private static bool ContainsGuidShape(string code)
+    {
+        for (var start = 0; start + GuidLength <= code.Length; start++)
+        {
+            if (GuidText.HasGuidShape(code.AsSpan(start, GuidLength)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // A run of at least this many hexadecimal digits in a row.
+    private static bool ContainsHexRun(string code, int length)
+    {
+        var run = 0;
+        foreach (var c in code)
+        {
+            run = char.IsAsciiHexDigit(c) ? run + 1 : 0;
+            if (run >= length)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Four groups of digits separated by dots, anywhere in the code: the first three groups are 1 to 3 digits, and so is the last, which may be
+    // the start of a longer run (the same as the pattern \d{1,3}(\.\d{1,3}){3} without anchors).
+    private static bool ContainsIpv4Shape(string code)
+    {
+        for (var start = 0; start < code.Length; start++)
+        {
+            var position = start;
+            var matched = true;
+            for (var group = 0; group < 4 && matched; group++)
+            {
+                if (group > 0)
+                {
+                    matched = position < code.Length && code[position] == '.';
+                    position++;
+                }
+
+                var digits = 0;
+                while (matched && position + digits < code.Length && char.IsAsciiDigit(code[position + digits]))
+                {
+                    digits++;
+                }
+
+                matched = matched && digits > 0 && (group == 3 || digits <= 3);
+                position += digits;
+            }
+
+            if (matched)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

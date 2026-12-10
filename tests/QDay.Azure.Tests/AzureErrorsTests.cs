@@ -222,8 +222,9 @@ public partial class AzureErrorsTests
     [Fact]
     public void A_code_of_64_characters_is_usable_and_one_of_65_is_not()
     {
-        Assert.Equal(new string('a', 64), Map(new RequestFailedException(500, "m", new string('a', 64), null)).Code);
-        Assert.Equal("Http500", Map(new RequestFailedException(500, "m", new string('a', 65), null)).Code);
+        // 'z' is not a hexadecimal digit: a run of 32 'a' would be refused by the rule against 32 hex digits in a row.
+        Assert.Equal(new string('z', 64), Map(new RequestFailedException(500, "m", new string('z', 64), null)).Code);
+        Assert.Equal("Http500", Map(new RequestFailedException(500, "m", new string('z', 65), null)).Code);
     }
 
     [Theory]
@@ -244,6 +245,92 @@ public partial class AzureErrorsTests
         var exception = new RequestFailedException(new StubResponse(403, body));
 
         Assert.Equal(expectedCode, Map(exception).Code);
+    }
+
+    private static string BodyWithInnerCode(string inner) =>
+        "{\"error\":{\"code\":\"Forbidden\",\"innererror\":{\"code\":\"" + inner + "\"},\"details\":[{\"code\":\"NextCandidate\"}]}}";
+
+    // Rule 1 of 15.6: the code starts with a letter.
+    [Theory]
+    [InlineData("1ForbiddenByRbac")]
+    [InlineData("9")]
+    [InlineData("_ForbiddenByRbac")]
+    [InlineData("-ForbiddenByRbac")]
+    [InlineData(".ForbiddenByRbac")]
+    public void A_code_that_does_not_start_with_a_letter_is_replaced_by_the_next_candidate(string unusable)
+    {
+        var exception = new RequestFailedException(new StubResponse(403, BodyWithInnerCode(unusable)));
+
+        Assert.Equal("NextCandidate", Map(exception).Code);
+    }
+
+    // Rule 2 of 15.6: no GUID-shaped run and no run of 32 hex digits.
+    [Theory]
+    [InlineData("Object33333333-3333-3333-3333-333333333333")]
+    [InlineData("Oid-AAAAAAAA-bbbb-CCCC-dddd-EEEEEEEEEEEE-end")]
+    [InlineData("Tenant_33333333-3333-3333-3333-333333333333")]
+    [InlineData("T33333333-3333-3333-3333-333333333333")]
+    [InlineData("Oid0123456789abcdef0123456789abcdef")]
+    [InlineData("Oid0123456789ABCDEF0123456789ABCDEFtrailing")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("Zed.00000000000000000000000000000000")]
+    public void A_code_with_a_guid_or_32_hex_digits_is_replaced_by_the_next_candidate(string unusable)
+    {
+        var exception = new RequestFailedException(new StubResponse(403, BodyWithInnerCode(unusable)));
+
+        Assert.Equal("NextCandidate", Map(exception).Code);
+    }
+
+    // Rule 3 of 15.6: no four dot-separated groups of 1 to 3 digits.
+    [Theory]
+    [InlineData("Client203.0.113.10")]
+    [InlineData("Ip.10.0.0.1")]
+    [InlineData("A1.2.3.4")]
+    [InlineData("Addr_192.168.1.1_x")]
+    [InlineData("Ip255.255.255.255")]
+    [InlineData("Ip1234.5.6.7")]
+    [InlineData("Ip1.2.3.4567")]
+    [InlineData("Ip1.2.3.4.5")]
+    [InlineData("Ip0.0.0.0")]
+    public void A_code_with_an_ipv4_address_is_replaced_by_the_next_candidate(string unusable)
+    {
+        var exception = new RequestFailedException(new StubResponse(403, BodyWithInnerCode(unusable)));
+
+        Assert.Equal("NextCandidate", Map(exception).Code);
+    }
+
+    // What the three rules must not refuse: they are narrow on purpose.
+    [Theory]
+    [InlineData("ForbiddenByRbac")]
+    [InlineData("a")]
+    [InlineData("Err.1.2.3")]
+    [InlineData("Err203.0.113")]
+    [InlineData("Err1.2.3-4")]
+    [InlineData("Err-1234-5678-9")]
+    [InlineData("Code12345678-1234-1234-1234-12345678901")]
+    [InlineData("Zoo0123456789abcdef0123456789abcde")]
+    [InlineData("Zed-0123456789abcdef-0123456789abcdef")]
+    [InlineData("Version_2026-04-01")]
+    [InlineData("Ip1.2.x.4")]
+    [InlineData("Ip1..2.3.4")]
+    public void A_code_that_only_looks_a_little_like_one_of_the_refused_shapes_is_kept(string usable)
+    {
+        var exception = new RequestFailedException(new StubResponse(403, BodyWithInnerCode(usable)));
+
+        Assert.Equal(usable, Map(exception).Code);
+    }
+
+    [Fact]
+    public void A_code_with_a_guid_or_an_ip_address_in_every_place_ends_as_the_http_status()
+    {
+        const string Guid = "Oid33333333-3333-3333-3333-333333333333";
+        var body = "{\"error\":{\"code\":\"" + Guid + "\",\"innererror\":{\"code\":\"Ip203.0.113.10\"},\"details\":[{\"code\":\"9Digit\"}]}}";
+
+        Assert.Equal("Http403", Map(new RequestFailedException(new StubResponse(403, body))).Code);
+        Assert.Equal("Http404", Map(new RequestFailedException(404, "m", Guid, null)).Code);
+        Assert.Equal("Http500", Map(new RequestFailedException(500, "m", "Ip203.0.113.10", null)).Code);
+        Assert.Equal("Http429", Map(new RequestFailedException(429, "m", "1StartsWithADigit", null)).Code);
+        Assert.Equal((SkipReason.Throttled, "Http429"), Map(new RequestFailedException(429, "m", "Oid0123456789abcdef0123456789abcdef", null)));
     }
 
     [Fact]
