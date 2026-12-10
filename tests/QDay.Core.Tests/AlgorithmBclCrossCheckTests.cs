@@ -74,7 +74,8 @@ public class AlgorithmBclCrossCheckTests
         var algorithm = AlgorithmCatalog.EllipticCurve(curve.Oid.Value);
 
         Assert.Equal("EC-" + catalogCurve, algorithm.Name);
-        Assert.Null(algorithm.Oid);
+        Assert.Equal("1.2.840.10045.2.1", algorithm.Oid);
+        Assert.Equal(AlgorithmCatalog.FromPublicKeyOid("1.2.840.10045.2.1", curveOid: curve.Oid.Value), algorithm);
     }
 
     [Theory]

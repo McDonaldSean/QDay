@@ -69,7 +69,6 @@ public class AlgorithmLookupTests
         {
             Assert.True(AlgorithmCatalog.TryGetByName(name, out var algorithm), name);
             Assert.Equal(name, algorithm.Name);
-            Assert.Null(algorithm.Oid);
         }
     }
 
@@ -85,12 +84,19 @@ public class AlgorithmLookupTests
     [Theory]
     [InlineData("")]
     [InlineData("  ")]
-    public void Empty_name_throws(string name) =>
-        Assert.Throws<ArgumentException>(() => AlgorithmCatalog.TryGetByName(name, out _));
+    [InlineData("\t\r\n")]
+    public void Empty_or_white_space_name_returns_false_without_throwing(string name)
+    {
+        Assert.False(AlgorithmCatalog.TryGetByName(name, out var algorithm));
+        Assert.Null(algorithm);
+    }
 
     [Fact]
-    public void Null_name_throws() =>
-        Assert.Throws<ArgumentNullException>(() => AlgorithmCatalog.TryGetByName(null!, out _));
+    public void Null_name_returns_false_without_throwing()
+    {
+        Assert.False(AlgorithmCatalog.TryGetByName(null, out var algorithm));
+        Assert.Null(algorithm);
+    }
 
     [Theory]
     [InlineData("XMSS^MT")]
@@ -118,5 +124,97 @@ public class AlgorithmLookupTests
         Assert.Equal(a, b);
         Assert.Equal(a.GetHashCode(), b.GetHashCode());
         Assert.NotEqual(AlgorithmCatalog.Rsa(2048), AlgorithmCatalog.Rsa(3072));
+    }
+
+    private const string RsaEncryption = "1.2.840.113549.1.1.1";
+    private const string EcPublicKey = "1.2.840.10045.2.1";
+
+    [Fact]
+    public void Rsa_equals_the_rsa_encryption_oid_lookup_with_the_same_size()
+    {
+        var rsa = AlgorithmCatalog.Rsa(2048);
+
+        Assert.Equal(RsaEncryption, rsa.Oid);
+        Assert.Equal(AlgorithmCatalog.FromPublicKeyOid(RsaEncryption, 2048), rsa);
+    }
+
+    [Fact]
+    public void Rsa_pss_and_oaep_keys_keep_their_own_oid()
+    {
+        Assert.Equal("1.2.840.113549.1.1.10", AlgorithmCatalog.FromPublicKeyOid("1.2.840.113549.1.1.10", 2048).Oid);
+        Assert.Equal("1.2.840.113549.1.1.7", AlgorithmCatalog.FromPublicKeyOid("1.2.840.113549.1.1.7", 2048).Oid);
+    }
+
+    public static TheoryData<string> NamedCurves() => [.. AlgorithmTables.Curves.Select(c => c.Name)];
+
+    [Theory]
+    [MemberData(nameof(NamedCurves))]
+    public void Elliptic_curve_equals_the_ec_public_key_oid_lookup_whether_given_by_name_or_oid(string curveName)
+    {
+        var curve = AlgorithmTables.Curves.Single(c => c.Name == curveName);
+        var byOid = AlgorithmCatalog.FromPublicKeyOid(EcPublicKey, curveOid: curve.Oid);
+        var byName = AlgorithmCatalog.FromPublicKeyOid(EcPublicKey, curveOid: curve.Name);
+
+        Assert.Equal(EcPublicKey, AlgorithmCatalog.EllipticCurve(curve.Name).Oid);
+        Assert.Equal(byOid, AlgorithmCatalog.EllipticCurve(curve.Name));
+        Assert.Equal(byOid, AlgorithmCatalog.EllipticCurve(curve.Oid));
+        Assert.Equal(byName, AlgorithmCatalog.EllipticCurve(curve.Name));
+        Assert.True(AlgorithmCatalog.TryGetByName("EC-" + curve.Name, out var lookedUp));
+        Assert.Equal(byOid, lookedUp);
+    }
+
+    private static Dictionary<string, HashSet<string>> OidsByName()
+    {
+        var map = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (oid, info) in AlgorithmTables.PublicKeys)
+        {
+            map.TryAdd(info.Name, new HashSet<string>(StringComparer.Ordinal));
+            map[info.Name].Add(oid);
+        }
+
+        foreach (var (oid, info) in AlgorithmTables.Signatures)
+        {
+            map.TryAdd(info.Name, new HashSet<string>(StringComparer.Ordinal));
+            map[info.Name].Add(oid);
+        }
+
+        return map;
+    }
+
+    [Fact]
+    public void A_name_that_maps_to_exactly_one_oid_equals_the_lookup_by_that_oid()
+    {
+        var checkedNames = 0;
+        foreach (var (name, oids) in OidsByName())
+        {
+            Assert.True(AlgorithmCatalog.TryGetByName(name, out var byName), name);
+            if (oids.Count != 1)
+            {
+                Assert.Null(byName.Oid);
+                continue;
+            }
+
+            var oid = oids.Single();
+            var isPublicKey = AlgorithmTables.PublicKeys.TryGetValue(oid, out var keyInfo) && string.Equals(keyInfo.Name, name, StringComparison.OrdinalIgnoreCase);
+            var expected = isPublicKey ? AlgorithmCatalog.FromPublicKeyOid(oid) : AlgorithmCatalog.FromSignatureOid(oid);
+
+            Assert.Equal(expected, byName);
+            Assert.Equal(oid, byName.Oid);
+            checkedNames++;
+        }
+
+        Assert.True(checkedNames > 40, "Expected the tables to give many names with exactly one OID.");
+    }
+
+    [Fact]
+    public void Names_with_several_oids_or_none_have_no_oid()
+    {
+        foreach (var name in new[] { "RSA", "DH", "EdDSA", "AES-128", "AES-192", "AES-256", "3DES", "ChaCha20", "X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024" })
+        {
+            Assert.True(AlgorithmCatalog.TryGetByName(name, out var algorithm), name);
+            Assert.Null(algorithm.Oid);
+        }
+
+        Assert.Null(AlgorithmCatalog.Aes(256).Oid);
     }
 }

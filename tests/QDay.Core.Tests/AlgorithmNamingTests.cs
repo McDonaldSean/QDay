@@ -33,10 +33,10 @@ public class AlgorithmNamingTests
     }
 
     [Fact]
-    public void Elliptic_curve_never_carries_an_oid_because_a_curve_oid_is_not_an_algorithm_oid()
+    public void Elliptic_curve_carries_the_ec_public_key_oid_never_the_curve_oid()
     {
-        Assert.Null(AlgorithmCatalog.EllipticCurve("1.3.132.0.34").Oid);
-        Assert.Null(AlgorithmCatalog.EllipticCurve("P-384").Oid);
+        Assert.Equal("1.2.840.10045.2.1", AlgorithmCatalog.EllipticCurve("1.3.132.0.34").Oid);
+        Assert.Equal("1.2.840.10045.2.1", AlgorithmCatalog.EllipticCurve("P-384").Oid);
         Assert.Equal(AlgorithmCatalog.EllipticCurve("P-384"), AlgorithmCatalog.EllipticCurve("1.3.132.0.34"));
     }
 

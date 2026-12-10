@@ -13,6 +13,10 @@ internal static class AlgorithmTables
 
     private const string Nist = "2.16.840.1.101.3.4.3.";
 
+    internal const string RsaEncryptionOid = "1.2.840.113549.1.1.1";
+
+    internal const string EcPublicKeyOid = "1.2.840.10045.2.1";
+
     internal enum KeyShape
     {
         /// <summary>The name gets the key size appended (RSA-2048); without a size it is the bare name.</summary>
@@ -261,20 +265,32 @@ internal static class AlgorithmTables
     {
         var d = new Dictionary<string, CryptoAlgorithm>(StringComparer.OrdinalIgnoreCase);
 
+        // A name carries an OID only when exactly one OID in the public-key and signature tables maps to it.
+        var oidsByName = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (oid, info) in PublicKeys)
+        {
+            AddOid(oidsByName, info.Name, oid);
+        }
+
+        foreach (var (oid, info) in Signatures)
+        {
+            AddOid(oidsByName, info.Name, oid);
+        }
+
         foreach (var info in PublicKeys.Values)
         {
-            Add(d, info.Name, FromPublicKey(info, null, null, null));
+            Add(d, info.Name, FromPublicKey(info, null, null, SingleOid(oidsByName, info.Name)));
         }
 
         foreach (var curve in Curves)
         {
-            var algorithm = FromCurve(curve.Name, null, null);
+            var algorithm = FromCurve(curve.Name, null, EcPublicKeyOid);
             Add(d, algorithm.Name, algorithm);
         }
 
         foreach (var info in Signatures.Values)
         {
-            Add(d, info.Name, FromSignature(info, null, null));
+            Add(d, info.Name, FromSignature(info, null, SingleOid(oidsByName, info.Name)));
         }
 
         // Aliases: family-level names that TLS cipher-suite and policy text use.
@@ -300,4 +316,18 @@ internal static class AlgorithmTables
     }
 
     private static void Add(Dictionary<string, CryptoAlgorithm> d, string name, CryptoAlgorithm algorithm) => d.TryAdd(name, algorithm);
+
+    private static void AddOid(Dictionary<string, HashSet<string>> oidsByName, string name, string oid)
+    {
+        if (!oidsByName.TryGetValue(name, out var oids))
+        {
+            oids = new HashSet<string>(StringComparer.Ordinal);
+            oidsByName[name] = oids;
+        }
+
+        oids.Add(oid);
+    }
+
+    private static string? SingleOid(Dictionary<string, HashSet<string>> oidsByName, string name) =>
+        oidsByName.TryGetValue(name, out var oids) && oids.Count == 1 ? oids.First() : null;
 }
