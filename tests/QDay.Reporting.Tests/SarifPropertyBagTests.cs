@@ -211,6 +211,31 @@ public class SarifPropertyBagTests
         Assert.Equal(5, scopes[1].GetProperty("assetsFound").GetInt32());
     }
 
+    public static TheoryData<int, ScopeStatus[], int> FailedScopeCounts() => new()
+    {
+        { 3, [ScopeStatus.Failed, ScopeStatus.Partial, ScopeStatus.Completed], 1 },
+        { 2, [], 0 },
+        { 2, [ScopeStatus.Completed, ScopeStatus.Partial, ScopeStatus.Unknown, (ScopeStatus)99], 0 },
+        { 0, [ScopeStatus.Failed, ScopeStatus.Failed, ScopeStatus.Completed, ScopeStatus.Failed], 3 },
+    };
+
+    [Theory]
+    [MemberData(nameof(FailedScopeCounts))]
+    public async Task The_run_counts_failed_scopes_and_skipped_resources_each_by_itself(int skipped, ScopeStatus[] statuses, int failed)
+    {
+        var result = Result(skipped: [.. Enumerable.Range(0, skipped).Select(i => Skipped("/skipped/" + i))]) with
+        {
+            Scopes = [.. statuses.Select((status, i) => Outcome(status, Scope("/s/" + i)))],
+        };
+
+        using var document = await WriteAsync(Report(result));
+
+        var properties = Run(document).GetProperty("properties");
+        Assert.Equal(failed, properties.GetProperty("failedScopes").GetInt32());
+        Assert.Equal(skipped, properties.GetProperty("skippedResources").GetInt32());
+        Assert.Equal(statuses.Length, properties.GetProperty("scopes").GetArrayLength());
+    }
+
     [Fact]
     public async Task The_weights_hold_every_public_int_property_of_the_scoring_weights_with_its_value_and_nothing_else()
     {
