@@ -122,11 +122,12 @@ $vaults = $state['vaults']
 $mainVault = Get-Text $vaults['main'] 'name'
 $names = [ordered]@{}                               # real vault name -> fake vault name
 $names["kvqday${suffix}zz"] = 'kv-qday-missing'    # the name the recorder uses for a vault that does not exist
-$names[(Get-Text $vaults['rbac'] 'name')] = 'kv-qday-rbac'
-$names[(Get-Text $vaults['policy'] 'name')] = 'kv-qday-policy'
-$names[(Get-Text $vaults['firewall'] 'name')] = 'kv-qday-firewall'
+foreach ($kind in 'rbac', 'policy', 'firewall', 'private') {
+    $realName = Get-Text $vaults[$kind] 'name'      # '' for a sandbox created before this kind of vault was added
+    if ($realName) { $names[$realName] = "kv-qday-$kind" }
+}
+if (-not $mainVault -or $names.Count -lt 2) { throw 'The state file does not name the sandbox vaults.' }
 $names[$mainVault] = 'kv-qday-main'
-foreach ($real in @($names.Keys)) { if ($real.Length -lt 3) { throw 'The state file does not name all four vaults.' } }
 
 # Resource groups: the group of the main vault (read from the Resource Graph rows) and the sandbox group.
 $groups = [ordered]@{}
@@ -344,7 +345,11 @@ foreach ($record in $records) {
                     '^arm-subscriptions$' { foreach ($item in $body['value'].AsArray()) { Edit-Subscription $item } }
                     '^arm-subscription$' { Edit-Subscription $body }
                     '^arm-tenants$' { Edit-Tenants $body }
-                    '^graph-subscriptions$' { foreach ($item in $body['data'].AsArray()) { Set-Text $item 'name' 'QDay Fixture Subscription' } }
+                    '^graph-subscriptions' {
+                        # Rows are subscriptions; an error response has no rows.
+                        $rows = $body['data']
+                        if ($null -ne $rows) { foreach ($item in $rows.AsArray()) { Set-Text $item 'name' 'QDay Fixture Subscription' } }
+                    }
                 }
                 $fixtureResponse['body'] = $body
             }

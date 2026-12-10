@@ -7,8 +7,9 @@ Records raw Azure responses from the QDay sandbox into a git-ignored folder.
 
 .DESCRIPTION
 Sends the same kinds of request the scanner sends and saves each response as one JSON file:
-Resource Manager (subscriptions, tenants), Resource Graph queries, and the Key Vault certificate
-endpoints of the sandbox vaults, including the vaults that refuse access.
+Resource Manager (subscriptions, tenants), Resource Graph queries (by subscription and by
+management group), and the Key Vault certificate endpoints of the sandbox vaults, including the
+vaults that refuse access.
 
 Read-only: every request is a GET, except the Resource Graph query, which is a POST that only reads.
 It never calls a /secrets or /keys endpoint. Access tokens stay in memory: no request header is
@@ -118,36 +119,57 @@ function Get-OptionalProperty {
 
 # ---- Resource Manager -------------------------------------------------------------------------
 $arm = 'https://management.azure.com'
+$missingSubscriptionId = '00000000-0000-0000-0000-00000000dead'     # made up: no such subscription
 [void](Save-Exchange -Name 'arm-subscriptions' -Method GET -Url "$arm/subscriptions?api-version=2022-12-01" -Token $armToken)
 [void](Save-Exchange -Name 'arm-tenants' -Method GET -Url "$arm/tenants?api-version=2022-12-01" -Token $armToken)
 [void](Save-Exchange -Name 'arm-subscription' -Method GET -Url "$arm/subscriptions/${subscriptionId}?api-version=2022-12-01" -Token $armToken)
-[void](Save-Exchange -Name 'arm-subscription-missing' -Method GET -Url "$arm/subscriptions/00000000-0000-0000-0000-00000000dead?api-version=2022-12-01" -Token $armToken)
+[void](Save-Exchange -Name 'arm-subscription-missing' -Method GET -Url "$arm/subscriptions/${missingSubscriptionId}?api-version=2022-12-01" -Token $armToken)
 
 $graphUrl = "$arm/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01"
 $vaultQuery = "resources | where type =~ 'microsoft.keyvault/vaults' | project id, name, location, resourceGroup, subscriptionId, tenantId, vaultUri = tostring(properties.vaultUri), enableRbacAuthorization = tobool(properties.enableRbacAuthorization), publicNetworkAccess = tostring(properties.publicNetworkAccess), networkDefaultAction = tostring(properties.networkAcls.defaultAction) | order by id asc"
 
 function New-GraphBody {
-    param([Parameter(Mandatory)][string]$Query, [hashtable]$Options = @{})
-    $all = @{ resultFormat = 'objectArray' }
-    foreach ($key in $Options.Keys) { $all[$key] = $Options[$key] }
-    return (@{ subscriptions = @($subscriptionId); query = $Query; options = $all } | ConvertTo-Json -Depth 5 -Compress)
+    # The keys go out in a fixed order, so a new recording differs from the last one only where Azure's answer does.
+    param(
+        [Parameter(Mandatory)][string]$Query,
+        [string[]]$Subscriptions = @($subscriptionId),
+        [string]$ManagementGroup,
+        [int]$Top,
+        [string]$SkipToken
+    )
+
+    $body = [ordered]@{}
+    if ($ManagementGroup) { $body['managementGroups'] = @($ManagementGroup) } else { $body['subscriptions'] = @($Subscriptions) }
+    $body['query'] = $Query
+    $options = [ordered]@{ resultFormat = 'objectArray' }
+    if ($Top -gt 0) { $options['$top'] = $Top }
+    if ($SkipToken) { $options['$skipToken'] = $SkipToken }
+    $body['options'] = $options
+    return ($body | ConvertTo-Json -Depth 5 -Compress)
 }
 
 [void](Save-Exchange -Name 'graph-vaults-all' -Method POST -Url $graphUrl -Token $armToken -Body (New-GraphBody -Query $vaultQuery))
 
 # Paging: two rows per page, follow $skipToken to the end.
-$skipToken = $null; $page = 0
+$skipToken = ''; $page = 0
 do {
     $page++
-    $options = @{ '$top' = 2 }
-    if ($skipToken) { $options['$skipToken'] = $skipToken }
-    $result = Save-Exchange -Name "graph-vaults-page$page" -Method POST -Url $graphUrl -Token $armToken -Body (New-GraphBody -Query $vaultQuery -Options $options)
+    $result = Save-Exchange -Name "graph-vaults-page$page" -Method POST -Url $graphUrl -Token $armToken -Body (New-GraphBody -Query $vaultQuery -Top 2 -SkipToken $skipToken)
     $skipToken = [string](Get-OptionalProperty $result.Json '$skipToken')
 } while ($skipToken -and $page -lt 10)
+
+# Several subscriptions in one query, one of which the caller cannot see: what a scan of many subscriptions sends.
+[void](Save-Exchange -Name 'graph-vaults-batch' -Method POST -Url $graphUrl -Token $armToken -Body (New-GraphBody -Query $vaultQuery -Subscriptions @($subscriptionId, $missingSubscriptionId)))
 
 # Subscriptions as Resource Graph sees them (used to resolve a management group to subscriptions).
 $subscriptionQuery = "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId, name, tenantId, state = tostring(properties.state) | order by subscriptionId asc"
 [void](Save-Exchange -Name 'graph-subscriptions' -Method POST -Url $graphUrl -Token $armToken -Body (New-GraphBody -Query $subscriptionQuery))
+
+# The same question for a management group. The tenant root group is named after the tenant ID;
+# the second name does not exist.
+$tenantId = Get-AzValue -Arguments @('account', 'show', '--query', 'tenantId')
+[void](Save-Exchange -Name 'graph-subscriptions-mg' -Method POST -Url $graphUrl -Token $armToken -Body (New-GraphBody -Query $subscriptionQuery -ManagementGroup $tenantId))
+[void](Save-Exchange -Name 'graph-subscriptions-mg-missing' -Method POST -Url $graphUrl -Token $armToken -Body (New-GraphBody -Query $subscriptionQuery -ManagementGroup 'qday-does-not-exist'))
 
 # The other two resource types of phase 1 (empty unless the sandbox has them), and a query error.
 foreach ($type in 'microsoft.web/certificates', 'microsoft.network/applicationgateways') {
@@ -190,8 +212,10 @@ foreach ($name in $names) {
 [void](Save-Exchange -Name 'kv-main-get-missing' -Method GET -Url "$main/certificates/qday-does-not-exist?api-version=$v" -Token $vaultToken)
 [void](Save-Exchange -Name 'kv-main-bad-api-version' -Method GET -Url "$main/certificates?api-version=1900-01-01" -Token $vaultToken)
 
-foreach ($kind in 'rbac', 'policy', 'firewall') {
-    $base = ([string]$state.vaults.$kind.uri).TrimEnd('/')
+foreach ($kind in 'rbac', 'policy', 'firewall', 'private') {
+    $vault = Get-OptionalProperty $state.vaults $kind
+    if ($null -eq $vault) { continue }     # a sandbox created before this kind of vault was added
+    $base = ([string]$vault.uri).TrimEnd('/')
     [void](Save-Exchange -Name "kv-$kind-challenge" -Method GET -Url "$base/certificates?api-version=$v&includePending=false")
     [void](Save-Exchange -Name "kv-$kind-list" -Method GET -Url "$base/certificates?api-version=$v&includePending=false" -Token $vaultToken)
     [void](Save-Exchange -Name "kv-$kind-get" -Method GET -Url "$base/certificates/rsa2048-leaf?api-version=$v" -Token $vaultToken)

@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Creates a small Azure sandbox (one resource group, four Key Vaults, a set of test certificates)
+Creates a small Azure sandbox (one resource group, five Key Vaults, a set of test certificates)
 used to validate the QDay scanner against real Azure responses.
 
 .DESCRIPTION
@@ -14,6 +14,8 @@ Creates, all tagged purpose=qday-sandbox and createdBy=qday-sandbox-script:
   - kvqday<suffix>r : Azure RBAC vault, signed-in user gets no data-plane role (expect 403)
   - kvqday<suffix>p : vault access policy vault, signed-in user has no access policy (expect 403)
   - kvqday<suffix>f : Azure RBAC vault with the firewall set to Deny (data-plane calls are refused)
+  - kvqday<suffix>n : Azure RBAC vault with public network access disabled. The signed-in user gets
+                      "Key Vault Reader" on it, so the network setting is what refuses the call
 Nothing else is created. Remove everything with Remove-QDaySandbox.ps1.
 
 .PARAMETER ResourceGroupName
@@ -81,6 +83,7 @@ $ErrorActionPreference = 'Stop'
 
 $script:SandboxTags = @('purpose=qday-sandbox', 'createdBy=qday-sandbox-script')
 $script:LocalStatePath = Join-Path $PSScriptRoot '.sandbox.local.json'
+$script:SignedInPrincipal = $null
 
 # ----------------------------------------------------------------------------------------------
 # Azure CLI helpers
@@ -401,6 +404,7 @@ $vaultNames = [ordered]@{
     rbac     = "kvqday${Suffix}r"
     policy   = "kvqday${Suffix}p"
     firewall = "kvqday${Suffix}f"
+    private  = "kvqday${Suffix}n"
 }
 $isWhatIf = [bool]$WhatIfPreference
 
@@ -453,6 +457,52 @@ else {
 [void](New-SandboxVault -Name $vaultNames.rbac -ExtraArguments @('--enable-rbac-authorization', 'true'))
 [void](New-SandboxVault -Name $vaultNames.policy -ExtraArguments @('--enable-rbac-authorization', 'false', '--no-self-perms'))
 [void](New-SandboxVault -Name $vaultNames.firewall -ExtraArguments @('--enable-rbac-authorization', 'true', '--default-action', 'Deny', '--bypass', 'None'))
+$privateId = New-SandboxVault -Name $vaultNames.private -ExtraArguments @('--enable-rbac-authorization', 'true', '--public-network-access', 'Disabled')
+
+function Get-SignedInPrincipal {
+    # The object ID and type of the signed-in identity, looked up once.
+    if ($null -eq $script:SignedInPrincipal) {
+        switch ($accountType) {
+            'user' { $principal = Invoke-Az -Arguments @('ad', 'signed-in-user', 'show'); $principalType = 'User' }
+            'servicePrincipal' { $principal = Invoke-Az -Arguments @('ad', 'sp', 'show', '--id', $accountName); $principalType = 'ServicePrincipal' }
+            default { throw "Unsupported sign-in type '$accountType'. Sign in as a user or a service principal." }
+        }
+        $principalId = [string](Get-Prop $principal.Data 'id')
+        if (-not $principalId) { throw 'Could not resolve the object id of the signed-in identity.' }
+        $script:SignedInPrincipal = [pscustomobject]@{ Id = $principalId; Type = $principalType }
+    }
+    return $script:SignedInPrincipal
+}
+
+function Grant-SandboxVaultRole {
+    # Gives the signed-in identity a role on one vault that this script created, unless it already has it there.
+    param(
+        [Parameter(Mandatory)][string]$VaultId,
+        [Parameter(Mandatory)][string]$VaultName,
+        [Parameter(Mandatory)][string]$RoleName
+    )
+
+    $principal = Get-SignedInPrincipal
+    $assigned = Invoke-Az -Arguments @('role', 'assignment', 'list', '--assignee-object-id', $principal.Id, '--scope', $VaultId, '--role', $RoleName)
+    if ($null -eq $assigned.Data -or @($assigned.Data).Count -eq 0) {
+        [void](Invoke-Az -Arguments @('role', 'assignment', 'create', '--assignee-object-id', $principal.Id, '--assignee-principal-type', $principal.Type,
+                '--role', $RoleName, '--scope', $VaultId))
+        Write-Host "Granted '$RoleName' on $VaultName."
+    }
+    else {
+        Write-Host "'$RoleName' already assigned on $VaultName."
+    }
+}
+
+# The private vault. With a role in place, the network setting and not a missing role is what
+# refuses the signed-in identity. Key Vault Reader cannot read secret values or private keys.
+$privateRoleName = 'Key Vault Reader'
+if ($isWhatIf) {
+    Write-Host "What if: would grant '$privateRoleName' on $($vaultNames.private)."
+}
+else {
+    Grant-SandboxVaultRole -VaultId $privateId -VaultName $vaultNames.private -RoleName $privateRoleName
+}
 
 # Data-plane access to the main vault. An existing vault is only checked. A vault this script
 # created gets a role assignment for the signed-in identity, then a wait for it to take effect.
@@ -473,24 +523,7 @@ elseif ($useExistingMain) {
     Write-Host "Data-plane access to $MainVaultName works."
 }
 else {
-    switch ($accountType) {
-        'user' { $principal = Invoke-Az -Arguments @('ad', 'signed-in-user', 'show'); $principalType = 'User' }
-        'servicePrincipal' { $principal = Invoke-Az -Arguments @('ad', 'sp', 'show', '--id', $accountName); $principalType = 'ServicePrincipal' }
-        default { throw "Unsupported sign-in type '$accountType'. Sign in as a user or a service principal." }
-    }
-    $principalId = [string](Get-Prop $principal.Data 'id')
-    if (-not $principalId) { throw 'Could not resolve the object id of the signed-in identity.' }
-
-    $roleName = 'Key Vault Certificates Officer'
-    $assigned = Invoke-Az -Arguments @('role', 'assignment', 'list', '--assignee-object-id', $principalId, '--scope', $mainId, '--role', $roleName)
-    if ($null -eq $assigned.Data -or @($assigned.Data).Count -eq 0) {
-        [void](Invoke-Az -Arguments @('role', 'assignment', 'create', '--assignee-object-id', $principalId, '--assignee-principal-type', $principalType,
-                '--role', $roleName, '--scope', $mainId))
-        Write-Host "Granted '$roleName' on $($vaultNames.main)."
-    }
-    else {
-        Write-Host "'$roleName' already assigned on $($vaultNames.main)."
-    }
+    Grant-SandboxVaultRole -VaultId $mainId -VaultName $vaultNames.main -RoleName 'Key Vault Certificates Officer'
 
     Write-Host 'Waiting for the role assignment to take effect (up to 5 minutes)...'
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
@@ -505,25 +538,36 @@ else {
     Write-Host "Data-plane access to $($vaultNames.main) works after $roleWaitSeconds seconds."
 }
 
-# Probe the three vaults that are expected to refuse data-plane calls. A refusal is the expected result.
+# Probe the vaults that are expected to refuse data-plane calls. A refusal is the expected result.
 function Test-ExpectedDenied {
-    param([Parameter(Mandatory)][string]$VaultName)
-    $deadline = [DateTime]::UtcNow.AddSeconds(90)
+    # -PastMissingRole keeps trying while the refusal is the "no role" one, because a new role
+    # assignment takes minutes to count. The refusal that is wanted there comes from the network setting.
+    param([Parameter(Mandatory)][string]$VaultName, [switch]$PastMissingRole)
+    $deadline = [DateTime]::UtcNow.AddSeconds($PastMissingRole ? 600 : 90)
+    $missingRole = $false
     do {
         $probe = Invoke-Az -Arguments @('keyvault', 'certificate', 'list', '--vault-name', $VaultName) -AllowFailure
         if ($probe.ExitCode -eq 0) { return [pscustomobject]@{ Outcome = 'allowed-unexpectedly'; Detail = '' } }
-        if ($probe.Error -match '403|Forbidden') { return [pscustomobject]@{ Outcome = 'denied-403'; Detail = '' } }
+        $missingRole = $probe.Error -match 'ForbiddenByRbac|Caller is not authorized'
+        if ($probe.Error -match '403|Forbidden' -and -not ($PastMissingRole -and $missingRole)) {
+            return [pscustomobject]@{ Outcome = 'denied-403'; Detail = '' }
+        }
         Start-Sleep -Seconds 10
     } while ([DateTime]::UtcNow -lt $deadline)
+    if ($missingRole) {
+        return [pscustomobject]@{ Outcome = 'denied-403'; Detail = 'still refused for the missing role: the role assignment has not taken effect yet' }
+    }
     $detail = if ($probe.Error.Length -gt 300) { $probe.Error.Substring(0, 300) } else { $probe.Error }
     return [pscustomobject]@{ Outcome = 'failed-other'; Detail = $detail }
 }
 
 $probes = [ordered]@{}
 if (-not $isWhatIf) {
-    foreach ($kind in 'rbac', 'policy', 'firewall') {
-        $probes[$kind] = Test-ExpectedDenied -VaultName $vaultNames[$kind]
-        Write-Host "Probe $($vaultNames[$kind]) ($kind): $($probes[$kind].Outcome) (403 is the expected result)"
+    foreach ($kind in 'rbac', 'policy', 'firewall', 'private') {
+        if ($kind -eq 'private') { Write-Host 'Waiting for the role assignment on the private vault to take effect (up to 10 minutes)...' }
+        $probes[$kind] = Test-ExpectedDenied -VaultName $vaultNames[$kind] -PastMissingRole:($kind -eq 'private')
+        $note = if ($probes[$kind].Detail) { " ($($probes[$kind].Detail))" } else { '' }
+        Write-Host "Probe $($vaultNames[$kind]) ($kind): $($probes[$kind].Outcome)$note (403 is the expected result)"
     }
 }
 
@@ -613,6 +657,7 @@ if (-not $isWhatIf) {
             rbac     = [ordered]@{ name = $vaultNames.rbac; uri = "https://$($vaultNames.rbac).vault.azure.net/"; permissionModel = 'rbac'; expected = '403, no data-plane role' }
             policy   = [ordered]@{ name = $vaultNames.policy; uri = "https://$($vaultNames.policy).vault.azure.net/"; permissionModel = 'accessPolicy'; expected = '403, no access policy' }
             firewall = [ordered]@{ name = $vaultNames.firewall; uri = "https://$($vaultNames.firewall).vault.azure.net/"; permissionModel = 'rbac'; expected = 'refused by the firewall' }
+            private  = [ordered]@{ name = $vaultNames.private; uri = "https://$($vaultNames.private).vault.azure.net/"; permissionModel = 'rbac'; expected = 'refused although the signed-in user has a role, public network access is disabled' }
         }
         probes                  = [ordered]@{}
         certificates            = @($results | ForEach-Object { [ordered]@{ name = $_.Name; outcome = $_.Outcome; detail = $_.Detail } })
