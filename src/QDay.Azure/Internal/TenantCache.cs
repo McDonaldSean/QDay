@@ -28,6 +28,8 @@ internal sealed class TenantCache
     /// <summary>
     /// Returns the first tenant the credential can see. Concurrent callers share one request. The request itself is not tied to one caller's
     /// cancellation token, so that a caller who gives up does not fail the others; each caller stops waiting when its own token is cancelled.
+    /// The request is started on the thread pool, never on the caller's thread, so that it cannot capture the caller's <see cref="SynchronizationContext"/>:
+    /// a caller that blocks on the scanner from a context that runs one piece of work at a time must not deadlock.
     /// </summary>
     /// <param name="cancellationToken">Stops the wait of this caller.</param>
     /// <returns>The tenant.</returns>
@@ -42,7 +44,8 @@ internal sealed class TenantCache
             // A failed request is not kept: the next caller starts a new one.
             if (_pending is null || (_pending.IsCompleted && !_pending.IsCompletedSuccessfully))
             {
-                _pending = LoadAsync();
+                // The load starts on the thread pool: nothing of it may run on, or be posted to, the caller's SynchronizationContext.
+                _pending = Task.Run(LoadAsync);
             }
 
             load = _pending;
@@ -53,9 +56,6 @@ internal sealed class TenantCache
 
     private async Task<TenantResource> LoadAsync()
     {
-        // Leave the caller's thread first, so that nothing of the request runs while the caller holds the lock.
-        await Task.Yield();
-
         await foreach (var tenant in _client.GetTenants().GetAllAsync(CancellationToken.None).ConfigureAwait(false))
         {
             return tenant;

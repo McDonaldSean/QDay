@@ -73,6 +73,41 @@ public class TenantCacheTests
     }
 
     [Fact]
+    public async Task A_caller_whose_token_is_cancelled_stops_waiting_while_another_caller_still_gets_the_tenant()
+    {
+        using var harness = new AzureTestHarness();
+        using var reached = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        harness.Handler.Override(
+            IsTenantList,
+            _ =>
+            {
+                reached.Set();
+                Assert.True(release.Wait(TimeSpan.FromSeconds(30)), "The test never released the tenant request.");
+                return FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"value\":[{\"id\":\"/tenants/22222222-2222-2222-2222-222222222222\",\"tenantId\":\"22222222-2222-2222-2222-222222222222\"}]}");
+            });
+        var cache = new TenantCache(harness.CreateClients().ArmClient);
+        using var impatient = new CancellationTokenSource();
+
+        var first = cache.GetAsync(impatient.Token);
+        var second = cache.GetAsync(TestContext.Current.CancellationToken);
+        Assert.True(reached.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken), "The tenant request was never sent.");
+
+        await impatient.CancelAsync();
+
+        // The first caller stops waiting at once, although the request is still in flight.
+        var stopped = await Record.ExceptionAsync(() => first.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.IsAssignableFrom<OperationCanceledException>(stopped);
+        Assert.False(second.IsCompleted);
+
+        release.Set();
+        var tenant = await second;
+
+        Assert.NotNull(tenant);
+        Assert.Equal(1, TenantRequests(harness));
+    }
+
+    [Fact]
     public async Task A_cancelled_token_throws_without_a_request()
     {
         using var harness = new AzureTestHarness();
