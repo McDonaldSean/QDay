@@ -27,7 +27,8 @@ namespace QDay.Azure;
 /// </para>
 /// <para>
 /// A scanner is safe for concurrent use and holds nothing that needs to be disposed. Its settings are copied when it is created, so changing
-/// the <see cref="AzureScanOptions"/> afterwards has no effect. <see cref="AzureScanOptions.Targets"/> and <see cref="AzureScanOptions.MaxConcurrentVaults"/>
+/// the <see cref="AzureScanOptions"/> object afterwards has no effect. (That is about the options object. The client options that the
+/// <see cref="AzureScanOptions.ConfigureClientOptions"/> callback received are another matter: see its documentation.) <see cref="AzureScanOptions.Targets"/> and <see cref="AzureScanOptions.MaxConcurrentVaults"/>
 /// are checked but not used: the caller walks the vaults.
 /// </para>
 /// </remarks>
@@ -72,9 +73,12 @@ public sealed class AzureKeyVaultScanner
     /// <param name="cancellationToken">Cancels the listing.</param>
     /// <returns>The vaults. Enumerating sends the request.</returns>
     /// <exception cref="ArgumentException"><paramref name="subscriptionId"/> is not a GUID in the <c>D</c> format.</exception>
+    /// <exception cref="InvalidDataException">An answer of the service could not be read (for example it is not JSON), or the service says the list is incomplete. The message is fixed text: it holds nothing of the answer.</exception>
     /// <remarks>
-    /// A failure of the service is the Azure SDK's exception, unchanged. When the service says the list is incomplete, the vaults it did return are yielded
-    /// first and then an <see cref="InvalidDataException"/> says that the list is incomplete.
+    /// A failure of the service is the Azure SDK's exception, unchanged, except that an answer that cannot be read is an <see cref="InvalidDataException"/>
+    /// (the SDK's own exception can quote the body). When the service says the list is incomplete, the vaults it did return are yielded
+    /// first and then an <see cref="InvalidDataException"/> says that the list is incomplete. A row whose text is longer than 2,048 characters or holds a control
+    /// character is read as if that text were not there, and a row without an <c>id</c> is dropped.
     /// </remarks>
     public IAsyncEnumerable<AzureKeyVault> GetKeyVaultsAsync(string subscriptionId, CancellationToken cancellationToken = default)
     {
@@ -96,11 +100,14 @@ public sealed class AzureKeyVaultScanner
     /// <exception cref="ArgumentNullException"><paramref name="vault"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minimumPriority"/> is not a defined value.</exception>
     /// <exception cref="ArgumentException">The vault URI is not a Key Vault URI of the cloud of this scanner.</exception>
+    /// <exception cref="InvalidOperationException">The client options that the <see cref="AzureScanOptions.ConfigureClientOptions"/> callback received were changed afterwards to a state that is not allowed (for example the <c>Authorization</c> header is now logged).</exception>
     /// <remarks>
     /// A refusal never throws. It is in <see cref="KeyVaultCertificateScan.Skipped"/> and <see cref="KeyVaultCertificateScan.IsComplete"/> is <see langword="false"/>.
     /// An empty <see cref="KeyVaultCertificateScan.Certificates"/> list therefore means that nothing is of concern only when <see cref="KeyVaultCertificateScan.IsComplete"/> is <see langword="true"/>.
     /// A vault without a <see cref="AzureKeyVault.VaultUri"/> is not contacted: the result is not complete and has one skipped entry.
-    /// Cancellation and an internal failure of the read-only guard are thrown.
+    /// An answer that cannot be read (a body that is not JSON, a value of the wrong type, a certificate that is not valid base64) is a skipped entry like a refusal:
+    /// the vault when it is the list, the certificate when it is one certificate. A list that links to itself or that is longer than 100,000 names ends in a skipped entry for the vault.
+    /// Cancellation, a request or a token request that the read-only guard refused, and the <see cref="InvalidOperationException"/> above are thrown.
     /// </remarks>
     public Task<KeyVaultCertificateScan> GetVulnerableCertificatesAsync(AzureKeyVault vault, FindingPriority minimumPriority = FindingPriority.Info, CancellationToken cancellationToken = default)
     {
@@ -132,6 +139,8 @@ public sealed class AzureKeyVaultScanner
     /// <exception cref="ArgumentNullException"><paramref name="vaultUri"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="vaultUri"/> is not a Key Vault URI of the cloud of this scanner.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minimumPriority"/> is not a defined value.</exception>
+    /// <exception cref="InvalidOperationException">The client options that the <see cref="AzureScanOptions.ConfigureClientOptions"/> callback received were changed afterwards to a state that is not allowed.</exception>
+    /// <remarks>An answer that cannot be read is a skipped entry like a refusal; see the other overload.</remarks>
     public Task<KeyVaultCertificateScan> GetVulnerableCertificatesAsync(Uri vaultUri, FindingPriority minimumPriority = FindingPriority.Info, CancellationToken cancellationToken = default) =>
         GetVulnerableCertificatesAsync(AzureKeyVault.FromUri(vaultUri), minimumPriority, cancellationToken);
 
@@ -234,11 +243,7 @@ public sealed class AzureKeyVaultScanner
         var certificates = new List<VulnerableCertificate>();
         foreach (var asset in read.Assets)
         {
-            var findings = _evaluator.Evaluate(asset)
-                .Where(finding => finding.Priority >= minimumPriority)
-                .OrderByDescending(finding => finding.Score)
-                .ThenBy(finding => finding.RuleId, StringComparer.Ordinal)
-                .ToList();
+            var findings = CertificateOrdering.OrderFindings(_evaluator.Evaluate(asset).Where(finding => finding.Priority >= minimumPriority));
 
             if (findings.Count > 0)
             {
@@ -246,10 +251,7 @@ public sealed class AzureKeyVaultScanner
             }
         }
 
-        var ordered = certificates
-            .OrderByDescending(certificate => certificate.Score)
-            .ThenBy(certificate => certificate.Asset.Name, StringComparer.Ordinal)
-            .ToList();
+        var ordered = CertificateOrdering.OrderCertificates(certificates);
 
         return new KeyVaultCertificateScan
         {
