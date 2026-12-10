@@ -254,6 +254,70 @@ public partial class CycloneDxReportWriterTests
     }
 
     [Fact]
+    public async Task Only_a_scope_that_failed_is_listed_as_a_failed_scope()
+    {
+        var result = Result() with
+        {
+            Scopes =
+            [
+                Outcome(ScopeStatus.Completed, Scope("/scope/completed")),
+                Outcome(ScopeStatus.Partial, Scope("/scope/partial")),
+                Outcome(ScopeStatus.Failed, Scope("/scope/failed-1")),
+                Outcome(ScopeStatus.Failed, Scope("/scope/failed-2")),
+                Outcome((ScopeStatus)99, Scope("/scope/outside")),
+                Outcome(ScopeStatus.Unknown, Scope("/scope/unknown")),
+            ],
+        };
+
+        using var document = await WriteAsync(Report(result));
+
+        Assert.Equal(
+            ["/scope/failed-1", "/scope/failed-2"],
+            Values(document.RootElement.GetProperty("metadata"), "qday:scan:failedScope"));
+    }
+
+    [Fact]
+    public async Task A_tool_version_of_1024_characters_is_written_as_the_version()
+    {
+        var version = new string('v', 1024);
+
+        using var document = await WriteAsync(new ScanReport(Result(), version));
+
+        var metadata = document.RootElement.GetProperty("metadata");
+        Assert.Equal(version, metadata.GetProperty("tools").GetProperty("components")[0].GetProperty("version").GetString());
+        Assert.Empty(Values(metadata, "qday:tool:version"));
+        Assert.Equal("qday:scan:status", PropertyNames(metadata)[0]);
+    }
+
+    [Fact]
+    public async Task A_tool_version_of_1025_characters_is_the_first_property_of_the_metadata_and_not_the_version()
+    {
+        var version = new string('v', 1024) + "w";
+
+        using var document = await WriteAsync(new ScanReport(Result(), version));
+
+        var metadata = document.RootElement.GetProperty("metadata");
+        var tool = metadata.GetProperty("tools").GetProperty("components")[0];
+        Assert.False(tool.TryGetProperty("version", out _));
+        Assert.Equal(["type", "name"], Names(tool));
+        Assert.Equal(["qday:tool:version", "qday:scan:status", "qday:scan:startedAt", "qday:scan:completedAt"], PropertyNames(metadata));
+        Assert.Equal(version, Value(metadata, "qday:tool:version"));
+    }
+
+    [Fact]
+    public async Task The_limit_for_a_tool_version_counts_utf_16_code_units()
+    {
+        var fits = string.Concat(Enumerable.Repeat("\uD83D\uDE00", 512));
+
+        using var small = await WriteAsync(new ScanReport(Result(), fits));
+        using var large = await WriteAsync(new ScanReport(Result(), fits + "a"));
+
+        Assert.Equal(1024, fits.Length);
+        Assert.Equal(fits, small.RootElement.GetProperty("metadata").GetProperty("tools").GetProperty("components")[0].GetProperty("version").GetString());
+        Assert.Equal(fits + "a", Value(large.RootElement.GetProperty("metadata"), "qday:tool:version"));
+    }
+
+    [Fact]
     public async Task The_status_outside_the_enum_is_written_as_a_number_of_the_invariant_culture()
     {
         var result = Result() with { Status = (ScanStatus)(-7) };
