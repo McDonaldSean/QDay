@@ -51,12 +51,19 @@ internal sealed record VaultReadResult
 /// <summary>
 /// Reads the certificates of one Key Vault. The direct scanner and the analyzer of the engine both use it, so that a certificate is read,
 /// and a refusal is classified, in exactly one place. It reads the public part of the current version of each certificate and nothing else.
+/// <para>
+/// A name that the vault lists and that is not 1 to 127 ASCII letters, digits or hyphens is skipped without a request (<c>Unsupported</c>,
+/// <c>InvalidCertificateName</c>); its text appears in no skipped entry, asset or log line. The <c>azure.keyVault.version</c> property is set only
+/// for a version of exactly 32 hexadecimal digits, and <c>azure.keyVault.issuer</c> only for an issuer name of 1 to 256 characters without a control character.
+/// </para>
 /// </summary>
 internal sealed class KeyVaultCertificateReader
 {
     private const string ProviderId = "azure";
     private const string VaultResourceType = "Microsoft.KeyVault/vaults";
     private const string CertificateResourceType = "Microsoft.KeyVault/vaults/certificates";
+    private const string InvalidNameForLog = "(invalid)";
+    private const int MaxIssuerLength = 256;
 
     private readonly AzureClientFactory _clients;
 
@@ -70,7 +77,7 @@ internal sealed class KeyVaultCertificateReader
 
     /// <summary>Reads the certificates of one vault.</summary>
     /// <param name="vault">The vault.</param>
-    /// <param name="logger">Receives the log lines. They hold the vault host, the certificate name, the reason and the error code, and nothing else from the service.</param>
+    /// <param name="logger">Receives the log lines. They hold the vault host, the certificate name (<c>(invalid)</c> for a name that is not a valid certificate name), the reason and the error code, and nothing else from the service.</param>
     /// <param name="cancellationToken">Cancels the reading.</param>
     /// <returns>The assets and what was skipped. A refusal is a skipped entry, not an exception.</returns>
     /// <exception cref="OperationCanceledException">The caller cancelled.</exception>
@@ -113,6 +120,13 @@ internal sealed class KeyVaultCertificateReader
         foreach (var name in names)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // A name that has not the shape of a certificate name is service-controlled text. It is used nowhere: not in a request, a resource ID or a log line.
+            if (!VaultNames.IsValidCertificateName(name))
+            {
+                SkipCertificate(InvalidNameForLog, "https://" + host + "/certificates", SkipReason.Unsupported, "InvalidCertificateName");
+                continue;
+            }
 
             var certificateResourceId = "https://" + host + "/certificates/" + name;
 
@@ -228,14 +242,15 @@ internal sealed class KeyVaultCertificateReader
             properties["azure.keyVault.enabled"] = enabled.ToString(CultureInfo.InvariantCulture).ToLowerInvariant();
         }
 
-        if (!string.IsNullOrEmpty(certificate.Properties.Version))
+        // Both values come from the service and end up in the asset: they are left out unless they have the expected shape.
+        if (certificate.Properties.Version is { } version && VaultNames.IsValidCertificateVersion(version))
         {
-            properties["azure.keyVault.version"] = certificate.Properties.Version;
+            properties["azure.keyVault.version"] = version;
         }
 
-        if (!string.IsNullOrEmpty(certificate.Policy?.IssuerName))
+        if (certificate.Policy?.IssuerName is { Length: > 0 and <= MaxIssuerLength } issuer && !issuer.Any(char.IsControl))
         {
-            properties["azure.keyVault.issuer"] = certificate.Policy.IssuerName;
+            properties["azure.keyVault.issuer"] = issuer;
         }
 
         return properties;
