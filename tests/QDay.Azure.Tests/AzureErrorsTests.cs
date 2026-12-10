@@ -430,7 +430,7 @@ public partial class AzureErrorsTests
 
         Assert.Equal((SkipReason.Throttled, "Http429"), Map(aggregate));
         Assert.False(AzureErrors.TryMap(new AggregateException(), CancellationToken.None, out _, out _));
-        Assert.False(AzureErrors.TryMap(new AggregateException(new RequestFailedException(429, "a"), new InvalidOperationException("bug")), CancellationToken.None, out _, out _));
+        Assert.False(AzureErrors.TryMap(new AggregateException(new RequestFailedException(429, "a"), TestFailures.NullReference()), CancellationToken.None, out _, out _));
     }
 
     [Fact]
@@ -479,11 +479,10 @@ public partial class AzureErrorsTests
     {
         Exception[] cases =
         [
-            new InvalidOperationException("bug"),
-            new ArgumentException("bug"),
-            new InvalidDataException("bug"),
-            new System.Text.Json.JsonException("bug"),
+            TestFailures.NullReference(),
             new NotSupportedException(),
+            new NotImplementedException("bug"),
+            new DivideByZeroException("bug"),
         ];
 
         foreach (var exception in cases)

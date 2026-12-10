@@ -56,6 +56,14 @@ internal sealed record VaultReadResult
 /// <c>InvalidCertificateName</c>); its text appears in no skipped entry, asset or log line. The <c>azure.keyVault.version</c> property is set only
 /// for a version of exactly 32 hexadecimal digits, and <c>azure.keyVault.issuer</c> only for an issuer name of 1 to 256 characters without a control character.
 /// </para>
+/// <para>
+/// The list is read page by page and is de-duplicated: a name that the vault lists twice, in any casing, is read once. The list is cut off, the vault is
+/// skipped (<c>Error</c>) and <see cref="VaultReadResult.Completed"/> is <see langword="false"/> when a page links to a continuation that was already followed
+/// (<c>RepeatedPagingLink</c>) or when the vault lists more names than the maximum (<c>ListTooLong</c>; more pages than the maximum count too, so that a list of empty pages cannot go on for ever); the names collected so far are still read. An answer
+/// that cannot be read (a body that is not JSON, a value of the wrong type, a <c>cer</c> that is not base64) skips the vault when it is the list and the
+/// certificate when it is one certificate (<c>Error</c>, <c>UnreadableResponse</c>). Every <c>catch</c> that goes through <see cref="AzureErrors.TryMap"/> has a
+/// <c>try</c> block with nothing in it but the SDK call, so that a bug in this class is not taken for a bad answer.
+/// </para>
 /// </summary>
 internal sealed class KeyVaultCertificateReader
 {
@@ -65,14 +73,22 @@ internal sealed class KeyVaultCertificateReader
     private const string InvalidNameForLog = "(invalid)";
     private const int MaxIssuerLength = 256;
 
+    /// <summary>The default for the number of certificates a vault may list before the list is cut off.</summary>
+    public const int DefaultMaxListedCertificates = 100_000;
+
     private readonly AzureClientFactory _clients;
+    private readonly int _maxListedCertificates;
 
     /// <summary>Initializes a new instance of the <see cref="KeyVaultCertificateReader"/> class.</summary>
     /// <param name="clients">The guarded clients.</param>
-    public KeyVaultCertificateReader(AzureClientFactory clients)
+    /// <param name="maxListedCertificates">The most certificate names (and, as a guard against a list of empty pages, the most pages) a vault may list before the list is cut off and the vault is skipped with <c>ListTooLong</c>. The default is 100,000; a test uses a small one.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxListedCertificates"/> is below 1.</exception>
+    public KeyVaultCertificateReader(AzureClientFactory clients, int maxListedCertificates = DefaultMaxListedCertificates)
     {
         ArgumentNullException.ThrowIfNull(clients);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxListedCertificates, 1);
         _clients = clients;
+        _maxListedCertificates = maxListedCertificates;
     }
 
     /// <summary>Reads the certificates of one vault.</summary>
@@ -81,7 +97,8 @@ internal sealed class KeyVaultCertificateReader
     /// <param name="cancellationToken">Cancels the reading.</param>
     /// <returns>The assets and what was skipped. A refusal is a skipped entry, not an exception.</returns>
     /// <exception cref="OperationCanceledException">The caller cancelled.</exception>
-    /// <exception cref="ReadOnlyGuardException">A request was refused by the read-only guard.</exception>
+    /// <exception cref="ReadOnlyGuardException">A request was refused by the read-only guard, or the credential was asked for a token for another service.</exception>
+    /// <exception cref="InvalidOperationException">The client options that the <c>ConfigureClientOptions</c> callback received were changed afterwards to a state that is not allowed.</exception>
     public async Task<VaultReadResult> ReadAsync(VaultToRead vault, ILogger logger, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(vault);
@@ -98,21 +115,74 @@ internal sealed class KeyVaultCertificateReader
         var skipped = new List<SkippedResource>();
         var vaultSkipped = false;
 
-        // 1. List the names. Names that were collected before a failure are still read.
+        // 1. List the names, page by page, so that the list can be stopped. Names that were collected before a failure or a stop are still read.
+        // The inner try blocks hold the SDK call and nothing else (see AzureErrors.TryMap).
         var names = new List<string>();
+        var listedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var listedTokens = new HashSet<string>(StringComparer.Ordinal);
+        var pageCount = 0;
         var listCompleted = false;
+        var pages = client.GetPropertiesOfCertificatesAsync(includePending: false, cancellationToken).AsPages().GetAsyncEnumerator(cancellationToken);
         try
         {
-            await foreach (var properties in client.GetPropertiesOfCertificatesAsync(includePending: false, cancellationToken).ConfigureAwait(false))
+            while (true)
             {
-                names.Add(properties.Name);
-            }
+                IReadOnlyList<CertificateProperties> page;
+                string? nextToken;
+                try
+                {
+                    if (!await pages.MoveNextAsync().ConfigureAwait(false))
+                    {
+                        listCompleted = true;
+                        break;
+                    }
 
-            listCompleted = true;
+                    page = pages.Current.Values;
+                    nextToken = pages.Current.ContinuationToken;
+                }
+                catch (Exception exception) when (AzureErrors.TryMap(exception, cancellationToken, out var reason, out var code))
+                {
+                    SkipVault(reason, code);
+                    break;
+                }
+
+                // A service that never ends its list, with names or without, must not keep the reader for ever.
+                var tooLong = ++pageCount > _maxListedCertificates;
+                foreach (var properties in page)
+                {
+                    // A name that the vault lists twice (in any casing) is read once.
+                    var listed = properties.Name ?? string.Empty;
+                    if (tooLong || !listedNames.Add(listed))
+                    {
+                        continue;
+                    }
+
+                    if (names.Count >= _maxListedCertificates)
+                    {
+                        tooLong = true;
+                        continue;
+                    }
+
+                    names.Add(listed);
+                }
+
+                if (tooLong)
+                {
+                    SkipVault(SkipReason.Error, "ListTooLong");
+                    break;
+                }
+
+                // A link that was followed before would be followed for ever.
+                if (!string.IsNullOrEmpty(nextToken) && !listedTokens.Add(nextToken))
+                {
+                    SkipVault(SkipReason.Error, "RepeatedPagingLink");
+                    break;
+                }
+            }
         }
-        catch (Exception exception) when (AzureErrors.TryMap(exception, cancellationToken, out var reason, out var code))
+        finally
         {
-            SkipVault(reason, code);
+            await pages.DisposeAsync().ConfigureAwait(false);
         }
 
         // 2. Read the certificates, in order.

@@ -19,6 +19,7 @@ namespace QDay.Azure.Internal;
 /// </summary>
 internal static class AzureErrors
 {
+    private const string UnreadableResponseCode = "UnreadableResponse";
     private const int MaxCodeLength = 64;
     private const int GuidLength = 36;
     private const int GuidDigits = 32;
@@ -27,6 +28,12 @@ internal static class AzureErrors
     /// Maps an exception. It returns <see langword="false"/> when the exception must not become a skip entry: the caller cancelled,
     /// a <see cref="ScanIntegrityException"/> is involved, or the exception is not a known service, credential or network failure
     /// (then it is a bug and must surface).
+    /// <para>
+    /// An answer that cannot be read (see <see cref="IsUnreadableAnswer(Exception)"/>) is mapped to <see cref="SkipReason.Error"/> with the code
+    /// <c>UnreadableResponse</c>. That net is wide: it takes in <see cref="InvalidOperationException"/> and <see cref="ArgumentException"/>, which is also
+    /// what a bug in QDay's own code throws. A caller must therefore use this method only in a <c>catch</c> whose <c>try</c> block holds nothing but the
+    /// SDK call and trivial statements, so that a bug in QDay's own logic is not mistaken for a bad answer from the service.
+    /// </para>
     /// </summary>
     /// <param name="exception">The exception to map.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
@@ -91,8 +98,42 @@ internal static class AzureErrors
                 return true;
 
             default:
-                return false;
+                if (!IsUnreadableAnswer(exception))
+                {
+                    return false;
+                }
+
+                reason = SkipReason.Error;
+                errorCode = UnreadableResponseCode;
+                return true;
         }
+    }
+
+    /// <summary>
+    /// Returns whether an exception says that the service, or something between QDay and the service such as a proxy, answered with data that the SDK
+    /// could not read: a <see cref="JsonException"/>, a <see cref="FormatException"/> (a <see cref="UriFormatException"/> is one), an
+    /// <see cref="InvalidDataException"/>, an <see cref="InvalidCastException"/>, a <see cref="KeyNotFoundException"/>, an <see cref="ArgumentException"/>
+    /// (or a subclass) or an <see cref="InvalidOperationException"/> that is not an <see cref="ObjectDisposedException"/>. It is <see langword="false"/> for
+    /// anything else, and always <see langword="false"/> when the exception is, or has anywhere in its inner chain, a <see cref="ScanIntegrityException"/>.
+    /// The exception message is never looked at: it can quote the body.
+    /// </summary>
+    /// <param name="exception">The exception to look at.</param>
+    /// <returns><see langword="true"/> when the answer could not be read.</returns>
+    public static bool IsUnreadableAnswer(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        if (ContainsIntegrityFailure(exception))
+        {
+            return false;
+        }
+
+        return exception switch
+        {
+            ObjectDisposedException => false,
+            JsonException or FormatException or InvalidDataException or InvalidCastException or KeyNotFoundException or ArgumentException or InvalidOperationException => true,
+            _ => false,
+        };
     }
 
     private static bool ContainsIntegrityFailure(Exception exception)
