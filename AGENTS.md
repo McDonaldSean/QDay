@@ -24,7 +24,15 @@ to migrate first. Owner: Sean McDonald.
   Native-AOT-compatible: System.Text.Json source generators only, no reflection-based
   serialization or discovery.
 - Ask before adding any NuGet package that is not already in `Directory.Packages.props`.
-- Tests never call live Azure. They use fixtures under `tests/fixtures` and `QDay.MockAzure`.
+- Automated tests never call live Azure. They replay recorded, sanitized responses under
+  `tests/fixtures`. Live validation is a separate, manual step against the sandbox (see
+  "Live validation sandbox").
+- Nothing from a real subscription is committed: no subscription, tenant or object IDs, no
+  real resource or host names, no tokens, keys or raw recordings.
+- The CLI ships as one self-contained Native AOT executable and signs in with the Azure CLI
+  login by default.
+- Every dependency-injection configuration callback has an overload that also receives
+  `IServiceProvider`, so a host can resolve a `TokenCredential` or other services there.
 - Check SDK, Aspire and API details against the installed packages or current docs instead
   of guessing, and say what was verified.
 
@@ -33,9 +41,22 @@ to migrate first. Owner: Sean McDonald.
 - GitHub Actions and any other workflow automation, Dependabot config, the CLA bot.
 - Packaging: NuGet packages, the dotnet tool, container images, release binaries.
 - The `deploy/` folder.
+- `QDay.MockAzure` beyond its placeholder: it comes later, with the Aspire milestone, as a
+  replay of the recorded fixtures.
 - `dotnet publish` and `dotnet pack` must not be run (a local Native AOT publish check is
   still waiting for his OK).
 - Pushing. All work stays local: commit on a branch, never push.
+
+## Live validation sandbox
+
+- The sandbox is created and removed only with the scripts in `eng/sandbox`, inside a
+  resource group tagged `purpose=qday-sandbox`. Nothing else writes to Azure: the scanner
+  and the tests never do.
+- Cheapest SKUs only. Ask Sean before creating anything billed by the hour or with a fixed
+  fee (App Service plans, Application Gateways and similar).
+- Remove the sandbox when a validation session is finished.
+- Raw recordings go to a git-ignored `recordings/` folder and are sanitized before any of
+  it becomes a fixture.
 
 ## Commands
 
@@ -61,6 +82,8 @@ All four must pass with zero warnings before a change is committed.
 - `src/QDay.MockAzure`: mock server replaying recorded ARM, Resource Graph and Key Vault
   responses.
 - `tests/`: one xUnit v3 project per source project, plus shared fixtures.
+- `eng/sandbox`: scripts that create and remove the Azure validation sandbox.
+- `docs/`: user-facing documentation, including `docs/scoring.md`.
 
 ## Conventions
 
