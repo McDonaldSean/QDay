@@ -50,12 +50,25 @@ namespace QDay.Reporting;
 /// original text back and nothing invisible can hide in the file. The <c>timestamp</c> is the time the scan finished. Every write takes a
 /// new random serial number; apart from that, the output is a pure function of the report.
 /// </para>
+/// <para>
+/// For a curve that the scanner has no name for, <c>curve</c> is the text the provider gave, which can be an object identifier. The schema
+/// allows a tool <c>version</c> of at most 1,024 characters: a version of more than 1,024 UTF-16 code units is not written as
+/// <c>version</c> but, whole and unchanged, as the first property of the metadata, <c>qday:tool:version</c>.
+/// </para>
+/// <para>
+/// The document is written in pieces while the report is walked, and one element (a component, a dependency) is never split, so the memory
+/// that is needed is that of the largest element, not of the report. The token is looked at between two elements and before every write
+/// to the stream and before the flush.
+/// </para>
 /// </remarks>
 public sealed class CycloneDxReportWriter : ReportWriter
 {
     private const string Schema = "http://cyclonedx.org/schema/bom-1.6.schema.json";
     private const string ComponentType = "cryptographic-asset";
     private const string Unnamed = "(unnamed)";
+
+    // The schema allows a tool version of at most 1,024 characters (it counts code points; UTF-16 code units are on the safe side).
+    private const int MaxVersionLength = 1024;
 
     private readonly Func<Guid> _serial;
 
@@ -175,12 +188,22 @@ public sealed class CycloneDxReportWriter : ReportWriter
         w.WriteStartObject();
         w.WriteString("type", "application");
         WriteString(w, "name", report.ToolName);
-        WriteString(w, "version", report.ToolVersion);
+        var longVersion = report.ToolVersion is { Length: > MaxVersionLength };
+        if (!longVersion)
+        {
+            WriteString(w, "version", report.ToolVersion);
+        }
+
         w.WriteEndObject();
         w.WriteEndArray();
         w.WriteEndObject();
 
         w.WriteStartArray("properties");
+        if (longVersion)
+        {
+            WriteProperty(w, "qday:tool:version", report.ToolVersion);
+        }
+
         WriteProperty(w, "qday:scan:status", ReportText.EnumText(result.Status));
         WriteProperty(w, "qday:scan:startedAt", ReportText.UtcSeconds(result.StartedAt));
         WriteProperty(w, "qday:scan:completedAt", ReportText.UtcSeconds(result.CompletedAt));

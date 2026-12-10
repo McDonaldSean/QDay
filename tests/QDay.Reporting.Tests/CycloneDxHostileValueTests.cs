@@ -32,7 +32,12 @@ public class CycloneDxHostileValueTests
     private static readonly Dictionary<string, Reader[]> Readers = new(StringComparer.Ordinal)
     {
         ["tool name"] = [Path("metadata/tools/components/0/name")],
-        ["tool version"] = [Path("metadata/tools/components/0/version")],
+        // A version longer than the schema allows is not the version of the tool component but a property of the metadata.
+        ["tool version"] =
+        [
+            Path("metadata/tools/components/0/version", value => value.Length > 1024 ? null : Expected(value)),
+            new Reader(root => Value(root.GetProperty("metadata"), "qday:tool:version"), value => value.Length > 1024 ? Expected(value) : null),
+        ],
         ["asset id"] = [AssetProperty("qday:asset:id")],
         ["asset name"] = [Path("components/0/name", value => value.Length == 0 ? HostileData.Marker("asset id") : Expected(value))],
         ["provider id"] = [AssetProperty("qday:location:provider")],

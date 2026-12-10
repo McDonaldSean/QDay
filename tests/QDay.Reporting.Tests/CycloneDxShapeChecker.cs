@@ -98,10 +98,24 @@ internal static class CycloneDxShapeChecker
         Req("ref", NonEmptyStr),
         Opt("dependsOn", Arr(NonEmptyStr, nonEmpty: true, distinct: true)));
 
+    // The schema allows a version of at most 1,024 characters (it counts code points; this counts UTF-16 code units, the safe side).
+    private const int MaxVersionLength = 1024;
+
+    private const string ToolVersionProperty = "qday:tool:version";
+
+    private static readonly Check ToolVersion = (element, path) =>
+    {
+        Str(element, path);
+        if (element.GetString()!.Length > MaxVersionLength)
+        {
+            Fail(path, $"the version has more than {MaxVersionLength} characters");
+        }
+    };
+
     private static readonly Check Metadata = Obj(
         Req("timestamp", Matches(DatePattern)),
         Req("lifecycles", Arr(Obj(Req("phase", Const("discovery"))), exactly: 1)),
-        Req("tools", Obj(Req("components", Arr(Obj(Req("type", Const("application")), Req("name", Str), Req("version", Str)), exactly: 1)))),
+        Req("tools", Obj(Req("components", Arr(Obj(Req("type", Const("application")), Req("name", Str), Opt("version", ToolVersion)), exactly: 1)))),
         Req("properties", Arr(Property)));
 
     private static readonly Check Bom = Obj(
@@ -119,6 +133,22 @@ internal static class CycloneDxShapeChecker
     public static void Verify(JsonElement root)
     {
         Bom(root, string.Empty);
+
+        // A tool version that is too long for the schema is not the version of the tool component but the first property of the metadata.
+        // It is in exactly one of the two places: a report always has a version, because its constructor refuses one without.
+        var metadata = root.GetProperty("metadata");
+        var hasVersion = metadata.GetProperty("tools").GetProperty("components")[0].TryGetProperty("version", out _);
+        var properties = metadata.GetProperty("properties");
+        var versionProperties = properties.EnumerateArray().Where(p => p.GetProperty("name").GetString() == ToolVersionProperty).ToArray();
+        if (hasVersion == (versionProperties.Length > 0))
+        {
+            Fail("metadata", $"the tool version must be written as 'version' or as the property '{ToolVersionProperty}', and not as both");
+        }
+
+        if (versionProperties.Length > 1 || (versionProperties.Length == 1 && properties[0].GetProperty("name").GetString() != ToolVersionProperty))
+        {
+            Fail("metadata/properties", $"the property '{ToolVersionProperty}' occurs more than once or is not the first one");
+        }
 
         var components = root.GetProperty("components");
         var byReference = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
