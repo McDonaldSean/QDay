@@ -40,8 +40,13 @@ namespace QDay.Azure.Internal;
 /// because an allowlist would refuse the tracing headers the SDK adds.
 /// </para>
 /// <para>
-/// The guard fails closed, and a refusal is always a <see cref="ReadOnlyGuardException"/>: a request that cannot be examined (for example because its URI has a
-/// host that is not a valid name) is refused too, with a message that says so, never with another exception that a caller could take for a bad answer of the service.
+/// The guard fails closed, and a refusal is always a <see cref="ReadOnlyGuardException"/>. When examining a request throws anything, the request is refused with a
+/// message that says it could not be examined, never with another exception that a caller could take for a bad answer of the service. <see cref="GuardedTransport"/>
+/// does the same for a request whose method or URI cannot even be read.
+/// </para>
+/// <para>
+/// The message of a refusal names the method, the scheme, the host and the rule that failed. It names the path only for an <c>https</c> URI, and never the query string,
+/// the user information or a header value.
 /// </para>
 /// <para>
 /// The guard covers the two resource clients (Resource Manager and Key Vault). Credentials acquire tokens through their own channels,
@@ -117,7 +122,7 @@ internal sealed class ReadOnlyGuard
     /// <see cref="GuardedTransport"/> turns that into a refusal, so a caller that is not behind it must do the same.
     /// </summary>
     /// <param name="request">The request that is about to be sent.</param>
-    /// <exception cref="ReadOnlyGuardException">The request is not on the allowlist, or its URI could not be built, or it could not be examined.</exception>
+    /// <exception cref="ReadOnlyGuardException">The request is not on the allowlist, its URI could not be built, or its headers could not be examined.</exception>
     public void Check(Request request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -172,6 +177,8 @@ internal sealed class ReadOnlyGuard
 
     // Builds the message of a refusal and cannot throw. It reads Host, never IdnHost: IdnHost throws for a host that is not a valid international name,
     // and Printable turns every character that is not printable ASCII into a question mark. If anything still goes wrong the text has no target in it.
+    // The path is named only for an https URI. System.Uri treats the ? as part of the path for a scheme that has no query (ftp, for example), so the
+    // AbsolutePath of such a URI can hold the query string, and the message must never hold that.
     private static string Describe(string? method, Uri uri, string violation)
     {
         try
@@ -180,6 +187,11 @@ internal sealed class ReadOnlyGuard
             if (!uri.IsAbsoluteUri)
             {
                 return $"The read-only guard refused a {Printable(method)} request: {violation}.";
+            }
+
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))
+            {
+                return $"The read-only guard refused {Printable(method)} {Printable(uri.Scheme)}://{Printable(uri.Host)}: {violation}.";
             }
 
             return $"The read-only guard refused {Printable(method)} {Printable(uri.Scheme)}://{Printable(uri.Host)}{Printable(uri.AbsolutePath)}: {violation}.";
