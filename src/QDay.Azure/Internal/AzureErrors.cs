@@ -25,29 +25,33 @@ internal static class AzureErrors
     private const int GuidDigits = 32;
 
     /// <summary>
-    /// Maps an exception. It returns <see langword="false"/> when the exception must not become a skip entry: the caller cancelled,
-    /// a <see cref="ScanIntegrityException"/> is involved, or the exception is not a known service, credential or network failure
-    /// (then it is a bug and must surface).
+    /// Maps an exception. It returns <see langword="false"/> when the exception must not become a skip entry: a <see cref="ScanIntegrityException"/> is involved,
+    /// or the exception is not a known service, credential or network failure (then it is a bug and must surface).
+    /// <para>
+    /// This method does not know the caller's cancellation token and does not decide who cancelled. An <see cref="OperationCanceledException"/> (a
+    /// <see cref="TaskCanceledException"/> is one) is always mapped as a timeout (<see cref="SkipReason.Unreachable"/>, code <c>Timeout</c>), whoever cancelled. An
+    /// <see cref="AggregateException"/> (the SDK throws one when its retries run out) is mapped by its last attempt: the last exception of its flattened inner
+    /// exceptions. An empty aggregate is not mapped.
+    /// </para>
+    /// <para>
+    /// A caller therefore checks its own token first. The first statement of every <c>catch</c> that goes through this method is
+    /// <c>cancellationToken.ThrowIfCancellationRequested()</c>, so that a caller that cancelled gets an <see cref="OperationCanceledException"/> whatever known failure
+    /// came back from the request in flight (a timeout, an <see cref="IOException"/> from the torn-down connection, an <see cref="AuthenticationFailedException"/> from a
+    /// credential that wraps the cancellation, an aggregate that ends in one of these) and not a skipped entry. This method runs in exception filters, so it does not
+    /// throw. An exception that this method does not map (a bug, a refusal of the read-only guard) is not turned into a cancellation: it is thrown as it is.
+    /// </para>
     /// <para>
     /// An answer that cannot be read (see <see cref="IsUnreadableAnswer(Exception)"/>) is mapped to <see cref="SkipReason.Error"/> with the code
     /// <c>UnreadableResponse</c>. That net is wide: it takes in <see cref="InvalidOperationException"/> and <see cref="ArgumentException"/>, which is also
     /// what a bug in QDay's own code throws. A caller must therefore use this method only in a <c>catch</c> whose <c>try</c> block holds nothing but the
     /// SDK call and trivial statements, so that a bug in QDay's own logic is not mistaken for a bad answer from the service.
     /// </para>
-    /// <para>
-    /// Only an <see cref="OperationCanceledException"/> (or an aggregate of only those) is recognised as the caller's cancellation here. When the caller
-    /// cancelled while a request was in flight, what comes back can be anything else: an <see cref="IOException"/> from the torn-down connection, or an
-    /// <see cref="AuthenticationFailedException"/> from a credential that wraps the cancellation. This method maps those like any other failure, and it runs in
-    /// exception filters, so it does not throw. A caller therefore checks its token first: the first statement of every <c>catch</c> that goes through this method
-    /// is <c>cancellationToken.ThrowIfCancellationRequested()</c>, so that a caller that cancelled gets the cancellation and not a skipped entry.
-    /// </para>
     /// </summary>
     /// <param name="exception">The exception to map.</param>
-    /// <param name="cancellationToken">The caller's cancellation token.</param>
     /// <param name="reason">The reason, when the method returns <see langword="true"/>.</param>
     /// <param name="errorCode">The error code, when the method returns <see langword="true"/>. It is 1 to 64 characters, starts with a letter, has only ASCII letters, digits and <c>_ . -</c>, and holds no GUID, no run of 32 hexadecimal digits and no IPv4 address, so it cannot carry an object ID, a tenant ID or an IP address into a result or a log. A code from the service that breaks one of these rules is replaced by the next candidate, and in the end by <c>Http</c> and the status.</param>
     /// <returns><see langword="true"/> when the exception was mapped.</returns>
-    public static bool TryMap(Exception exception, CancellationToken cancellationToken, out SkipReason reason, out string errorCode)
+    public static bool TryMap(Exception exception, out SkipReason reason, out string errorCode)
     {
         ArgumentNullException.ThrowIfNull(exception);
 
@@ -60,23 +64,9 @@ internal static class AzureErrors
             return false;
         }
 
-        // 2. The caller cancelled.
-        if (cancellationToken.IsCancellationRequested && IsOnlyCancellation(exception))
-        {
-            return false;
-        }
-
-        // 3. The SDK throws an AggregateException when its retries run out: the last attempt is the one that counts.
-        if (exception is AggregateException aggregate)
-        {
-            var last = aggregate.Flatten().InnerExceptions.LastOrDefault();
-            if (last is null || (cancellationToken.IsCancellationRequested && last is OperationCanceledException))
-            {
-                return false;
-            }
-
-            exception = last;
-        }
+        // 2. The SDK throws an AggregateException when its retries run out: the last attempt is the one that counts. An empty aggregate stays as it is
+        // and is not mapped (it falls through to the default case, where it is not an unreadable answer). Who cancelled is not decided here.
+        exception = LastAttempt(exception);
 
         switch (exception)
         {
@@ -121,8 +111,10 @@ internal static class AzureErrors
     /// could not read: a <see cref="JsonException"/>, a <see cref="FormatException"/> (a <see cref="UriFormatException"/> is one), an
     /// <see cref="InvalidDataException"/>, an <see cref="InvalidCastException"/>, a <see cref="KeyNotFoundException"/>, an <see cref="ArgumentException"/>
     /// (or a subclass) or an <see cref="InvalidOperationException"/> that is not an <see cref="ObjectDisposedException"/>. It is <see langword="false"/> for
-    /// anything else, and always <see langword="false"/> when the exception is, or has anywhere in its inner chain, a <see cref="ScanIntegrityException"/>.
-    /// The exception message is never looked at: it can quote the body.
+    /// anything else, and always <see langword="false"/> when the exception is, or has anywhere in its inner chain or in any position of an aggregate, a
+    /// <see cref="ScanIntegrityException"/>. An <see cref="AggregateException"/> (the SDK throws one when its retries run out, and a credential that blocks on a task
+    /// throws one) is judged by its last attempt, the same one <see cref="TryMap(Exception, out SkipReason, out string)"/> uses: the last exception of its flattened
+    /// inner exceptions. An empty aggregate is judged as itself, which is <see langword="false"/>. The exception message is never looked at: it can quote the body.
     /// </summary>
     /// <param name="exception">The exception to look at.</param>
     /// <returns><see langword="true"/> when the answer could not be read.</returns>
@@ -130,12 +122,13 @@ internal static class AzureErrors
     {
         ArgumentNullException.ThrowIfNull(exception);
 
+        // The integrity check looks at the whole exception first: a refusal of the guard must never be hidden by the attempt that came after it.
         if (ContainsIntegrityFailure(exception))
         {
             return false;
         }
 
-        return exception switch
+        return LastAttempt(exception) switch
         {
             ObjectDisposedException => false,
             JsonException or FormatException or InvalidDataException or InvalidCastException or KeyNotFoundException or ArgumentException or InvalidOperationException => true,
@@ -161,13 +154,10 @@ internal static class AzureErrors
         return false;
     }
 
-    private static bool IsOnlyCancellation(Exception exception) => exception switch
-    {
-        OperationCanceledException => true,
-        AggregateException aggregate => aggregate.Flatten().InnerExceptions.Count > 0
-            && aggregate.Flatten().InnerExceptions.All(static inner => inner is OperationCanceledException),
-        _ => false,
-    };
+    // The one place that decides what an aggregate stands for: the last exception of its flattened inner exceptions, or the aggregate itself when it is empty.
+    // TryMap and IsUnreadableAnswer both use it, so that the two can never disagree.
+    private static Exception LastAttempt(Exception exception) =>
+        exception is AggregateException aggregate ? aggregate.Flatten().InnerExceptions.LastOrDefault() ?? exception : exception;
 
     private static string NetworkCode(Exception exception)
     {

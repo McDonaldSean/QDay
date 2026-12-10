@@ -249,7 +249,7 @@ public class CancellationOfTheCallerTests
 
         Assert.NotNull(exception);
         Assert.IsNotType<InvalidDataException>(exception);
-        Assert.True(AzureErrors.TryMap(exception, TestContext.Current.CancellationToken, out var reason, out var code), exception.GetType().Name);
+        Assert.True(AzureErrors.TryMap(exception, out var reason, out var code), exception.GetType().Name);
         Assert.Equal((SkipReason.Unreachable, "Timeout"), (reason, code));
     }
 

@@ -46,7 +46,6 @@ public class UnreadableAnswerTests
         new TimeoutException("x"),
         new OperationCanceledException("x"),
         new RequestFailedException(500, "x"),
-        new AggregateException(new JsonException("x")),
     };
 
     // An exception that wraps the guard's, at any depth and in any wrapper.
@@ -82,7 +81,7 @@ public class UnreadableAnswerTests
     public void An_exception_with_a_scan_integrity_exception_anywhere_in_its_chain_is_never_an_unreadable_answer(Exception exception)
     {
         Assert.False(AzureErrors.IsUnreadableAnswer(exception), exception.GetType().Name);
-        Assert.False(AzureErrors.TryMap(exception, CancellationToken.None, out var reason, out var code), exception.GetType().Name);
+        Assert.False(AzureErrors.TryMap(exception, out var reason, out var code), exception.GetType().Name);
         Assert.Equal(SkipReason.Unknown, reason);
         Assert.Empty(code);
     }
@@ -92,7 +91,7 @@ public class UnreadableAnswerTests
     {
         Assert.IsAssignableFrom<InvalidOperationException>(new ObjectDisposedException("x"));
         Assert.False(AzureErrors.IsUnreadableAnswer(new ObjectDisposedException("x")));
-        Assert.False(AzureErrors.TryMap(new ObjectDisposedException("x"), CancellationToken.None, out _, out _));
+        Assert.False(AzureErrors.TryMap(new ObjectDisposedException("x"), out _, out _));
     }
 
     [Fact]
@@ -105,7 +104,7 @@ public class UnreadableAnswerTests
     [MemberData(nameof(UnreadableExceptions))]
     public void An_unreadable_answer_is_mapped_to_an_error_with_a_fixed_code(Exception exception)
     {
-        Assert.True(AzureErrors.TryMap(exception, CancellationToken.None, out var reason, out var code), exception.GetType().Name);
+        Assert.True(AzureErrors.TryMap(exception, out var reason, out var code), exception.GetType().Name);
 
         Assert.Equal((SkipReason.Error, "UnreadableResponse"), (reason, code));
     }
@@ -113,7 +112,7 @@ public class UnreadableAnswerTests
     [Fact]
     public void The_message_of_an_unreadable_answer_never_reaches_the_code()
     {
-        Assert.True(AzureErrors.TryMap(new JsonException(Marker + " 33333333-3333-3333-3333-333333333333"), CancellationToken.None, out _, out var code));
+        Assert.True(AzureErrors.TryMap(new JsonException(Marker + " 33333333-3333-3333-3333-333333333333"), out _, out var code));
 
         Assert.Equal("UnreadableResponse", code);
     }
@@ -123,7 +122,7 @@ public class UnreadableAnswerTests
     {
         var aggregate = new AggregateException(new RequestFailedException(429, "first"), new JsonException("last"));
 
-        Assert.True(AzureErrors.TryMap(aggregate, CancellationToken.None, out var reason, out var code));
+        Assert.True(AzureErrors.TryMap(aggregate, out var reason, out var code));
         Assert.Equal((SkipReason.Error, "UnreadableResponse"), (reason, code));
     }
 
@@ -132,18 +131,19 @@ public class UnreadableAnswerTests
     {
         var wrapper = new InvalidOperationException("outer", new ReadOnlyGuardException("refused"));
 
-        Assert.False(AzureErrors.TryMap(TestFailures.NullReference(), CancellationToken.None, out _, out _));
-        Assert.False(AzureErrors.TryMap(wrapper, CancellationToken.None, out _, out _));
-        Assert.False(AzureErrors.TryMap(new AggregateException(wrapper), CancellationToken.None, out _, out _));
+        Assert.False(AzureErrors.TryMap(TestFailures.NullReference(), out _, out _));
+        Assert.False(AzureErrors.TryMap(wrapper, out _, out _));
+        Assert.False(AzureErrors.TryMap(new AggregateException(wrapper), out _, out _));
     }
 
     [Fact]
-    public void A_cancellation_of_the_caller_is_still_not_mapped()
+    public void A_cancellation_is_mapped_as_a_timeout_because_the_caller_decides_who_cancelled()
     {
         using var source = new CancellationTokenSource();
         source.Cancel();
 
-        Assert.False(AzureErrors.TryMap(new OperationCanceledException(source.Token), source.Token, out _, out _));
+        Assert.True(AzureErrors.TryMap(new OperationCanceledException(source.Token), out var reason, out var code));
+        Assert.Equal((SkipReason.Unreachable, "Timeout"), (reason, code));
     }
 
     // The Resource Graph client: the SDK's exception can quote the body, so it is replaced by one with a fixed text and no inner exception.
