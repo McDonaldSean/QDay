@@ -331,6 +331,160 @@ public class KeyVaultCertificateReaderTests
         Assert.Single(harness.Handler.Requests, request => request.Url.IdnHost == CertificateFixtures.MainHost && request.Authenticated);
     }
 
+    // The hardening round: names and properties come from the service and are checked before they are used.
+
+    private static string ListOf(params string[] names) =>
+        "{\"value\":[" + string.Join(",", names.Select(name => "{\"id\":\"https://kv-qday-main.vault.azure.net/certificates/" + name + "\",\"attributes\":{\"enabled\":true}}")) + "]}";
+
+    [Fact]
+    public async Task A_listed_name_that_is_not_a_valid_certificate_name_is_skipped_without_a_request_and_its_text_appears_nowhere()
+    {
+        using var harness = new AzureTestHarness();
+        var logs = new ListLoggerFactory();
+        var longName = new string('a', 128);
+        harness.Handler.Override(
+            request => CertificateFixtures.IsListOf(request, CertificateFixtures.MainHost),
+            _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, ListOf("a.b", longName, "rsa2048-leaf")));
+
+        var result = await ReadAsync(harness, CertificateFixtures.MainVault(), logs.CreateLogger("test"));
+
+        Assert.Equal(["rsa2048-leaf"], result.Assets.Select(asset => asset.Name));
+        Assert.True(result.Completed);
+        Assert.Equal(2, result.Skipped.Count);
+        Assert.All(result.Skipped, skipped =>
+        {
+            Assert.Equal((SkipReason.Unsupported, "InvalidCertificateName"), (skipped.Reason, skipped.ErrorCode));
+            Assert.Equal("https://kv-qday-main.vault.azure.net/certificates", skipped.ResourceId);
+            Assert.Equal("Microsoft.KeyVault/vaults/certificates", skipped.ResourceType);
+        });
+
+        // No request was sent for them, and their text is in no skipped entry, asset or log line.
+        Assert.DoesNotContain(harness.Handler.Requests, request => request.Url.AbsolutePath.Contains("a.b", StringComparison.Ordinal) || request.Url.AbsolutePath.Contains(longName, StringComparison.Ordinal));
+        Assert.Equal(1, harness.Handler.Requests.Count(request => request.Url.AbsolutePath.StartsWith("/certificates/", StringComparison.Ordinal)));
+        var everything = string.Join('\n', result.Skipped.Select(skipped => skipped.ToString()).Concat(result.Assets.Select(asset => asset.ToString())).Concat(logs.Entries.Select(entry => entry.Message)));
+        Assert.DoesNotContain("a.b", everything, StringComparison.Ordinal);
+        Assert.DoesNotContain(longName, everything, StringComparison.Ordinal);
+        var debug = logs.Entries.Where(entry => entry.Level == LogLevel.Debug).Select(entry => entry.Message).ToArray();
+        Assert.Equal(2, debug.Length);
+        Assert.All(debug, message => Assert.Equal("Certificate (invalid) in Key Vault kv-qday-main.vault.azure.net was skipped: Unsupported (InvalidCertificateName).", message));
+        harness.AssertNoUnmatched();
+    }
+
+    [Fact]
+    public async Task The_invalid_name_check_comes_before_the_reserved_name_check()
+    {
+        using var harness = new AzureTestHarness();
+        harness.Handler.Override(
+            request => CertificateFixtures.IsListOf(request, CertificateFixtures.MainHost),
+            _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, ListOf("issuers.x", "contacts", "rsa2048-leaf")));
+
+        var result = await ReadAsync(harness, CertificateFixtures.MainVault());
+
+        Assert.Equal(2, result.Skipped.Count);
+        Assert.Equal((SkipReason.Unsupported, "InvalidCertificateName"), (result.Skipped[0].Reason, result.Skipped[0].ErrorCode));
+        Assert.Equal((SkipReason.Unsupported, "ReservedCertificateName"), (result.Skipped[1].Reason, result.Skipped[1].ErrorCode));
+        Assert.Equal("https://kv-qday-main.vault.azure.net/certificates/contacts", result.Skipped[1].ResourceId);
+    }
+
+    private static HttpResponseMessage AnswerWith(string name, Action<System.Text.Json.Nodes.JsonNode> change)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(CertificateFixtures.GetBody(name).GetRawText())!;
+        change(node);
+        return FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, node.ToJsonString());
+    }
+
+    private static string WithVersion(string id, string version) => id[..(id.LastIndexOf('/') + 1)] + version;
+
+    [Theory]
+    [InlineData("short")]
+    [InlineData("0123456789abcdef0123456789abcde")]
+    [InlineData("0123456789abcdef0123456789abcdef0")]
+    [InlineData("0123456789abcdef0123456789abcdeg")]
+    [InlineData("0123456789abcdef0123456789abcde-")]
+    [InlineData("0123456789abcdef0123456789abcde%")]
+    public async Task A_version_that_is_not_32_hex_digits_is_left_out_of_the_properties(string version)
+    {
+        using var harness = new AzureTestHarness();
+        harness.Handler.Override(
+            request => CertificateFixtures.IsGetOf(request, "rsa2048-leaf"),
+            _ => AnswerWith("rsa2048-leaf", node => node["id"] = WithVersion(node["id"]!.GetValue<string>(), version)));
+
+        var result = await ReadAsync(harness, CertificateFixtures.MainVault());
+
+        var asset = result.Assets.Single(asset => asset.Name == "rsa2048-leaf");
+        Assert.DoesNotContain("azure.keyVault.version", asset.Properties.Keys);
+        Assert.Equal("true", asset.Properties["azure.keyVault.enabled"]);
+        Assert.Equal(CertificateFixtures.Issuer("rsa2048-leaf"), asset.Properties["azure.keyVault.issuer"]);
+        Assert.Empty(result.Skipped);
+    }
+
+    [Theory]
+    [InlineData("0123456789ABCDEF0123456789abcdef")]
+    [InlineData("00000000000000000000000000000000")]
+    public async Task A_version_of_32_hex_digits_is_kept_in_either_case(string version)
+    {
+        using var harness = new AzureTestHarness();
+        harness.Handler.Override(
+            request => CertificateFixtures.IsGetOf(request, "rsa2048-leaf"),
+            _ => AnswerWith("rsa2048-leaf", node => node["id"] = WithVersion(node["id"]!.GetValue<string>(), version)));
+
+        var result = await ReadAsync(harness, CertificateFixtures.MainVault());
+
+        Assert.Equal(version, result.Assets.Single(asset => asset.Name == "rsa2048-leaf").Properties["azure.keyVault.version"]);
+    }
+
+    [Theory]
+    [InlineData("Evil\nIssuer")]
+    [InlineData("Evil\u0007Issuer")]
+    [InlineData("Tab\tIssuer")]
+    [InlineData("Carriage\rIssuer")]
+    [InlineData("Delete\u007fIssuer")]
+    [InlineData("Next\u0085Line")]
+    public async Task An_issuer_with_a_control_character_is_left_out_of_the_properties(string issuer)
+    {
+        using var harness = new AzureTestHarness();
+        harness.Handler.Override(
+            request => CertificateFixtures.IsGetOf(request, "rsa2048-leaf"),
+            _ => AnswerWith("rsa2048-leaf", node => node["policy"]!["issuer"]!["name"] = issuer));
+
+        var result = await ReadAsync(harness, CertificateFixtures.MainVault());
+
+        var asset = result.Assets.Single(asset => asset.Name == "rsa2048-leaf");
+        Assert.DoesNotContain("azure.keyVault.issuer", asset.Properties.Keys);
+        Assert.Equal(CertificateFixtures.Version("rsa2048-leaf"), asset.Properties["azure.keyVault.version"]);
+    }
+
+    [Fact]
+    public async Task An_issuer_of_257_characters_is_left_out_and_one_of_256_is_kept()
+    {
+        using var harness = new AzureTestHarness();
+        var kept = new string('x', 256);
+        harness.Handler.Override(
+            request => CertificateFixtures.IsGetOf(request, "rsa2048-leaf"),
+            _ => AnswerWith("rsa2048-leaf", node => node["policy"]!["issuer"]!["name"] = new string('x', 257)));
+        harness.Handler.Override(
+            request => CertificateFixtures.IsGetOf(request, "rsa2048-long"),
+            _ => AnswerWith("rsa2048-long", node => node["policy"]!["issuer"]!["name"] = kept));
+
+        var result = await ReadAsync(harness, CertificateFixtures.MainVault());
+
+        Assert.DoesNotContain("azure.keyVault.issuer", result.Assets.Single(asset => asset.Name == "rsa2048-leaf").Properties.Keys);
+        Assert.Equal(kept, result.Assets.Single(asset => asset.Name == "rsa2048-long").Properties["azure.keyVault.issuer"]);
+    }
+
+    [Fact]
+    public async Task An_empty_issuer_is_left_out()
+    {
+        using var harness = new AzureTestHarness();
+        harness.Handler.Override(
+            request => CertificateFixtures.IsGetOf(request, "rsa2048-leaf"),
+            _ => AnswerWith("rsa2048-leaf", node => node["policy"]!["issuer"]!["name"] = string.Empty));
+
+        var result = await ReadAsync(harness, CertificateFixtures.MainVault());
+
+        Assert.DoesNotContain("azure.keyVault.issuer", result.Assets.Single(asset => asset.Name == "rsa2048-leaf").Properties.Keys);
+    }
+
     [Fact]
     public async Task A_cancelled_token_throws_and_is_not_a_skipped_entry()
     {
