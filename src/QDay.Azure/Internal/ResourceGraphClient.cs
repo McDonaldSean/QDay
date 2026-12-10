@@ -23,8 +23,16 @@ internal sealed record ResourceGraphRows
 /// A failure is not caught here: the SDK's exception goes to the caller. The one exception to that: when the tenant listing or the query call fails because the
 /// answer could not be read (see <see cref="AzureErrors.IsUnreadableAnswer(Exception)"/>), the caller gets an <see cref="InvalidDataException"/> with a fixed
 /// message and no inner exception, because the message of the SDK's exception can quote the body. The data that is read here and found to be wrong
-/// is an <see cref="InvalidDataException"/> too, with a fixed message. A caller that cancelled gets the cancellation and not that replacement.
+/// is an <see cref="InvalidDataException"/> too, with a fixed message. An <see cref="AggregateException"/> (the SDK throws one when its retries run out) is judged by
+/// its last attempt, so one whose last attempt could not be read becomes that fixed <see cref="InvalidDataException"/> as well, and its text cannot quote a body.
 /// An exception of the credential does not get here as an unreadable answer: the credential wrapper has made it an <c>AuthenticationFailedException</c>, which is not replaced.
+/// <para>
+/// A caller that cancelled gets an <see cref="OperationCanceledException"/> whose token is the caller's, with no inner exception, whenever the request in flight came back
+/// with a failure that <see cref="AzureErrors.TryMap"/> knows (a service answer such as 401, 403, 429 or 500, a network failure, a timeout, a failure of the credential, an
+/// answer that could not be read). It does not get the SDK's exception then, and not the fixed <see cref="InvalidDataException"/>. When the caller did not cancel, the
+/// SDK's exception goes to the caller as before. An exception that <see cref="AzureErrors.TryMap"/> does not know (a bug) and a refusal of the read-only guard are thrown
+/// as they are, also when the caller cancelled. The loop that follows the skip token looks at the token before every request.
+/// </para>
 /// </summary>
 internal sealed class ResourceGraphClient
 {
@@ -76,6 +84,9 @@ internal sealed class ResourceGraphClient
 
         while (true)
         {
+            // A transport that does not look at the token must not be asked for another page once the caller has cancelled.
+            cancellationToken.ThrowIfCancellationRequested();
+
             var content = new ResourceQueryContent(query)
             {
                 Options = new ResourceQueryRequestOptions { ResultFormat = ResultFormat.ObjectArray, Top = _pageSize, SkipToken = token },
@@ -116,7 +127,7 @@ internal sealed class ResourceGraphClient
 
     // The try block holds the SDK calls and nothing else, so that a bug in QDay's own logic is never taken for a bad answer from the service.
     // The replacement has no inner exception: the message of the original can quote the body. An InvalidDataException is QDay's own (the credential
-    // sees no tenant) and stays as it is.
+    // sees no tenant) and stays as it is. A caller that cancelled gets the cancellation whatever known failure came back (the first clause).
     private async Task<ResourceQueryResult> SendAsync(ResourceQueryContent content, CancellationToken cancellationToken)
     {
         try
@@ -125,9 +136,15 @@ internal sealed class ResourceGraphClient
             var response = await tenant.GetResourcesAsync(content, cancellationToken).ConfigureAwait(false);
             return response.Value;
         }
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested && AzureErrors.TryMap(exception, out _, out _))
+        {
+            // The caller cancelled, and what came back is a failure of the request (not a bug, not a refusal of the guard).
+            // No inner exception: the message of the original can quote the body.
+            throw new OperationCanceledException(cancellationToken);
+        }
         catch (Exception exception) when (exception is not InvalidDataException && AzureErrors.IsUnreadableAnswer(exception))
         {
-            // A caller that cancelled gets the cancellation, not a claim about the answer.
+            // The token can be cancelled between the two filters: a caller that cancelled gets the cancellation, not a claim about the answer.
             cancellationToken.ThrowIfCancellationRequested();
 
             throw new InvalidDataException("Resource Manager answered with data that could not be read.");

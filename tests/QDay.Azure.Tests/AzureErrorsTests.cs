@@ -72,11 +72,9 @@ public partial class AzureErrorsTests
     private static AzureClientFactory CreateFactory(AzureTestHarness harness, Action<AzureClientKind, ClientOptions>? configure = null) =>
         new(AzureSettings.Create(harness.CreateOptions(configure: configure)));
 
-    private static (SkipReason Reason, string Code) Map(Exception exception) => MapWith(exception, CancellationToken.None);
-
-    private static (SkipReason Reason, string Code) MapWith(Exception exception, CancellationToken token)
+    private static (SkipReason Reason, string Code) Map(Exception exception)
     {
-        Assert.True(AzureErrors.TryMap(exception, token, out var reason, out var code), "The exception should have been mapped.");
+        Assert.True(AzureErrors.TryMap(exception, out var reason, out var code), "The exception should have been mapped.");
         return (reason, code);
     }
 
@@ -377,14 +375,16 @@ public partial class AzureErrorsTests
 
         foreach (var exception in cases)
         {
-            Assert.False(AzureErrors.TryMap(exception, CancellationToken.None, out _, out var code));
+            Assert.False(AzureErrors.TryMap(exception, out _, out var code));
             Assert.Empty(code);
         }
     }
 
     [Fact]
-    public void A_cancellation_by_the_caller_is_never_mapped()
+    public void A_cancellation_is_always_a_timeout_whoever_cancelled()
     {
+        // Section 20.1: TryMap does not know a token. Whether the caller cancelled is decided in the catch of the reader and of the Resource Graph client
+        // (CancellationOfTheCallerTests, RetryThenCancelTests and ListingCancellationTests). The token of the exception is the one of a source that was cancelled.
         using var source = new CancellationTokenSource();
         source.Cancel();
         Exception[] cases =
@@ -392,6 +392,7 @@ public partial class AzureErrorsTests
             new OperationCanceledException(),
             new TaskCanceledException(),
             new OperationCanceledException(source.Token),
+            new TaskCanceledException("x", null, source.Token),
             new AggregateException(new OperationCanceledException(), new TaskCanceledException()),
             new AggregateException(new AggregateException(new OperationCanceledException())),
             new AggregateException(new RequestFailedException(500, "x"), new OperationCanceledException()),
@@ -399,8 +400,16 @@ public partial class AzureErrorsTests
 
         foreach (var exception in cases)
         {
-            Assert.False(AzureErrors.TryMap(exception, source.Token, out _, out _), exception.GetType().Name);
+            Assert.Equal((SkipReason.Unreachable, "Timeout"), Map(exception));
         }
+    }
+
+    [Fact]
+    public void An_aggregate_that_ends_in_a_cancellation_is_a_timeout_and_one_that_starts_with_it_is_its_last_attempt()
+    {
+        Assert.Equal((SkipReason.Unreachable, "Timeout"), Map(new AggregateException(new IOException("first"), new TaskCanceledException("last"))));
+        Assert.Equal((SkipReason.Unreachable, "NoResponse"), Map(new AggregateException(new TaskCanceledException("first"), new IOException("last"))));
+        Assert.False(AzureErrors.TryMap(new AggregateException(), out _, out _));
     }
 
     [Fact]
@@ -413,15 +422,6 @@ public partial class AzureErrorsTests
     }
 
     [Fact]
-    public void A_cancelled_token_does_not_hide_a_service_failure()
-    {
-        using var source = new CancellationTokenSource();
-        source.Cancel();
-
-        Assert.Equal((SkipReason.Throttled, "Http429"), MapWith(new RequestFailedException(429, "x"), source.Token));
-    }
-
-    [Fact]
     public void An_aggregate_is_replaced_by_its_last_flattened_inner_exception()
     {
         var aggregate = new AggregateException(
@@ -429,8 +429,8 @@ public partial class AzureErrorsTests
             new AggregateException(new RequestFailedException(500, "second"), new RequestFailedException(429, "last")));
 
         Assert.Equal((SkipReason.Throttled, "Http429"), Map(aggregate));
-        Assert.False(AzureErrors.TryMap(new AggregateException(), CancellationToken.None, out _, out _));
-        Assert.False(AzureErrors.TryMap(new AggregateException(new RequestFailedException(429, "a"), TestFailures.NullReference()), CancellationToken.None, out _, out _));
+        Assert.False(AzureErrors.TryMap(new AggregateException(), out _, out _));
+        Assert.False(AzureErrors.TryMap(new AggregateException(new RequestFailedException(429, "a"), TestFailures.NullReference()), out _, out _));
     }
 
     [Fact]
@@ -487,7 +487,7 @@ public partial class AzureErrorsTests
 
         foreach (var exception in cases)
         {
-            Assert.False(AzureErrors.TryMap(exception, CancellationToken.None, out var reason, out var code), exception.GetType().Name);
+            Assert.False(AzureErrors.TryMap(exception, out var reason, out var code), exception.GetType().Name);
             Assert.Equal(SkipReason.Unknown, reason);
             Assert.Empty(code);
         }
@@ -496,7 +496,7 @@ public partial class AzureErrorsTests
     [Fact]
     public void A_null_exception_is_refused()
     {
-        Assert.Throws<ArgumentNullException>(() => AzureErrors.TryMap(null!, CancellationToken.None, out _, out _));
+        Assert.Throws<ArgumentNullException>(() => AzureErrors.TryMap(null!, out _, out _));
     }
 
     [Fact]
@@ -516,7 +516,7 @@ public partial class AzureErrorsTests
                 continue;
             }
 
-            Assert.True(AzureErrors.TryMap(failure, CancellationToken.None, out _, out var code), name + " was not mapped.");
+            Assert.True(AzureErrors.TryMap(failure, out _, out var code), name + " was not mapped.");
             Assert.Matches(CodePattern(), code);
             Assert.DoesNotMatch(GuidPattern(), code);
             Assert.DoesNotMatch(Ipv4Pattern(), code);

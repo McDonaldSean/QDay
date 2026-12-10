@@ -62,8 +62,16 @@ internal sealed record VaultReadResult
 /// (<c>RepeatedPagingLink</c>) or when the vault lists more names than the maximum (<c>ListTooLong</c>; more pages than the maximum count too, so that a list of empty pages cannot go on for ever); the names collected so far are still read. An answer
 /// that cannot be read (a body that is not JSON, a value of the wrong type, a <c>cer</c> that is not base64) skips the vault when it is the list and the
 /// certificate when it is one certificate (<c>Error</c>, <c>UnreadableResponse</c>). Every <c>catch</c> that goes through <see cref="AzureErrors.TryMap"/> has a
-/// <c>try</c> block with nothing in it but the SDK call, so that a bug in this class is not taken for a bad answer, and the first statement of every such <c>catch</c>
-/// is a check of the caller's token, so that a caller that cancelled gets the cancellation and not a skipped entry.
+/// <c>try</c> block with nothing in it but the SDK call, so that a bug in this class is not taken for a bad answer.
+/// </para>
+/// <para>
+/// Cancellation is decided here and not in <see cref="AzureErrors.TryMap"/>, which does not look at a token: it maps a cancellation as a timeout, whoever cancelled.
+/// The first statement of every <c>catch</c> that goes through it is a check of the caller's token, so a caller that cancelled gets an
+/// <see cref="OperationCanceledException"/> whatever known failure came back from the request in flight (also an aggregate that ends in a cancellation, which is what
+/// the SDK throws when its retries run out), and not a skipped entry. An exception that <see cref="AzureErrors.TryMap"/> does not map (a bug, a refusal of the
+/// read-only guard) is thrown as it is, also when the caller cancelled. The first statement of every page of the list and of every certificate is a check of the token as
+/// well, so that a transport that does not look at the token is not asked for another page or certificate once the caller has cancelled. A request that was answered
+/// completely after the caller cancelled may still give its result when it was the last one.
 /// </para>
 /// </summary>
 internal sealed class KeyVaultCertificateReader
@@ -128,6 +136,9 @@ internal sealed class KeyVaultCertificateReader
         {
             while (true)
             {
+                // A transport that does not look at the token must not be asked for another page once the caller has cancelled.
+                cancellationToken.ThrowIfCancellationRequested();
+
                 IReadOnlyList<CertificateProperties> page;
                 string? nextToken;
                 try
@@ -141,9 +152,10 @@ internal sealed class KeyVaultCertificateReader
                     page = pages.Current.Values;
                     nextToken = pages.Current.ContinuationToken;
                 }
-                catch (Exception exception) when (AzureErrors.TryMap(exception, cancellationToken, out var reason, out var code))
+                catch (Exception exception) when (AzureErrors.TryMap(exception, out var reason, out var code))
                 {
-                    // A caller that cancelled gets the cancellation, whatever came back (a torn-down connection throws an IOException, for example).
+                    // A caller that cancelled gets the cancellation, whatever known failure came back (a torn-down connection throws an IOException, for example).
+                    // TryMap does not look at the token, so this is the one place that decides.
                     cancellationToken.ThrowIfCancellationRequested();
 
                     SkipVault(reason, code);
@@ -216,9 +228,9 @@ internal sealed class KeyVaultCertificateReader
                 var response = await client.GetCertificateAsync(name, cancellationToken).ConfigureAwait(false);
                 certificate = response.Value;
             }
-            catch (Exception exception) when (AzureErrors.TryMap(exception, cancellationToken, out var reason, out var code))
+            catch (Exception exception) when (AzureErrors.TryMap(exception, out var reason, out var code))
             {
-                // A caller that cancelled gets the cancellation, whatever came back.
+                // A caller that cancelled gets the cancellation, whatever known failure came back.
                 cancellationToken.ThrowIfCancellationRequested();
 
                 if (StopsTheVault(reason))
