@@ -124,9 +124,17 @@ Confidentiality.
 - ConfidentialityExposure: 30
 - Total: 70, which is High.
 
-If a certificate with the first example's key had already expired, Expired (-30) would
-bring its score down to 50, which is Medium. An expired certificate can still matter if
-something keeps trusting it, which is why it is reduced rather than dropped.
+**A leaf certificate with an RSA-2048 key that expired last year.** The key is Vulnerable
+(QDAY1001). It is not a certificate authority, and having expired before the horizon year it
+cannot also be valid beyond it.
+
+- VulnerableAlgorithm: 40
+- AuthenticationExposure: 10
+- Expired: -30
+- Total: 20, which is Low.
+
+An expired certificate can still matter if something keeps trusting it, which is why it is
+reduced rather than dropped.
 
 ## What the score does not tell you
 

@@ -106,9 +106,18 @@ public class ScoringDocumentationTests
 
         Assert.Equal(80, w.VulnerableAlgorithm + w.AuthenticationExposure + w.CertificateAuthority + w.ValidBeyondHorizon);
         Assert.Equal(70, w.VulnerableAlgorithm + w.ConfidentialityExposure);
-        Assert.Equal(50, 80 + w.Expired);
-        Assert.Contains("Total: 80, which is Critical.", document, StringComparison.Ordinal);
-        Assert.Contains("Total: 70, which is High.", document, StringComparison.Ordinal);
-        Assert.Contains("score down to 50, which is Medium", document, StringComparison.Ordinal);
+        Assert.Equal(20, w.VulnerableAlgorithm + w.AuthenticationExposure + w.Expired);
+        Assert.Equal(40, w.VulnerableAlgorithm);
+        Assert.Equal(10, w.AuthenticationExposure);
+        Assert.Equal(-30, w.Expired);
+        Assert.True(w.LowThreshold <= 20 && 20 < w.MediumThreshold);
+        Assert.True(w.CriticalThreshold <= 80);
+        Assert.True(w.HighThreshold <= 70 && 70 < w.CriticalThreshold);
+        Assert.Contains("- Total: 80, which is Critical.", document, StringComparison.Ordinal);
+        Assert.Contains("- Total: 70, which is High.", document, StringComparison.Ordinal);
+        Assert.Contains("A leaf certificate with an RSA-2048 key that expired last year.", document, StringComparison.Ordinal);
+        Assert.Contains("- Expired: -30", document, StringComparison.Ordinal);
+        Assert.Contains("- Total: 20, which is Low.", document, StringComparison.Ordinal);
+        Assert.DoesNotContain("score down to 50", document, StringComparison.Ordinal);
     }
 }
