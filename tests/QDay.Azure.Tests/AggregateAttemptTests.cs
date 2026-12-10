@@ -35,14 +35,55 @@ public class AggregateAttemptTests
     };
 
     // The last attempt is not on the list, or a refusal of the guard is in the aggregate in any position, or the aggregate is empty: passed on unchanged, false.
-    public static TheoryData<Exception> OtherAggregates() => new()
+    public static TheoryData<Exception> OtherAggregates()
     {
-        new AggregateException(new InvalidOperationException("first"), new IOException("last")),
-        new AggregateException(new AuthenticationFailedException("The credential could not sign in.")),
-        new AggregateException(),
-        new AggregateException(new InvalidOperationException("first"), new ReadOnlyGuardException("refused")),
-        new AggregateException(new ReadOnlyGuardException("refused"), new InvalidOperationException("last")),
-    };
+        var data = new TheoryData<Exception>
+        {
+            new AggregateException(new InvalidOperationException("first"), new IOException("last")),
+            new AggregateException(new AuthenticationFailedException("The credential could not sign in.")),
+            new AggregateException(),
+            new AggregateException(new InvalidOperationException("first"), new ReadOnlyGuardException("refused")),
+            new AggregateException(new ReadOnlyGuardException("refused"), new InvalidOperationException("last")),
+        };
+
+        foreach (var aggregate in IntegrityCases().Concat(DisposedCases()))
+        {
+            data.Add(aggregate);
+        }
+
+        return data;
+    }
+
+    // A refusal of the guard in a position that neither the first nor the last of a two-element aggregate tests (the survivor O1): the walk through InnerExceptions
+    // is what finds it. Not one of these depends on the last attempt: the last is an IOException or an InvalidOperationException, which is what it would be judged by.
+    public static TheoryData<Exception> IntegrityAggregates() => DataOf(IntegrityCases());
+
+    private static Exception[] IntegrityCases() =>
+    [
+        new AggregateException(new IOException("first"), new ReadOnlyGuardException("refused"), new IOException("last")),
+        new AggregateException(new IOException("first"), new ReadOnlyGuardException("refused"), new InvalidOperationException("last")),
+        new AggregateException(new IOException("first"), new AggregateException(new ReadOnlyGuardException("refused"), new IOException("nested"))),
+    ];
+
+    // A disposed object is not an unreadable answer, also when it is the last attempt of an aggregate (the survivor O5).
+    public static TheoryData<Exception> DisposedAggregates() => DataOf(DisposedCases());
+
+    private static Exception[] DisposedCases() =>
+    [
+        new AggregateException(new ObjectDisposedException("x")),
+        new AggregateException(new IOException("first"), new ObjectDisposedException("last")),
+    ];
+
+    private static TheoryData<Exception> DataOf(Exception[] cases)
+    {
+        var data = new TheoryData<Exception>();
+        foreach (var aggregate in cases)
+        {
+            data.Add(aggregate);
+        }
+
+        return data;
+    }
 
     private static AudienceCheckedCredential WrapperOf(TokenCredential inner) => AzureClientFactory.CreateKeyVaultCredential(inner, AzureCloud.Public);
 
@@ -78,6 +119,17 @@ public class AggregateAttemptTests
             Assert.False(AzureErrors.IsUnreadableAnswer(aggregate));
             Assert.False(AzureErrors.TryMap(aggregate, out _, out _));
         }
+    }
+
+    // Section 21.4, items 3 and 4: neither is mapped, whatever its last attempt is. The integrity check walks every inner exception of the aggregate, and the exclusion of
+    // a disposed object holds for the last attempt of an aggregate too. (IsUnreadableAnswer and the wrapper are covered by the two theories of OtherAggregates, which holds these.)
+    [Theory]
+    [MemberData(nameof(IntegrityAggregates))]
+    [MemberData(nameof(DisposedAggregates))]
+    public void An_aggregate_with_a_refusal_of_the_guard_in_any_position_or_a_disposed_object_as_its_last_attempt_is_not_mapped(Exception aggregate)
+    {
+        Assert.False(AzureErrors.TryMap(aggregate, out _, out _));
+        Assert.False(AzureErrors.IsUnreadableAnswer(aggregate));
     }
 
     [Theory]
