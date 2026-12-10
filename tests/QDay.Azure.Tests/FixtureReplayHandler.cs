@@ -111,7 +111,7 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
         ArgumentNullException.ThrowIfNull(request);
 
         var url = request.RequestUri ?? throw new InvalidOperationException("The request has no URI.");
-        var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+        var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var seen = new RecordedRequest(request.Method.Method, url, request.Headers.Authorization is not null || request.Headers.Contains("Authorization"), body, null);
 
         (Func<RecordedRequest, bool> Match, Func<RecordedRequest, HttpResponseMessage> Respond)[] overrides;
