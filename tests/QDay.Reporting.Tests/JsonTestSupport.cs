@@ -50,6 +50,9 @@ internal static class JsonTestSupport
             case SarifReportWriter:
                 SarifShapeChecker.Verify(document.RootElement);
                 break;
+            case CycloneDxReportWriter:
+                CycloneDxShapeChecker.Verify(document.RootElement);
+                break;
             default:
                 Assert.Fail("There is no shape checker for " + writer.GetType().Name);
                 break;

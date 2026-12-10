@@ -14,7 +14,7 @@ public class SarifWriterContractTests : JsonWriterContractTests
 
         Assert.Equal("sarif", writer.Format);
         Assert.Equal("qday-report.sarif", writer.DefaultFileName);
-        Assert.Same(ReportWriters.All[0], ReportWriters.Find("SARIF"));
-        Assert.IsType<SarifReportWriter>(ReportWriters.All[0]);
+        Assert.Same(ReportWriters.All[1], ReportWriters.Find("SARIF"));
+        Assert.IsType<SarifReportWriter>(ReportWriters.All[1]);
     }
 }
