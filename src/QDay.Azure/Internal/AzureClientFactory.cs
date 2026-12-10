@@ -1,6 +1,8 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
+
 using Azure.Core;
 using Azure.Core.Pipeline;
 using Azure.ResourceManager;
@@ -10,21 +12,35 @@ namespace QDay.Azure.Internal;
 
 /// <summary>
 /// Builds the Resource Manager client and the Key Vault certificate clients from the validated <see cref="AzureSettings"/>, once per scanner or provider.
-/// Every client sends its requests through a <see cref="GuardedTransport"/> that is installed last, so nothing the caller's callback did can sit below
-/// the read-only guard, and every client has a guard of its own: the Resource Manager client may reach only the Resource Manager host, and the client
-/// of a vault may reach only that vault. Building the clients does no I/O and nothing here needs to be disposed.
+/// Every client sends its requests through a <see cref="GuardedTransport"/> that wraps whatever transport is in place after the caller's
+/// <c>ConfigureClientOptions</c> callback has run (the caller's own, the one of its <c>HttpClient</c>, or the SDK's default). The guard is installed
+/// last, so the callback's transport sits below the guard and receives only requests that the guard allowed. Every client has a guard of its own:
+/// the Resource Manager client may reach only the Resource Manager host, and the client of a vault may reach only that vault.
+/// Building the clients does no I/O and nothing here needs to be disposed.
+/// <para>
+/// Every client also has a credential of its own, a <see cref="AudienceCheckedCredential"/> around the caller's credential, that hands out a token only for
+/// the one scope of its service: the Resource Manager scope of the cloud for the Resource Manager client, and the Key Vault scope of the cloud for the vault clients.
+/// A vault's challenge cannot make the Key Vault client ask the caller's credential for anything else.
+/// </para>
 /// <para>
 /// The caller's <c>ConfigureClientOptions</c> callback sees the options objects and may keep them. The one <see cref="CertificateClientOptions"/>
 /// object is shared by all vault clients, so whatever is done to it after the factory was built must not count: <see cref="CreateCertificateClient"/>
-/// checks the forbidden settings again, and always overwrites the transport with the guarded transport of the vault, under a lock.
+/// checks the forbidden settings again, and always overwrites the transport with the guarded transport of the vault, under a lock. That catches a change that
+/// was made earlier; it cannot catch a change that another thread makes at the very moment a client is built from the options. The callback, a policy it added and
+/// a transport or an <c>HttpClient</c> that the host supplied run with the trust of the host, which holds the credential anyway (see <see cref="ReadOnlyGuard"/>).
 /// </para>
 /// </summary>
 internal sealed class AzureClientFactory
 {
+    private const string Authorization = "Authorization";
+    private const string AuxiliaryAuthorization = "x-ms-authorization-auxiliary";
+    private const int MaxNameInMessage = 64;
+
     private readonly Lock _gate = new();
     private readonly CertificateClientOptions _certificateOptions;
     private readonly HttpPipelineTransport _certificateInnerTransport;
     private readonly GuardedTransport _certificateDenyAllTransport;
+    private readonly AudienceCheckedCredential _keyVaultCredential;
 
     /// <summary>Initializes a new instance of the <see cref="AzureClientFactory"/> class.</summary>
     /// <param name="settings">The validated settings.</param>
@@ -49,10 +65,22 @@ internal sealed class AzureClientFactory
         _certificateDenyAllTransport = new GuardedTransport(_certificateInnerTransport, ReadOnlyGuard.DenyAll(settings.Cloud));
         _certificateOptions.Transport = _certificateDenyAllTransport;
 
-        ArmClient = new ArmClient(settings.Credential, null, armOptions);
+        // One wrapper per kind. The Resource Manager scope is the one the SDK asks for (the recorded request is https://management.azure.com//.default); a
+        // Key Vault challenge decides the scope of a vault client, and the two forms below are the ones a vault of the cloud's suffix asks for.
+        var vaultSuffix = AzureEndpoints.GetVaultSuffix(settings.Cloud);
+        _keyVaultCredential = new AudienceCheckedCredential(
+            settings.Credential,
+            nameof(AzureClientKind.KeyVaultCertificates),
+            ["https://" + vaultSuffix + "/.default", "https://" + vaultSuffix + "//.default"]);
+        var armCredential = new AudienceCheckedCredential(
+            settings.Credential,
+            nameof(AzureClientKind.ResourceManager),
+            [AzureEndpoints.GetArmEnvironment(settings.Cloud).DefaultScope]);
+
+        ArmClient = new ArmClient(armCredential, null, armOptions);
     }
 
-    /// <summary>Gets the settings the clients were built from.</summary>
+    /// <summary>Gets the settings the clients were built from. <see cref="AzureSettings.Credential"/> is still the caller's own credential.</summary>
     public AzureSettings Settings { get; }
 
     /// <summary>Gets the Resource Manager client. It is also the entry point to Resource Graph.</summary>
@@ -85,7 +113,7 @@ internal sealed class AzureClientFactory
             try
             {
                 // The client builds its pipeline now and keeps the transport of its own vault.
-                return new CertificateClient(new Uri("https://" + host + "/"), Settings.Credential, _certificateOptions);
+                return new CertificateClient(new Uri("https://" + host + "/"), _keyVaultCredential, _certificateOptions);
             }
             finally
             {
@@ -114,13 +142,7 @@ internal sealed class AzureClientFactory
     {
         foreach (var name in options.Diagnostics.LoggedHeaderNames)
         {
-            if (string.Equals(name, "*", StringComparison.Ordinal) || string.Equals(name, HttpHeader.Names.Authorization, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException(
-                    changedLater
-                        ? $"The {kind} client options were changed after the scanner or provider was created: they now log the Authorization header, which holds a bearer token. Remove \"{name}\" from Diagnostics.LoggedHeaderNames, and do not keep the options object after ConfigureClientOptions returns."
-                        : $"ConfigureClientOptions made the {kind} client log the Authorization header, which holds a bearer token. Remove \"{name}\" from Diagnostics.LoggedHeaderNames.");
-            }
+            CheckLoggedHeaderName(name, kind, changedLater);
         }
 
         if (options is CertificateClientOptions { DisableChallengeResourceVerification: true })
@@ -130,5 +152,85 @@ internal sealed class AzureClientFactory
                     ? "The Key Vault client options were changed after the scanner or provider was created: the challenge resource verification, which stops a vault from asking for a token for another resource, is now turned off. Set DisableChallengeResourceVerification back to false, and do not keep the options object after ConfigureClientOptions returns."
                     : "ConfigureClientOptions turned off the Key Vault challenge resource verification, which stops a vault from asking for a token for another resource. Set DisableChallengeResourceVerification back to false.");
         }
+    }
+
+    // The SDK compares the logged header names in a way that ignores some characters (a soft hyphen, a zero-width space, a trailing NUL), so a check of
+    // the spelling is not enough. An entry is allowed only when it is a plain header name (letters, digits and the token punctuation), is not * (every
+    // header), and is neither Authorization nor x-ms-authorization-auxiliary, compared with both the ordinal and the invariant-culture rules.
+    private static void CheckLoggedHeaderName(string? name, AzureClientKind kind, bool changedLater)
+    {
+        var problem = FindLoggedHeaderNameProblem(name);
+        if (problem is null)
+        {
+            return;
+        }
+
+        var shown = IsPrintableAscii(name) ? $" (\"{name}\")" : string.Empty;
+        var what = problem switch
+        {
+            LoggedHeaderProblem.NotAHeaderName => $"holds an entry{shown} that is not a header name (only ASCII letters, digits and ! # $ % & ' * + - . ^ _ ` | ~ are allowed)",
+            LoggedHeaderProblem.Everything => "logs every header with \"*\", which includes the Authorization header and its bearer token",
+            _ => $"logs the {(IsSecretHeader(name!, Authorization) ? Authorization : AuxiliaryAuthorization)} header, which holds a bearer token",
+        };
+        var remove = problem == LoggedHeaderProblem.NotAHeaderName
+            ? "Remove that entry from Diagnostics.LoggedHeaderNames."
+            : $"Remove the entry{shown} from Diagnostics.LoggedHeaderNames.";
+
+        throw new InvalidOperationException(
+            changedLater
+                ? $"The {kind} client options were changed after the scanner or provider was created: Diagnostics.LoggedHeaderNames {what}. {remove} Do not keep the options object after ConfigureClientOptions returns."
+                : $"ConfigureClientOptions made the {kind} client options' Diagnostics.LoggedHeaderNames {what}. {remove}");
+    }
+
+    private static LoggedHeaderProblem? FindLoggedHeaderNameProblem(string? name)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            return LoggedHeaderProblem.NotAHeaderName;
+        }
+
+        foreach (var c in name)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && "!#$%&'*+-.^_`|~".IndexOf(c, StringComparison.Ordinal) < 0)
+            {
+                return LoggedHeaderProblem.NotAHeaderName;
+            }
+        }
+
+        if (string.Equals(name, "*", StringComparison.Ordinal))
+        {
+            return LoggedHeaderProblem.Everything;
+        }
+
+        return IsSecretHeader(name, Authorization) || IsSecretHeader(name, AuxiliaryAuthorization) ? LoggedHeaderProblem.SecretHeader : null;
+    }
+
+    private static bool IsSecretHeader(string name, string secret) =>
+        string.Equals(name, secret, StringComparison.OrdinalIgnoreCase) || CultureInfo.InvariantCulture.CompareInfo.Compare(name, secret, CompareOptions.IgnoreCase) == 0;
+
+    // The name goes into a message only when it is short printable ASCII: it comes from the host's code, but nothing is risked by showing less.
+    private static bool IsPrintableAscii(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length > MaxNameInMessage)
+        {
+            return false;
+        }
+
+        foreach (var c in text)
+        {
+            if (c is < ' ' or > '~')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private enum LoggedHeaderProblem
+    {
+        NotAHeaderName,
+        Everything,
+        SecretHeader,
     }
 }

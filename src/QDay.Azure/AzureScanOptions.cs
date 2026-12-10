@@ -22,6 +22,11 @@ public sealed class AzureScanOptions
     /// Gets or sets the credential used for both the Resource Manager and the Key Vault client. When it is <see langword="null"/>, QDay creates a
     /// <c>DefaultAzureCredential</c> whose authority host is the one of <see cref="Cloud"/> and whose tenant is <see cref="TenantId"/> when that is set.
     /// QDay never looks a credential up anywhere else, for example in a dependency-injection container.
+    /// <para>
+    /// QDay asks the credential only for the scope of Resource Manager and the scope of Key Vault of the configured cloud. Each client gets the credential
+    /// through a wrapper that refuses any other request: a vault's authentication challenge decides which scope the Key Vault client asks for, and a challenge that
+    /// asks for another scope, or for several, ends in a <see cref="ReadOnlyGuardException"/> and the credential is never asked.
+    /// </para>
     /// </summary>
     public TokenCredential? Credential { get; set; }
 
@@ -46,18 +51,24 @@ public sealed class AzureScanOptions
     /// <summary>
     /// Gets or sets a callback that QDay calls once for each <see cref="AzureClientKind"/> while the scanner or provider is created. It receives
     /// the <c>ArmClientOptions</c> or <c>CertificateClientOptions</c> that are about to be used, so that a host can add policies, change retries
-    /// or diagnostics, or set a transport. Whatever transport is set after the callback is wrapped by the read-only guard, so a transport set here
-    /// cannot receive a request that the guard refuses. Logging the <c>Authorization</c> header and turning off the Key Vault challenge resource
-    /// verification are not allowed: the scanner or provider then throws <see cref="InvalidOperationException"/> when it is created.
+    /// or diagnostics, or set a transport. Whatever transport is in place after the callback returns is wrapped by the read-only guard, so a transport set
+    /// here receives only requests that the guard allowed. Logging the <c>Authorization</c> header (or <c>x-ms-authorization-auxiliary</c>, or every header
+    /// with <c>*</c>), a logged header name that is not a plain header name (ASCII letters, digits and <c>! # $ % &amp; ' * + - . ^ _ ` | ~</c>; the SDK
+    /// compares such names in a way that ignores some characters) and turning off the Key Vault challenge resource verification are not allowed: the
+    /// scanner or provider then throws <see cref="InvalidOperationException"/> when it is created.
     /// <para>
     /// The read-only guard checks each request that QDay's pipeline hands to the transport. A transport that the host sets here sits below the guard
     /// and must send the request as it is: it must not follow redirects by itself, because a redirect that the transport follows is not checked
     /// (the guard refuses a transport that is told to enable redirects). The transport that is used when the host supplies none does not follow redirects.
+    /// The callback, and every transport, <c>HttpClient</c> and policy that comes from the host, run with the trust of the host, which holds the credential
+    /// anyway: the guard protects against QDay's own mistakes, unexpected behaviour of the SDK clients and a hostile or broken service, not against the host's code.
+    /// A policy must not keep a request and change it after it was handed on.
     /// </para>
     /// <para>
-    /// The options object must not be changed after the callback returns, and a host should not keep it. QDay ignores a transport that is set on it
-    /// later, and it refuses to create a Key Vault client (an <see cref="InvalidOperationException"/> is thrown while a vault is read) when a forbidden
-    /// setting, such as the <c>Authorization</c> header in the logged headers or the turned-off challenge resource verification, was set later.
+    /// The options object must not be kept or changed after the callback returns. QDay ignores a transport that is set on it later, and each time it
+    /// builds a Key Vault client (an <see cref="InvalidOperationException"/> is thrown while a vault is read) it checks the forbidden settings again, such as a
+    /// logged header that is not allowed or the turned-off challenge resource verification. That catches a change made earlier; it does not catch a change that
+    /// another thread makes at the very moment a client is built from the options.
     /// </para>
     /// </summary>
     public Action<AzureClientKind, ClientOptions>? ConfigureClientOptions { get; set; }
