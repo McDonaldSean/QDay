@@ -94,6 +94,71 @@ public class ReportJsonTests
     }
 
     [Fact]
+    public async Task A_drain_of_several_megabytes_stops_at_the_write_in_which_a_stream_that_ignores_the_token_cancelled()
+    {
+        using var cts = new CancellationTokenSource();
+        var stream = new CancelOnWriteStream(cts, cancelOnWrite: 3);
+        using var json = new ReportJson(stream);
+        json.Writer.WriteStartArray();
+        json.Writer.WriteStringValue(new string('a', 5_000_000));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await json.DrainIfNeededAsync(cts.Token));
+
+        Assert.Equal(3, stream.WriteCalls);
+        Assert.Equal(0, stream.FlushCalls);
+    }
+
+    [Fact]
+    public async Task Completing_stops_at_the_write_in_which_a_stream_that_ignores_the_token_cancelled()
+    {
+        using var cts = new CancellationTokenSource();
+        var stream = new CancelOnWriteStream(cts, cancelOnWrite: 3);
+        using var json = new ReportJson(stream);
+        json.Writer.WriteStartArray();
+        json.Writer.WriteStringValue(new string('a', 5_000_000));
+        json.Writer.WriteEndArray();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await json.CompleteAsync(cts.Token));
+
+        Assert.Equal(3, stream.WriteCalls);
+        Assert.Equal(0, stream.FlushCalls);
+    }
+
+    [Fact]
+    public async Task Completing_does_not_flush_when_a_stream_that_ignores_the_token_cancelled_in_the_last_write()
+    {
+        using var cts = new CancellationTokenSource();
+        var stream = new CancelOnWriteStream(cts, cancelOnWrite: 3);
+        using var json = new ReportJson(stream);
+        json.Writer.WriteStartArray();
+
+        // Two whole pieces and a few bytes: the line feed and the brackets make the third write the last one.
+        json.Writer.WriteStringValue(new string('a', 2 * ReportJson.MaxWriteBytes));
+        json.Writer.WriteEndArray();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await json.CompleteAsync(cts.Token));
+
+        Assert.Equal(3, stream.WriteCalls);
+        Assert.Equal(0, stream.FlushCalls);
+    }
+
+    [Fact]
+    public async Task Completing_with_a_token_that_is_already_cancelled_writes_and_flushes_nothing()
+    {
+        var stream = new RecordingStream();
+        using var json = new ReportJson(stream);
+        using var cts = new CancellationTokenSource();
+        json.Writer.WriteStartObject();
+        json.Writer.WriteEndObject();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await json.CompleteAsync(cts.Token));
+
+        Assert.Equal(0, stream.WriteCalls);
+        Assert.Equal(0, stream.FlushCalls);
+    }
+
+    [Fact]
     public async Task Completing_appends_one_line_feed_and_flushes_once()
     {
         var stream = new RecordingStream();

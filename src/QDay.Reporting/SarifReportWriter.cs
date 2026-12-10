@@ -40,6 +40,11 @@ namespace QDay.Reporting;
 /// identifiers, is written unchanged. An unpaired surrogate is written as U+FFFD. The file is pure ASCII: every other character is a
 /// <c>\uXXXX</c> escape, so a parser gives the original text back and nothing invisible can hide in the file.
 /// </para>
+/// <para>
+/// The log is written in pieces while the report is walked, and one element (a result with its property bags, a notification) is never
+/// split, so the memory that is needed is that of the largest element, not of the report. The token is looked at between two elements
+/// and before every write to the stream and before the flush.
+/// </para>
 /// <para>The output is a pure function of the report: the same report gives the same bytes.</para>
 /// </remarks>
 public sealed class SarifReportWriter : ReportWriter
