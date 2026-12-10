@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Diagnostics;
-using System.Reflection;
 using System.Runtime.ExceptionServices;
 
 using Microsoft.Extensions.Logging;
@@ -139,13 +138,21 @@ public sealed class ScanEngine
         }
     }
 
+    // Finds the integrity failure in an exception however it is wrapped: the exception itself, any exception in its InnerException chain
+    // (a wrapper that an analyzer, a provider or a library put around it) and every entry of an AggregateException. A refusal must stop
+    // the scan; it must not become one failed scope because something caught it and threw another exception around it.
     private static ScanIntegrityException? FindIntegrity(Exception exception)
     {
-        switch (exception)
+        for (var current = exception; current is not null; current = current.InnerException)
         {
-            case ScanIntegrityException integrity:
+            if (current is ScanIntegrityException integrity)
+            {
                 return integrity;
-            case AggregateException aggregate:
+            }
+
+            if (current is AggregateException aggregate)
+            {
+                // Every entry is searched, not only the first one. The first one is also the InnerException, so the walk ends here.
                 foreach (var inner in aggregate.InnerExceptions)
                 {
                     if (FindIntegrity(inner) is { } found)
@@ -155,11 +162,10 @@ public sealed class ScanEngine
                 }
 
                 return null;
-            case TargetInvocationException { InnerException: { } inner }:
-                return FindIntegrity(inner);
-            default:
-                return null;
+            }
         }
+
+        return null;
     }
 
     private static List<Pair> BuildPairs(List<(ScanProvider Provider, ScanScope Scope)> resolved, List<UnresolvedTarget> unresolved)
