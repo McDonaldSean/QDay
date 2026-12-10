@@ -80,8 +80,9 @@ public sealed class AzureKeyVaultScanner
     /// first and then an <see cref="InvalidDataException"/> says that the list is incomplete. A row whose text is longer than 2,048 characters or holds a control
     /// character is read as if that text were not there, and a row without an <c>id</c> is dropped.
     /// A failure of the credential is not an answer of the service: an <c>AuthenticationFailedException</c> of the credential is thrown as it is, and an exception of the credential that would
-    /// otherwise be taken for an answer that cannot be read is thrown as an <c>AuthenticationFailedException</c> with the credential's exception as its inner exception. A caller that cancelled gets
-    /// the cancellation, whatever came back from the request in flight.
+    /// otherwise be taken for an answer that cannot be read is thrown as an <c>AuthenticationFailedException</c> with the credential's exception as its inner exception.
+    /// A caller that cancelled gets an <see cref="OperationCanceledException"/> also when the request in flight came back with a failure of the service, the network or
+    /// the credential. An exception that is not a known failure (a bug) and a refusal of the read-only guard are thrown as they are, also when the caller cancelled.
     /// </remarks>
     public IAsyncEnumerable<AzureKeyVault> GetKeyVaultsAsync(string subscriptionId, CancellationToken cancellationToken = default)
     {
@@ -112,12 +113,15 @@ public sealed class AzureKeyVaultScanner
     /// An answer that cannot be read (a body that is not JSON, a value of the wrong type, a certificate that is not valid base64) is a skipped entry like a refusal:
     /// the vault when it is the list, the certificate when it is one certificate. A list that links to itself or that is longer than 100,000 names ends in a skipped entry for the vault.
     /// Cancellation, a request or a token request that the read-only guard refused, and the <see cref="InvalidOperationException"/> above are thrown.
-    /// A caller that cancelled gets the cancellation even when what came back from the request in flight was another exception.
+    /// A caller that cancelled gets an <see cref="OperationCanceledException"/> also when the request in flight came back with a failure of the service, the network or the
+    /// credential, and also when the SDK's retries ran out with an aggregate of such failures. A bug (an exception that is not a known failure) and a refusal of the
+    /// read-only guard are thrown as they are, also when the caller cancelled.
     /// </para>
     /// <para>
     /// A credential that fails with an <c>AuthenticationFailedException</c>, or with an exception that would otherwise be taken for an answer that cannot be read
-    /// (an <see cref="InvalidOperationException"/>, for example), gives a skipped vault (<c>AuthenticationFailed</c>). Any other exception of the credential is a bug of
-    /// the credential and is thrown as it is.
+    /// (an <see cref="InvalidOperationException"/>, for example, also inside an <see cref="AggregateException"/> that ends in one), gives a skipped vault
+    /// (<c>AuthenticationFailed</c>). A network failure or a timeout of the credential gives a skipped vault (<c>Unreachable</c>), like the same failure of the service.
+    /// Only what QDay does not know (a bug of the credential) is thrown as it is.
     /// </para>
     /// <para>
     /// A vault whose authentication challenge names a resource that the vault's host does not belong to (for example the Resource Manager) is refused by the Key Vault client

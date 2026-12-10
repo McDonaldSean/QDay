@@ -24,15 +24,18 @@ public sealed class AzureScanOptions
     /// QDay never looks a credential up anywhere else, for example in a dependency-injection container.
     /// <para>
     /// A client can ask the credential only for the scope of its own service: the Resource Manager client for the Resource Manager scope and the Key Vault client for
-    /// the Key Vault scope of the configured cloud. Each client gets the credential through a wrapper that refuses any other request: a vault's authentication
-    /// challenge decides which scope the Key Vault client asks for, and a challenge that asks for another scope, or for several, ends in a
-    /// <see cref="ReadOnlyGuardException"/> and the credential is never asked. The tenant and the claims of a token request come from the service's challenge and
+    /// the Key Vault scope of the configured cloud. Each client gets the credential through a wrapper that refuses any other request. A vault's authentication
+    /// challenge decides which scope the Key Vault client asks for. A challenge for anything but the scope of the service is refused before the credential is asked:
+    /// by the Key Vault client itself when the challenge names a resource that the vault's host does not belong to (that vault is skipped and the scan goes on),
+    /// otherwise by QDay with a <see cref="ReadOnlyGuardException"/> (the scan stops). The tenant and the claims of a token request come from the service's challenge and
     /// are handed to the credential unchanged, so the credential may be asked for a token of another tenant than the one it signed in to, still only for the scope of the service.
     /// </para>
     /// <para>
     /// What the credential throws is its own failure and not an answer of the service: an exception of the credential that looks like an unreadable answer
-    /// (an <see cref="InvalidOperationException"/>, an <see cref="ArgumentException"/>, a <see cref="FormatException"/> and the like) reaches the caller as an
-    /// <c>AuthenticationFailedException</c> with the original as its inner exception.
+    /// (an <see cref="InvalidOperationException"/>, an <see cref="ArgumentException"/>, a <see cref="FormatException"/> and the like, also inside an
+    /// <see cref="AggregateException"/> that ends in one) reaches the caller as an <c>AuthenticationFailedException</c> with the original as its inner exception.
+    /// An <c>AuthenticationFailedException</c> of the credential shows up in two ways. <c>GetKeyVaultsAsync</c> throws it. <c>GetVulnerableCertificatesAsync</c> reports
+    /// a skipped vault (<c>AuthenticationFailed</c>).
     /// </para>
     /// </summary>
     public TokenCredential? Credential { get; set; }
