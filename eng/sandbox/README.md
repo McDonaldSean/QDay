@@ -3,9 +3,16 @@
 A small, disposable set of Azure resources for checking the QDay scanner against real Azure
 responses instead of only fixtures. Create it, run the validation, then delete it.
 
-Both scripts need PowerShell 7.4 or newer and the Azure CLI. They use only `az`, with the
-credentials of `az login` and the subscription chosen with `az account set`. They never print
-tokens, passwords, private keys, or subscription and tenant IDs.
+The scripts need PowerShell 7.4 or newer and the Azure CLI. They use the credentials of
+`az login` and the subscription chosen with `az account set`. They never print tokens, passwords,
+private keys, or subscription and tenant IDs.
+
+| Script | What it does |
+| --- | --- |
+| `New-QDaySandbox.ps1` | Creates the sandbox. The only script that creates anything in Azure. |
+| `Save-QDaySandboxResponses.ps1` | Records raw responses from the sandbox. Read-only. |
+| `ConvertTo-QDayFixtures.ps1` | Turns raw recordings into sanitized fixtures. No Azure or network calls. |
+| `Remove-QDaySandbox.ps1` | Deletes the sandbox. |
 
 ## What it creates
 
@@ -103,6 +110,32 @@ The script writes the vault names, URIs and per-certificate outcomes to
 This makes no Azure calls. It writes every test certificate as a PFX plus a `manifest.json` with the
 expected properties and the throwaway PFX passwords. Delete the folder afterwards.
 
+## Record responses and rebuild the fixtures
+
+The automated tests replay the files under `tests/fixtures/azure`. They were made from this
+sandbox in two steps:
+
+```powershell
+./eng/sandbox/Save-QDaySandboxResponses.ps1 -OutputDirectory ./recordings/<date>
+./eng/sandbox/ConvertTo-QDayFixtures.ps1 -RecordingDirectory ./recordings/<date>
+```
+
+`Save-QDaySandboxResponses.ps1` sends the kinds of request the scanner sends (subscriptions and
+tenants, Resource Graph queries, and the certificate endpoints of all four vaults, including the
+three that refuse access) and saves every response as one JSON file. Every request is a GET,
+except the Resource Graph query, which is a POST that only reads. It never calls a `/secrets` or
+`/keys` endpoint and never writes a request header to disk. It refuses to write anywhere but below
+a folder named `recordings`, because its output is raw: it holds real subscription, tenant and
+object IDs, vault names and the caller's IP address.
+
+`ConvertTo-QDayFixtures.ps1` replaces all of that with fixed fake values (see
+`tests/fixtures/azure/README.md`), keeps only a short allowlist of response headers and writes
+the fixtures. Before it writes anything it searches its own output for leftovers, and writes
+nothing when it finds one. Review the diff of `tests/fixtures/azure` before committing it all the
+same.
+
+Record again after changing what the sandbox holds or which requests the scanner sends.
+
 ## Remove it
 
 ```powershell
@@ -125,4 +158,5 @@ certificates there that carry both sandbox tags, and leaves the vault itself alo
 Never commit `eng/sandbox/.sandbox.local.json`, generated PFX files or `manifest.json`, or anything
 recorded from a real subscription (raw responses go into a `recordings/` folder, which is
 git-ignored at any depth). Recorded responses contain real subscription IDs, tenant IDs and vault
-names. Scrub them before they become fixtures under `tests/fixtures`.
+names. Only the output of `ConvertTo-QDayFixtures.ps1` goes under `tests/fixtures`. Delete the raw
+recordings when you no longer need them.
