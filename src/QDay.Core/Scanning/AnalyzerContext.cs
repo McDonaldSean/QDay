@@ -84,7 +84,8 @@ public sealed class AnalyzerContext
 
     /// <summary>
     /// Records that one resource was read successfully, even when it holds nothing of interest. Call it once per resource.
-    /// The scan status depends on it: a run in which no analyzer calls it and none reports an asset is <see cref="ScanStatus.NothingScanned"/>.
+    /// The scan status depends on it: when pairs ran but none called it or reported an asset, the scan is <see cref="ScanStatus.NothingScanned"/> if there was any problem
+    /// (a skipped resource, a failed pair or an unresolved target) and <see cref="ScanStatus.Complete"/> if there was none.
     /// </summary>
     public void ResourceExamined() => Interlocked.Increment(ref _resourcesExamined);
 }

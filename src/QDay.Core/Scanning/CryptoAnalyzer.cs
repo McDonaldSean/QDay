@@ -11,7 +11,8 @@ public abstract class CryptoAnalyzer
 
     /// <summary>
     /// Analyzes one scope and reports through <paramref name="context"/>. Call <see cref="AnalyzerContext.ResourceExamined"/> for each resource
-    /// read successfully; a pair that examines nothing and reports no asset does not count towards the scan being more than <see cref="ScanStatus.NothingScanned"/>.
+    /// read successfully, even when it holds nothing. When every pair examines nothing and reports no asset, the scan is <see cref="ScanStatus.NothingScanned"/> if there was any
+    /// problem (a skipped resource, a failed pair or an unresolved target) and <see cref="ScanStatus.Complete"/> if there was none.
     /// The provider's <see cref="ScanProvider.Analyzers"/> and this analyzer's <see cref="Descriptor"/> should not throw; if they do, the provider is reported as an unresolved target.
     /// </summary>
     /// <param name="context">Where the scope is described and results are reported.</param>

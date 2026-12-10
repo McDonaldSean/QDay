@@ -422,11 +422,11 @@ public sealed class ScanEngine
             QDayDiagnostics.RecordSkipped(item.ProviderName, item.Reason);
         }
 
-        var examined = outcomes.Any(o => o.ResourcesExamined > 0 || o.AssetsFound > 0);
+        var anyRead = outcomes.Any(o => o.ResourcesExamined > 0 || o.AssetsFound > 0);
         var anyProblem = skipped.Count > 0 || unresolved.Count > 0 || outcomes.Any(o => o.Status == ScopeStatus.Failed);
-        var status = !examined
+        var status = outcomes.Count == 0 || (!anyRead && anyProblem)
             ? ScanStatus.NothingScanned
-            : anyProblem ? ScanStatus.Partial : ScanStatus.Complete;
+            : anyRead && anyProblem ? ScanStatus.Partial : ScanStatus.Complete;
 
         return new ScanResult
         {

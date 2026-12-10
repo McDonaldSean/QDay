@@ -145,12 +145,15 @@ public enum ScanStatus
     /// <summary>Not known.</summary>
     Unknown = 0,
 
-    /// <summary>Everything that was asked for was examined.</summary>
+    /// <summary>
+    /// Every (scope, analyzer) pair that ran finished cleanly: nothing was skipped, nothing failed and no target was unresolved.
+    /// This includes a scan whose pairs found nothing of the supported kinds to examine.
+    /// </summary>
     Complete = 1,
 
-    /// <summary>Something was skipped, failed or could not be resolved.</summary>
+    /// <summary>Some pair read something (examined a resource or reported an asset), and something was skipped, failed or could not be resolved.</summary>
     Partial = 2,
 
-    /// <summary>No resource was examined.</summary>
+    /// <summary>No pair ran, or pairs ran but none read anything and there was a problem (a skipped resource, a failed pair or an unresolved target).</summary>
     NothingScanned = 3,
 }

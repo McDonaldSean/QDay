@@ -209,13 +209,13 @@ public class ScanEngineRobustnessTests
     }
 
     [Fact]
-    public async Task Pairs_that_examine_nothing_and_report_nothing_are_nothing_scanned_even_without_skips()
+    public async Task Pairs_that_examine_nothing_and_report_nothing_are_complete_when_nothing_went_wrong()
     {
         var provider = Fakes.Provider("p");
 
         var result = await Fakes.Run(provider);
 
-        Assert.Equal(ScanStatus.NothingScanned, result.Status);
+        Assert.Equal(ScanStatus.Complete, result.Status);
         Assert.Equal(ScopeStatus.Completed, Assert.Single(result.Scopes).Status);
         Assert.Empty(result.Skipped);
         Assert.Empty(result.UnresolvedTargets);
