@@ -1,0 +1,57 @@
+// Copyright (c) Sean McDonald
+// SPDX-License-Identifier: Apache-2.0
+
+using QDay.Core.Model;
+
+using static QDay.Reporting.Tests.CsvTestSupport;
+using static QDay.Reporting.Tests.JsonTestSupport;
+
+namespace QDay.Reporting.Tests;
+
+public class ScanFactsTests
+{
+    private static ScanResult Build(ScanStatus status, int skipped, int unresolved, params ScopeStatus[] scopes) =>
+        Result(
+            skipped: [.. Enumerable.Range(0, skipped).Select(i => Skipped("/s/" + i))],
+            unresolved: [.. Enumerable.Range(0, unresolved).Select(_ => Unresolved())]) with
+        {
+            Status = status,
+            Scopes = [.. scopes.Select(s => Outcome(s))],
+        };
+
+    [Fact]
+    public void Failed_scopes_counts_only_the_outcomes_with_the_status_failed()
+    {
+        var result = Build(ScanStatus.Partial, 0, 0, ScopeStatus.Completed, ScopeStatus.Failed, ScopeStatus.Partial, ScopeStatus.Failed, ScopeStatus.Unknown, (ScopeStatus)99);
+
+        Assert.Equal(2, ScanFacts.FailedScopes(result));
+        Assert.Equal(0, ScanFacts.FailedScopes(Build(ScanStatus.Complete, 0, 0)));
+    }
+
+    // Status, skipped, unresolved, failed scopes, succeeded, incomplete.
+    public static TheoryData<ScanStatus, int, int, int, bool, bool> Table() => new()
+    {
+        { ScanStatus.Complete, 0, 0, 0, true, false },
+        { ScanStatus.Complete, 1, 0, 0, true, true },
+        { ScanStatus.Complete, 0, 1, 0, true, true },
+        { ScanStatus.Complete, 0, 0, 1, false, true },
+        { ScanStatus.Partial, 0, 0, 0, true, true },
+        { ScanStatus.Partial, 2, 1, 0, true, true },
+        { ScanStatus.Partial, 0, 0, 1, false, true },
+        { ScanStatus.NothingScanned, 0, 0, 0, false, true },
+        { ScanStatus.NothingScanned, 1, 1, 1, false, true },
+        { ScanStatus.Unknown, 0, 0, 0, false, true },
+        { (ScanStatus)99, 0, 0, 0, false, true },
+        { (ScanStatus)(-1), 0, 0, 0, false, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(Table))]
+    public void Succeeded_and_IsIncomplete_follow_the_status_and_what_is_listed(ScanStatus status, int skipped, int unresolved, int failed, bool succeeded, bool incomplete)
+    {
+        var result = Build(status, skipped, unresolved, [.. Enumerable.Repeat(ScopeStatus.Failed, failed), ScopeStatus.Completed]);
+
+        Assert.Equal(succeeded, ScanFacts.Succeeded(result));
+        Assert.Equal(incomplete, ScanFacts.IsIncomplete(result));
+    }
+}

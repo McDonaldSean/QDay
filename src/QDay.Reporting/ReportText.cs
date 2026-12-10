@@ -56,6 +56,76 @@ internal static class ReportText
     }
 
     /// <summary>
+    /// Makes a value fit for text that people read: every control character becomes a space, every code point that
+    /// <see cref="IsHidden"/> names becomes one <c>?</c> (a surrogate pair is one code point) and every surrogate without its partner
+    /// becomes <c>?</c>. A valid surrogate pair that is not hidden is kept.
+    /// </summary>
+    /// <param name="value">The value, or null.</param>
+    /// <returns>The empty string for null; the same instance when nothing has to change; otherwise the cleaned text.</returns>
+    internal static string Visible(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return value ?? string.Empty;
+        }
+
+        StringBuilder? cleaned = null;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            char? replacement = null;
+            var pair = false;
+            if (char.IsHighSurrogate(c) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                pair = true;
+                if (IsHidden(char.ConvertToUtf32(c, value[i + 1])))
+                {
+                    replacement = '?';
+                }
+            }
+            else if (char.IsSurrogate(c))
+            {
+                replacement = '?';
+            }
+            else if (char.IsControl(c))
+            {
+                replacement = ' ';
+            }
+            else if (IsHidden(c))
+            {
+                replacement = '?';
+            }
+
+            if (replacement is { } substitute)
+            {
+                cleaned ??= new StringBuilder(value.Length).Append(value, 0, i);
+                cleaned.Append(substitute);
+            }
+            else if (cleaned is not null)
+            {
+                cleaned.Append(c);
+                if (pair)
+                {
+                    cleaned.Append(value[i + 1]);
+                }
+            }
+
+            if (pair)
+            {
+                i++;
+            }
+        }
+
+        return cleaned is null ? value : cleaned.ToString();
+    }
+
+    /// <summary>Formats a time for the JSON formats: in UTC, as <c>yyyy-MM-ddTHH:mm:ssZ</c>, with the invariant culture.</summary>
+    /// <param name="value">The time; a value with another offset is converted to UTC first.</param>
+    /// <returns>The text, for example <c>2026-12-10T08:16:45Z</c>.</returns>
+    internal static string UtcSeconds(DateTimeOffset value) =>
+        value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    /// <summary>
     /// Formats an enum value without the culture: its name when the value is defined, otherwise its number with the invariant culture.
     /// <see cref="Enum.ToString()"/> would format a value outside the enum as a number with the sign of the current culture.
     /// </summary>
