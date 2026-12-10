@@ -1,0 +1,211 @@
+{
+  "name": "kv-main-list",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/certificates?api-version=2026-04-01&includePending=false",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "value": [
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/ec-p256-leaf",
+          "x5t": "wS6kAh3o2Ex67pa4oLY3e-3vg8s",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877976,
+            "updated": 1796877976
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/ec-p384-issued",
+          "x5t": "FfXph66kvnNmXjCQov_V72lAF6I",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877990,
+            "updated": 1796877990
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/ec-p384-leaf",
+          "x5t": "-OaJYOWOGd-1IJBSrKow6L6C-Jk",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877978,
+            "updated": 1796877978
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/ec-p521-leaf",
+          "x5t": "JtuHa70Vc9gvd9eYz0VUQEMIvjE",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877981,
+            "updated": 1796877981
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/rsa2048-disabled",
+          "x5t": "R9iboPp8eSSA5DjriOyKzF_yBA0",
+          "attributes": {
+            "enabled": false,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877995,
+            "updated": 1796877997
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/rsa2048-expired",
+          "x5t": "6SEHRLWEFKvcDeUu2P0xpxvUB4c",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1765324800,
+            "exp": 1796879063,
+            "created": 1796878162,
+            "updated": 1796878162
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/rsa2048-leaf",
+          "x5t": "oB40UERWtA01JTanzwqH7WxnW7A",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877967,
+            "updated": 1796877967
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/rsa2048-long",
+          "x5t": "usZm4CARZc_7VtYmV7yTSHWFI6I",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 2112393600,
+            "created": 1796877984,
+            "updated": 1796877984
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/rsa2048-rotated",
+          "x5t": "06Wp8cBL70BiEGgzE8UXcuPgOnQ",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796878002,
+            "updated": 1796878002
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/rsa3072-leaf",
+          "x5t": "CWQleAm8U639rCU_zcs0mb_9tu4",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877970,
+            "updated": 1796877970
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/rsa4096-leaf",
+          "x5t": "ZMkmii8Iaa8Dwk9qaIWpt5UI3YE",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877973,
+            "updated": 1796877973
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        },
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/rsa4096-root-ca",
+          "x5t": "3oyqEg4W4AYEerGmdZeVmZFZSMY",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 2270160000,
+            "created": 1796877987,
+            "updated": 1796877987
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        }
+      ],
+      "nextLink": null
+    }
+  }
+}

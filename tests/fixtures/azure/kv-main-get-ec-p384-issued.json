@@ -1,0 +1,87 @@
+{
+  "name": "kv-main-get-ec-p384-issued",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/certificates/ec-p384-issued?api-version=2026-04-01",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "id": "https://kv-qday-main.vault.azure.net/certificates/ec-p384-issued/00000000000000000000000000000002",
+      "kid": "https://kv-qday-main.vault.azure.net/keys/ec-p384-issued/00000000000000000000000000000002",
+      "sid": "https://kv-qday-main.vault.azure.net/secrets/ec-p384-issued/00000000000000000000000000000002",
+      "x5t": "FfXph66kvnNmXjCQov_V72lAF6I",
+      "cer": "MIID7TCCAdWgAwIBAgIQFZ1QXQ9M+YJQOH6ZzInTkDANBgkqhkiG9w0BAQwFADBGMRUwEwYDVQQKEwxRRGF5IFNhbmRib3gxLTArBgNVBAMTJHJzYTQwOTYtcm9vdC1jYS5xZGF5LXNhbmRib3guZXhhbXBsZTAeFw0yNjEyMDkwMDAwMDBaFw0yNzEyMDkwMDAwMDBaMEUxFTATBgNVBAoTDFFEYXkgU2FuZGJveDEsMCoGA1UEAxMjZWMtcDM4NC1pc3N1ZWQucWRheS1zYW5kYm94LmV4YW1wbGUwdjAQBgcqhkjOPQIBBgUrgQQAIgNiAAQdPOyTSqB8jioa+6AcU8hdVq01PSS03NpttjzvBA3WQVLqtgpwnyfzki8L1B3JTKnT04DuHeUejn69OoGOYkIdfVGjTFDELzrUXopcB+9dD4kKv9+WBt7UU07HJViuOp6jgYUwgYIwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwLgYDVR0RBCcwJYIjZWMtcDM4NC1pc3N1ZWQucWRheS1zYW5kYm94LmV4YW1wbGUwHQYDVR0OBBYEFGcxfrRs4u8xf7C/8m8zujOj1C4kMA0GCSqGSIb3DQEBDAUAA4ICAQDFNO36MACNOu8023NYqXkB3N0jgusNhjKcjJtIzUG3Mq8bj/ELoPQiHu3ZawipdW5+kmjSDr8xLg96F1CbTkinIcLPy2nG6Bn8rWhr/nzCblQ4pCBnyKoQeCyCZjay+QB+cX3PXQfkFBC6XJgUhlczrnlemSIfG8LPfdmDGmlE3gIs/FZ3tKB6WNAco6j6hK6ZwgYfYXCTbVM2UAQqwFD/vrHW3x6BHZ2JIJM0kbeYbLdtc7oc4UH3RSkxs0hoBC75eCgNuvkSpw0HAtypmLd82nhK5J+ICiJX4O4w0r2fzE6CEPcQz1FTk40XgHFMn34R51u/VRPSinYW244t5Jg97BRXjrnN5/LG9RlTaoHbyeY6M8k+il3L0aUxyUlmnoC02fXdcYgDHEpU553qC3oSoa6dp3Ta9ogkNSvgcT5INSPY/SQ4cKGwKj4r95yB4z8u3ZpN/YrqO8OJxycOsIpVypO5bIRU5CaFSeg8PMWQ7JTfBqYNbxoSklXv9IuDQhSjFZu+9Y/a5ExXFTepRYdjRFeU6ZL4lXlQtzKgauwQUTCh991BrFF6QxwzCU16SKaBBF+LNR5dgXTBQYhOrHvSToGl75m/AlRCuRsn47c7XImCv9W066q+pzn8D/BuiCsITDTil3GUHdi8t8CboPu9in1vJgF3PrSTCjnyZL+Xsw==",
+      "attributes": {
+        "enabled": true,
+        "nbf": 1796774400,
+        "exp": 1828310400,
+        "created": 1796877990,
+        "updated": 1796877990,
+        "recoveryLevel": "Recoverable+Purgeable",
+        "recoverableDays": 90
+      },
+      "tags": {
+        "purpose": "qday-sandbox",
+        "createdBy": "qday-sandbox-script"
+      },
+      "policy": {
+        "id": "https://kv-qday-main.vault.azure.net/certificates/ec-p384-issued/policy",
+        "key_props": {
+          "exportable": true,
+          "kty": "EC",
+          "key_size": 384,
+          "reuse_key": false,
+          "crv": "P-384"
+        },
+        "secret_props": {
+          "contentType": "application/x-pkcs12"
+        },
+        "x509_props": {
+          "subject": "CN=ec-p384-issued.qday-sandbox.example, O=QDay Sandbox",
+          "sans": {
+            "emails": [],
+            "dns_names": [
+              "ec-p384-issued.qday-sandbox.example"
+            ],
+            "upns": [],
+            "uris": [],
+            "ipAddresses": []
+          },
+          "ekus": [
+            "1.3.6.1.5.5.7.3.1"
+          ],
+          "key_usage": [
+            "digitalSignature"
+          ],
+          "validity_months": 12,
+          "basic_constraints": {
+            "ca": false
+          }
+        },
+        "lifetime_actions": [
+          {
+            "trigger": {
+              "lifetime_percentage": 80
+            },
+            "action": {
+              "action_type": "EmailContacts"
+            }
+          }
+        ],
+        "issuer": {
+          "name": "Unknown"
+        },
+        "attributes": {
+          "enabled": true,
+          "created": 1796877990,
+          "updated": 1796877990
+        }
+      }
+    }
+  }
+}

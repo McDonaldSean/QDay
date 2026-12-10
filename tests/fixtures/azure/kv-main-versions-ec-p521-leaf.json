@@ -1,0 +1,35 @@
+{
+  "name": "kv-main-versions-ec-p521-leaf",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/certificates/ec-p521-leaf/versions?api-version=2026-04-01",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "value": [
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/ec-p521-leaf/00000000000000000000000000000004",
+          "x5t": "JtuHa70Vc9gvd9eYz0VUQEMIvjE",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877981,
+            "updated": 1796877981
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        }
+      ],
+      "nextLink": null
+    }
+  }
+}

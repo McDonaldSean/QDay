@@ -1,0 +1,35 @@
+{
+  "name": "kv-main-versions-ec-p384-issued",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/certificates/ec-p384-issued/versions?api-version=2026-04-01",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "value": [
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/ec-p384-issued/00000000000000000000000000000002",
+          "x5t": "FfXph66kvnNmXjCQov_V72lAF6I",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877990,
+            "updated": 1796877990
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        }
+      ],
+      "nextLink": null
+    }
+  }
+}

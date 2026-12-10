@@ -1,0 +1,87 @@
+{
+  "name": "kv-main-get-ec-p521-leaf",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/certificates/ec-p521-leaf?api-version=2026-04-01",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "id": "https://kv-qday-main.vault.azure.net/certificates/ec-p521-leaf/00000000000000000000000000000004",
+      "kid": "https://kv-qday-main.vault.azure.net/keys/ec-p521-leaf/00000000000000000000000000000004",
+      "sid": "https://kv-qday-main.vault.azure.net/secrets/ec-p521-leaf/00000000000000000000000000000004",
+      "x5t": "JtuHa70Vc9gvd9eYz0VUQEMIvjE",
+      "cer": "MIIChzCCAemgAwIBAgIIV0d0yB69pggwCgYIKoZIzj0EAwQwQzEVMBMGA1UEChMMUURheSBTYW5kYm94MSowKAYDVQQDEyFlYy1wNTIxLWxlYWYucWRheS1zYW5kYm94LmV4YW1wbGUwHhcNMjYxMjA5MDAwMDAwWhcNMjcxMjA5MDAwMDAwWjBDMRUwEwYDVQQKEwxRRGF5IFNhbmRib3gxKjAoBgNVBAMTIWVjLXA1MjEtbGVhZi5xZGF5LXNhbmRib3guZXhhbXBsZTCBmzAQBgcqhkjOPQIBBgUrgQQAIwOBhgAEALQaK5VkDrLPOFDodrxCc5BAJWLivDmC6FwkwdsaGJocYUM0+KXLKv2KTavilejsNEfANCNKYGM2VKE+ujANOB3FAP2rHOHeiw1rEoPgQt0B7jxRpDRojdfG7Gm61i9kF0Xll/v8a7C7bOVEvqUSN4IR2LHopWXD6XNeQ3hicADLRM0Vo4GDMIGAMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMCwGA1UdEQQlMCOCIWVjLXA1MjEtbGVhZi5xZGF5LXNhbmRib3guZXhhbXBsZTAdBgNVHQ4EFgQULGRFMhbRtK7oGPT/du5lfeBNQnswCgYIKoZIzj0EAwQDgYsAMIGHAkF6YmK5G0wpFzQEogugmBc7Ld3PHN9yAOn5RC2Ye+fpKhmIFdytXwvMg97XwN/kOnX9RE67P/Lwgq55mn5zisNATQJCAIX14+Q/C71ROGcpsjM2NNcBZAbIlwjGucSeaNMT+3pZP0WnyR0xTVZh8SFIgkYyvPg7DhmD1FskgE1plbUuKGu3",
+      "attributes": {
+        "enabled": true,
+        "nbf": 1796774400,
+        "exp": 1828310400,
+        "created": 1796877981,
+        "updated": 1796877981,
+        "recoveryLevel": "Recoverable+Purgeable",
+        "recoverableDays": 90
+      },
+      "tags": {
+        "purpose": "qday-sandbox",
+        "createdBy": "qday-sandbox-script"
+      },
+      "policy": {
+        "id": "https://kv-qday-main.vault.azure.net/certificates/ec-p521-leaf/policy",
+        "key_props": {
+          "exportable": true,
+          "kty": "EC",
+          "key_size": 521,
+          "reuse_key": false,
+          "crv": "P-521"
+        },
+        "secret_props": {
+          "contentType": "application/x-pkcs12"
+        },
+        "x509_props": {
+          "subject": "CN=ec-p521-leaf.qday-sandbox.example, O=QDay Sandbox",
+          "sans": {
+            "emails": [],
+            "dns_names": [
+              "ec-p521-leaf.qday-sandbox.example"
+            ],
+            "upns": [],
+            "uris": [],
+            "ipAddresses": []
+          },
+          "ekus": [
+            "1.3.6.1.5.5.7.3.1"
+          ],
+          "key_usage": [
+            "digitalSignature"
+          ],
+          "validity_months": 12,
+          "basic_constraints": {
+            "ca": false
+          }
+        },
+        "lifetime_actions": [
+          {
+            "trigger": {
+              "lifetime_percentage": 80
+            },
+            "action": {
+              "action_type": "EmailContacts"
+            }
+          }
+        ],
+        "issuer": {
+          "name": "Unknown"
+        },
+        "attributes": {
+          "enabled": true,
+          "created": 1796877981,
+          "updated": 1796877981
+        }
+      }
+    }
+  }
+}

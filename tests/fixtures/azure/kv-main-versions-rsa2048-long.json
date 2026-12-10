@@ -1,0 +1,35 @@
+{
+  "name": "kv-main-versions-rsa2048-long",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/certificates/rsa2048-long/versions?api-version=2026-04-01",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "value": [
+        {
+          "id": "https://kv-qday-main.vault.azure.net/certificates/rsa2048-long/00000000000000000000000000000008",
+          "x5t": "usZm4CARZc_7VtYmV7yTSHWFI6I",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 2112393600,
+            "created": 1796877984,
+            "updated": 1796877984
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "subject": ""
+        }
+      ],
+      "nextLink": null
+    }
+  }
+}
