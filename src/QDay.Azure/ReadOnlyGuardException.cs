@@ -6,9 +6,11 @@ using QDay.Core.Scanning;
 namespace QDay.Azure;
 
 /// <summary>
-/// Thrown when a request that QDay was about to send is not on the read-only allowlist. The request is never sent.
+/// Thrown when a request that QDay was about to send is not on the read-only allowlist, or when a client asks the credential for a token for another
+/// service than its own. The request is never sent and the credential is never asked.
 /// This is a <see cref="ScanIntegrityException"/>, so the scan engine stops the whole scan instead of recording a skipped resource.
-/// The message names the method, scheme, host and path and the rule that failed. It never contains the query string or a header value.
+/// The message of a refused request names the method, scheme, host and path and the rule that failed; the message of a refused token request names the client.
+/// Neither contains the query string, a header value or a scope.
 /// </summary>
 public sealed class ReadOnlyGuardException : ScanIntegrityException
 {

@@ -7,9 +7,15 @@ using Azure.Core.Pipeline;
 namespace QDay.Azure.Internal;
 
 /// <summary>
-/// A transport that hands a request to the transport it wraps only after <see cref="ReadOnlyGuard"/> has allowed it. It sits below every
-/// pipeline policy, so nothing above it can change a request after the check. It never disposes the transport it wraps, and it does not let
+/// A transport that hands a request to the transport it wraps only after <see cref="ReadOnlyGuard"/> has allowed it. It is installed last, below every
+/// pipeline policy, so the request that is checked is the one that this transport hands on. It never disposes the transport it wraps, and it does not let
 /// the transport be told to follow redirects (see <see cref="Update(HttpPipelineTransportOptions)"/>).
+/// <para>
+/// What that protects against: QDay's own mistakes, behaviour of the SDK clients that nobody expected, and answers of a hostile or broken service. It is not a
+/// sandbox for the host's own code. The transport that is wrapped, an <c>HttpClient</c> or a transport that the host supplied, and every policy the host added
+/// run with the trust of the host, which holds the credential anyway: a host policy that keeps a request and changes it while it is being sent, after the
+/// check, is not stopped, and neither is a host transport that follows a redirect by itself (the host is told to turn that off; see <c>AzureScanOptions.HttpClient</c>).
+/// </para>
 /// </summary>
 internal sealed class GuardedTransport : HttpPipelineTransport
 {

@@ -340,9 +340,9 @@ public class ReadOnlyGuardHardeningTests
 
     [Theory]
     [InlineData("rm", "Hostname")]
-    [InlineData("rm", "X-Host")]
+    [InlineData("rm", "X-Hosted")]
     [InlineData("vault", "Hos")]
-    [InlineData("vault", "X-Forwarded-Host")]
+    [InlineData("vault", "X-Forwarded-Hosts")]
     public void A_header_with_a_similar_name_is_not_a_Host_header(string kind, string header)
     {
         var url = kind == "rm" ? $"https://management.azure.com/subscriptions?{ArmVersion}" : $"{Vault}/certificates?{VaultVersion}";

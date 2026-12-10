@@ -10,7 +10,15 @@ namespace QDay.Azure.Internal;
 /// <summary>
 /// The read-only guard: the safety property of the product. <see cref="Check(Request)"/> throws <see cref="ReadOnlyGuardException"/>
 /// unless the request is on a short allowlist of reads (listing and reading Key Vault certificates, listing subscriptions and tenants, and
-/// posting a Resource Graph query). It is default-deny: anything the rules below do not name is refused, whatever the code above it asked for.
+/// posting a Resource Graph query). It is default-deny: anything the rules below do not name is refused.
+/// <para>
+/// What it protects against: QDay's own mistakes, behaviour of the SDK clients that nobody expected (for example a client that would read a private
+/// key from <c>/secrets</c> after it read a certificate), and answers of a hostile or broken service (a paging link to another host, a redirect, a
+/// challenge, a malformed body). What it does not do: it is not a sandbox for the host's own code. A transport, an <c>HttpClient</c> or a pipeline policy that
+/// the host supplies, and the <c>ConfigureClientOptions</c> callback, run with the trust of the host, which holds the credential anyway. In particular a
+/// host policy can keep a request and change it while it is being sent, after the guard has checked it, and a host thread can rewrite the client options at
+/// the very moment a client is built from them. The guard checks each request that QDay's pipeline hands to the transport, and nothing more.
+/// </para>
 /// <para>
 /// A guard belongs to one client and allows one host only. <see cref="ForResourceManager"/> allows the Resource Manager host of the cloud and its
 /// routes; <see cref="ForVault"/> allows exactly one vault host and the vault routes; <see cref="DenyAll"/> refuses every request. A client can
@@ -27,10 +35,13 @@ namespace QDay.Azure.Internal;
 /// safe punctuation characters, written plainly or as a percent escape of one of them). The headers <c>X-HTTP-Method</c>,
 /// <c>X-HTTP-Method-Override</c>, <c>X-Method-Override</c> and <c>Host</c> are refused in any casing: a service that honoured a method override
 /// would turn a GET into something else, and an explicit <c>Host</c> header would address another virtual host than the one that was checked.
+/// So are the headers that some front ends read to select another target than the URI names: <c>X-Original-URL</c>, <c>X-Rewrite-URL</c>,
+/// <c>X-Forwarded-Host</c>, <c>X-Original-Host</c>, <c>X-Host</c> and <c>Forwarded</c>. The header rule is a list of refused names, not an allowlist,
+/// because an allowlist would refuse the tracing headers the SDK adds.
 /// </para>
 /// <para>
 /// The guard covers the two resource clients (Resource Manager and Key Vault). Credentials acquire tokens through their own channels,
-/// which are not QDay's requests and are not seen here.
+/// which are not QDay's requests and are not seen here; which scope a client may ask the credential for is checked by <see cref="AudienceCheckedCredential"/>.
 /// </para>
 /// </summary>
 internal sealed class ReadOnlyGuard
@@ -41,6 +52,7 @@ internal sealed class ReadOnlyGuard
     private const int MaxSkipTokenLength = 4096;
 
     private static readonly string[] MethodOverrideHeaders = ["X-HTTP-Method", "X-HTTP-Method-Override", "X-Method-Override"];
+    private static readonly string[] TargetSelectingHeaders = ["X-Original-URL", "X-Rewrite-URL", "X-Forwarded-Host", "X-Original-Host", "X-Host", "Forwarded"];
 
     private static readonly string[] ApiVersionOnly = ["api-version"];
     private static readonly string[] ApiVersionAndToken = ["api-version", "$skiptoken"];
@@ -228,6 +240,11 @@ internal sealed class ReadOnlyGuard
             if (MethodOverrideHeaders.Any(forbidden => string.Equals(forbidden, name, StringComparison.OrdinalIgnoreCase)))
             {
                 return "the request carries a method-override header";
+            }
+
+            if (TargetSelectingHeaders.Any(forbidden => string.Equals(forbidden, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                return "the request carries a header that could select another target";
             }
         }
 
