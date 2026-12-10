@@ -186,7 +186,7 @@ public class FindingEvaluatorTests
 
         Assert.Equal(ruleId, finding.RuleId);
         Assert.Equal(safety, finding.Safety);
-        Assert.Equal($"{ruleId}/key-1/{role}", finding.Id);
+        Assert.Equal($"{ruleId}/key-1/{role}/{algorithm.Name}", finding.Id);
         Assert.Equal("key-1", finding.AssetId);
     }
 
@@ -230,7 +230,7 @@ public class FindingEvaluatorTests
 
         var findings = Evaluator().Evaluate(asset);
 
-        Assert.Equal(["QDAY2001/key-1/KeyWrap", "QDAY2002/key-1/Encryption"], findings.Select(f => f.Id));
+        Assert.Equal(["QDAY2001/key-1/KeyWrap/RSA-2048", "QDAY2002/key-1/Encryption/AES-128"], findings.Select(f => f.Id));
         Assert.Empty(Evaluator().Evaluate(Key(Use(Safe, AlgorithmRole.Signature))));
         Assert.Empty(Evaluator().Evaluate(Key()));
     }
