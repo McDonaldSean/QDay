@@ -6,12 +6,19 @@ using System.Text.Json;
 namespace QDay.Azure.Internal;
 
 /// <summary>
-/// Tolerant readers for the rows Resource Graph returns. A missing property, a property of another type and an empty string are all read as
-/// "not there", so one odd row cannot stop a scan.
+/// Tolerant readers for the rows Resource Graph returns. A missing property, a property of another type, an empty string, a string that is
+/// longer than 2,048 characters and a string with a control character are all read as "not there", so one odd row cannot stop a scan and cannot carry
+/// an escape sequence into a result or a console.
 /// </summary>
 internal static class GraphJson
 {
-    /// <summary>Reads a string property. An absent property, a value that is not a string and the empty string give <see langword="null"/>.</summary>
+    private const int MaxStringLength = 2048;
+
+    /// <summary>
+    /// Reads a string property. An absent property, a value that is not a string, the empty string, a string of more than 2,048 characters and a string that
+    /// holds a control character (<see cref="char.IsControl(char)"/>) all give <see langword="null"/>: a row cannot put an escape sequence or a forged line into
+    /// a result or a console.
+    /// </summary>
     /// <param name="row">The row, a JSON object.</param>
     /// <param name="name">The property name, compared exactly.</param>
     /// <returns>The text, or <see langword="null"/>.</returns>
@@ -23,7 +30,20 @@ internal static class GraphJson
         }
 
         var text = value.GetString();
-        return string.IsNullOrEmpty(text) ? null : text;
+        if (string.IsNullOrEmpty(text) || text.Length > MaxStringLength)
+        {
+            return null;
+        }
+
+        foreach (var c in text)
+        {
+            if (char.IsControl(c))
+            {
+                return null;
+            }
+        }
+
+        return text;
     }
 
     /// <summary>
