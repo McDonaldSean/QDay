@@ -40,6 +40,10 @@ namespace QDay.Azure.Internal;
 /// because an allowlist would refuse the tracing headers the SDK adds.
 /// </para>
 /// <para>
+/// The guard fails closed, and a refusal is always a <see cref="ReadOnlyGuardException"/>: a request that cannot be examined (for example because its URI has a
+/// host that is not a valid name) is refused too, with a message that says so, never with another exception that a caller could take for a bad answer of the service.
+/// </para>
+/// <para>
 /// The guard covers the two resource clients (Resource Manager and Key Vault). Credentials acquire tokens through their own channels,
 /// which are not QDay's requests and are not seen here; which scope a client may ask the credential for is checked by <see cref="AudienceCheckedCredential"/>.
 /// </para>
@@ -108,9 +112,12 @@ internal sealed class ReadOnlyGuard
         return new ReadOnlyGuard(GuardKind.DenyAll, string.Empty);
     }
 
-    /// <summary>Throws unless the request is on the allowlist.</summary>
+    /// <summary>
+    /// Throws unless the request is on the allowlist. Reading the method and the URI of a request that is not a normal SDK request can throw something else;
+    /// <see cref="GuardedTransport"/> turns that into a refusal, so a caller that is not behind it must do the same.
+    /// </summary>
     /// <param name="request">The request that is about to be sent.</param>
-    /// <exception cref="ReadOnlyGuardException">The request is not on the allowlist.</exception>
+    /// <exception cref="ReadOnlyGuardException">The request is not on the allowlist, or its URI could not be built, or it could not be examined.</exception>
     public void Check(Request request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -130,32 +137,57 @@ internal sealed class ReadOnlyGuard
         Check(method, uri, request.Headers.Select(static header => header.Name));
     }
 
-    /// <summary>Throws unless a request with this method, URI and header names is on the allowlist.</summary>
+    /// <summary>
+    /// Throws unless a request with this method, URI and header names is on the allowlist. A refusal is always a <see cref="ReadOnlyGuardException"/>, whatever
+    /// goes wrong: when examining the request throws anything else (for example a header list that cannot be enumerated), the request is refused with a fixed
+    /// message that says it could not be examined, and the original exception, whose message can carry the URI, is dropped.
+    /// </summary>
     /// <param name="method">The HTTP method, compared ordinally.</param>
     /// <param name="uri">The URI that goes on the wire.</param>
     /// <param name="headerNames">The names of the headers the request carries.</param>
-    /// <exception cref="ReadOnlyGuardException">The request is not on the allowlist.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="uri"/> or <paramref name="headerNames"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ReadOnlyGuardException">The request is not on the allowlist, or it could not be examined.</exception>
     public void Check(string? method, Uri uri, IEnumerable<string> headerNames)
     {
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(headerNames);
 
-        var violation = FindViolation(method, uri, headerNames);
+        string? violation;
+        try
+        {
+            violation = FindViolation(method, uri, headerNames);
+        }
+        catch (Exception ex) when (ex is not ReadOnlyGuardException)
+        {
+            // Fail closed, and say so as a refusal: it must stop the scan, and it must not be taken for an answer that cannot be read.
+            // The inner exception is left out on purpose: its message can carry the URI.
+            throw new ReadOnlyGuardException($"The read-only guard refused a {Printable(method)} request: it could not be examined.");
+        }
+
         if (violation is not null)
         {
             throw new ReadOnlyGuardException(Describe(method, uri, violation));
         }
     }
 
+    // Builds the message of a refusal and cannot throw. It reads Host, never IdnHost: IdnHost throws for a host that is not a valid international name,
+    // and Printable turns every character that is not printable ASCII into a question mark. If anything still goes wrong the text has no target in it.
     private static string Describe(string? method, Uri uri, string violation)
     {
-        // Never the query, the user information or a header value: only what identifies the target and the rule that failed.
-        if (!uri.IsAbsoluteUri)
+        try
+        {
+            // Never the query, the user information or a header value: only what identifies the target and the rule that failed.
+            if (!uri.IsAbsoluteUri)
+            {
+                return $"The read-only guard refused a {Printable(method)} request: {violation}.";
+            }
+
+            return $"The read-only guard refused {Printable(method)} {Printable(uri.Scheme)}://{Printable(uri.Host)}{Printable(uri.AbsolutePath)}: {violation}.";
+        }
+        catch (Exception)
         {
             return $"The read-only guard refused a {Printable(method)} request: {violation}.";
         }
-
-        return $"The read-only guard refused {Printable(method)} {Printable(uri.Scheme)}://{Printable(uri.IdnHost)}{Printable(uri.AbsolutePath)}: {violation}.";
     }
 
     private static string Printable(string? value)
