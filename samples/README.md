@@ -72,10 +72,25 @@ Subscription 00000000-0000-0000-0000-000000000000
     not read: Forbidden (ForbiddenByRbac)
     0 certificates read, 0 of concern
 
-2 vaults seen, 1 read completely, 1 not read.
-4 certificates read, 4 of concern.
+  kv-example-partly (westus)
+    certificate broken-import not read: Error (UnreadableResponse)
+    2 certificates read, 2 of concern
+    High    65  billing-api  RSA-2048  expires 2036-12-09  QDAY1001
+    Medium  50  report-tool  EC-P-256  expires 2027-12-09  QDAY1001
+
+Subscription 11111111-1111-1111-1111-111111111111
+  no Key Vaults visible: check the subscription ID and your access
+
+3 vaults seen, 1 read completely, 1 read partly, 1 not read.
+6 certificates read, 6 of concern.
 ```
 
-The columns are the priority, the score (0 to 100), the certificate name, the algorithm of its
-public key, when it expires and the rule that raised the finding. `docs/scoring.md` explains the
-score.
+The columns are the priority, the score (0 to 100), the certificate name, the algorithm that
+raised the finding (it is not always the algorithm of the public key), when it expires and the
+rule that raised the finding. `docs/scoring.md` explains the score.
+
+A line that says `not read` is about the vault when it names no certificate, and about one
+certificate when it starts with `certificate <name>` (or `a certificate`, when the name was not
+usable). The closing summary tells three cases apart: a vault that was read completely, a vault
+that was read partly (something was skipped, but at least one certificate was read), and a vault
+that was not read at all.

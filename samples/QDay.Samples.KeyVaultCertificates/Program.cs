@@ -19,6 +19,7 @@ using Azure.Identity;
 using Azure.ResourceManager;
 
 using QDay.Azure;
+using QDay.Core.Model;
 
 if (args is ["--help" or "-h", ..])
 {
@@ -43,6 +44,7 @@ var scanner = new AzureKeyVaultScanner(credential);
 
 var vaultsSeen = 0;
 var vaultsComplete = 0;
+var vaultsPartly = 0;
 var certificatesRead = 0;
 var certificatesOfConcern = 0;
 
@@ -63,10 +65,18 @@ try
         }
     }
 
+    if (subscriptionIds.Count == 0)
+    {
+        Console.WriteLine("No subscription was found. Sign in with an account that can see one, or pass a subscription ID.");
+        return 1;
+    }
+
     foreach (var subscriptionId in subscriptionIds)
     {
         Console.WriteLine();
         Console.WriteLine(Text($"Subscription {subscriptionId}"));
+
+        var vaultsInSubscription = 0;
 
         // A program that already has a vault URI (from the Azure SDK, configuration or infrastructure code) needs no listing:
         // it calls scanner.GetVulnerableCertificatesAsync(new Uri("https://<vault-name>.vault.azure.net")).
@@ -75,7 +85,9 @@ try
             var scan = await scanner.GetVulnerableCertificatesAsync(vault, cancellationToken: cancellationToken);
 
             vaultsSeen++;
+            vaultsInSubscription++;
             vaultsComplete += scan.IsComplete ? 1 : 0;
+            vaultsPartly += !scan.IsComplete && scan.CertificatesExamined > 0 ? 1 : 0;
             certificatesRead += scan.CertificatesExamined;
             certificatesOfConcern += scan.Certificates.Count;
 
@@ -84,7 +96,7 @@ try
 
             foreach (var skipped in scan.Skipped)
             {
-                Console.WriteLine(Text($"    not read: {skipped.Reason} ({skipped.ErrorCode})"));
+                Console.WriteLine(Text($"    {Describe(skipped)}not read: {skipped.Reason} ({skipped.ErrorCode})"));
             }
 
             Console.WriteLine(Text($"    {scan.CertificatesExamined} certificates read, {scan.Certificates.Count} of concern"));
@@ -111,10 +123,15 @@ try
                 Console.WriteLine("    " + string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd());
             }
         }
+
+        if (vaultsInSubscription == 0)
+        {
+            Console.WriteLine("  no Key Vaults visible: check the subscription ID and your access");
+        }
     }
 
     Console.WriteLine();
-    Console.WriteLine(Text($"{vaultsSeen} vaults seen, {vaultsComplete} read completely, {vaultsSeen - vaultsComplete} not read."));
+    Console.WriteLine(Text($"{vaultsSeen} vaults seen, {vaultsComplete} read completely, {vaultsPartly} read partly, {vaultsSeen - vaultsComplete - vaultsPartly} not read."));
     Console.WriteLine(Text($"{certificatesRead} certificates read, {certificatesOfConcern} of concern."));
     return 0;
 }
@@ -146,3 +163,18 @@ catch (OperationCanceledException)
 }
 
 static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+
+// Says what a skipped entry is about, with a trailing space: nothing for the vault itself, "certificate {name} " for one certificate (its name is what
+// follows /certificates/ in the resource ID), or "a certificate " when no name follows.
+static string Describe(SkippedResource skipped)
+{
+    if (skipped.ResourceType != "Microsoft.KeyVault/vaults/certificates")
+    {
+        return string.Empty;
+    }
+
+    const string Marker = "/certificates/";
+    var at = skipped.ResourceId.LastIndexOf(Marker, StringComparison.Ordinal);
+    var name = at < 0 ? string.Empty : skipped.ResourceId[(at + Marker.Length)..];
+    return name.Length == 0 ? "a certificate " : "certificate " + name + " ";
+}
