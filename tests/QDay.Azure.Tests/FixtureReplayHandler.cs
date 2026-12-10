@@ -31,10 +31,16 @@ internal sealed class FixtureNotFoundException : Exception
 /// Matching is stateless, so the handler is safe for concurrent requests. A request matches a fixture when the method is equal, the URL is equal after
 /// normalization (scheme and host in lower case, default port removed, path exact, query compared as a set of decoded pairs), and the fixture's
 /// <c>authenticated</c> flag equals whether the request has an <c>Authorization</c> header. Resource Graph POSTs also compare the JSON body.
-/// The order is: overrides, then the challenge rule (a request without <c>Authorization</c> to a vault that has a <c>*-challenge</c> fixture gets
-/// that fixture), then aliases, then the fixtures. A fixture that records a failure (no HTTP response, such as a name that does not resolve)
+/// The order is: the challenge rule (a request without <c>Authorization</c> to a vault that has a <c>*-challenge</c> fixture gets that fixture),
+/// then overrides, then aliases, then the fixtures. A fixture that records a failure (no HTTP response, such as a name that does not resolve)
 /// matches whether or not the request is authenticated, because name resolution fails before any token is involved.
 /// </summary>
+/// <remarks>
+/// The Key Vault client sends its first request to a vault without <c>Authorization</c>, and it remembers the challenge it gets for the rest of
+/// the process. So a test sees that first request only when no earlier test has used the same vault. A test must give the same result either
+/// way: count requests that are <see cref="RecordedRequest.Authenticated"/> when the number matters, and look at all requests when the point is
+/// that something was never sent.
+/// </remarks>
 internal sealed class FixtureReplayHandler : HttpMessageHandler
 {
     private const string ChallengeSuffix = "-challenge";
@@ -76,7 +82,11 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
         }
     }
 
-    /// <summary>Answers requests that match with a synthetic response, for cases that were not recorded. Overrides are checked before everything else; the first one that matches wins.</summary>
+    /// <summary>
+    /// Answers requests that match with a synthetic response, for cases that were not recorded. Overrides are checked before the aliases and the
+    /// fixtures; the first one that matches wins. An override never sees a request without <c>Authorization</c> to a vault that has a
+    /// <c>*-challenge</c> fixture: that request always gets the recorded challenge. For any other host an override sees every request.
+    /// </summary>
     /// <param name="match">Decides whether the override answers the request.</param>
     /// <param name="respond">Builds the response. It may throw, for example an <see cref="HttpRequestException"/>.</param>
     public void Override(Func<RecordedRequest, bool> match, Func<RecordedRequest, HttpResponseMessage> respond)
@@ -122,6 +132,14 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
             aliases = [.. _aliases];
         }
 
+        // The challenge comes first. The Key Vault client sends its first request to a vault without Authorization and remembers the
+        // challenge for the rest of the process, so whether a test sees that request depends on the tests that ran before it. An override
+        // that answered it would make the test depend on that order.
+        if (!seen.Authenticated && _challengeByHost.TryGetValue(url.IdnHost, out var challenge))
+        {
+            return Serve(challenge, seen, request);
+        }
+
         foreach (var (match, respond) in overrides)
         {
             if (match(seen))
@@ -129,11 +147,6 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
                 _requests.Enqueue(seen);
                 return Attach(respond(seen), request);
             }
-        }
-
-        if (!seen.Authenticated && _challengeByHost.TryGetValue(url.IdnHost, out var challenge))
-        {
-            return Serve(challenge, seen, request);
         }
 
         foreach (var (aliased, response) in aliases)
