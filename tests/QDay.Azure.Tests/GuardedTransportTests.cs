@@ -12,11 +12,11 @@ public class GuardedTransportTests
 {
     private const string Subscriptions = "https://management.azure.com/subscriptions?api-version=2022-12-01";
 
-    private static (HttpPipeline Pipeline, RecordingTransport Inner, AttemptCounter Attempts, FixtureReplayHandler Handler) Build()
+    private static (HttpPipeline Pipeline, RecordingTransport Inner, AttemptCounter Attempts, FixtureReplayHandler Handler) Build(ReadOnlyGuard guard)
     {
         var handler = new FixtureReplayHandler();
         var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
-        var options = new PlainOptions { Transport = new GuardedTransport(inner, new ReadOnlyGuard(AzureCloud.Public)) };
+        var options = new PlainOptions { Transport = new GuardedTransport(inner, guard) };
 
         // The retry policy is left on, with a short delay, so that a retry of a refused request would show.
         options.Retry.MaxRetries = 3;
@@ -44,7 +44,7 @@ public class GuardedTransportTests
     [Fact]
     public async Task A_refused_request_throws_the_guard_exception_unchanged_and_is_not_retried()
     {
-        var (pipeline, inner, attempts, handler) = Build();
+        var (pipeline, inner, attempts, handler) = Build(ReadOnlyGuard.ForVault(AzureCloud.Public, "kv-qday-main.vault.azure.net"));
         using var message = CreateMessage(pipeline, "DELETE", "https://kv-qday-main.vault.azure.net/certificates/x?api-version=2026-04-01", authenticated: true);
 
         var exception = await Assert.ThrowsAsync<ReadOnlyGuardException>(async () => await pipeline.SendAsync(message, TestContext.Current.CancellationToken));
@@ -58,7 +58,7 @@ public class GuardedTransportTests
     [Fact]
     public void A_refused_request_is_refused_by_the_synchronous_path_too()
     {
-        var (pipeline, inner, attempts, handler) = Build();
+        var (pipeline, inner, attempts, handler) = Build(ReadOnlyGuard.ForResourceManager(AzureCloud.Public));
         using var message = CreateMessage(pipeline, "PUT", "https://management.azure.com/subscriptions/11111111-1111-1111-1111-111111111111?api-version=2022-12-01", authenticated: true);
 
         Assert.Throws<ReadOnlyGuardException>(() => pipeline.Send(message, TestContext.Current.CancellationToken));
@@ -71,7 +71,7 @@ public class GuardedTransportTests
     [Fact]
     public async Task An_allowed_request_passes_to_the_inner_transport()
     {
-        var (pipeline, inner, attempts, handler) = Build();
+        var (pipeline, inner, attempts, handler) = Build(ReadOnlyGuard.ForResourceManager(AzureCloud.Public));
         using var message = CreateMessage(pipeline, "GET", Subscriptions, authenticated: true);
 
         await pipeline.SendAsync(message, TestContext.Current.CancellationToken);
@@ -85,7 +85,7 @@ public class GuardedTransportTests
     [Fact]
     public async Task An_allowed_request_passes_through_the_synchronous_path_too()
     {
-        var (pipeline, inner, _, handler) = Build();
+        var (pipeline, inner, _, handler) = Build(ReadOnlyGuard.ForResourceManager(AzureCloud.Public));
         using var message = CreateMessage(pipeline, "GET", Subscriptions, authenticated: true);
 
         pipeline.Send(message, TestContext.Current.CancellationToken);
@@ -100,7 +100,7 @@ public class GuardedTransportTests
     {
         using var handler = new FixtureReplayHandler();
         var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
-        var guarded = new GuardedTransport(inner, new ReadOnlyGuard(AzureCloud.Public));
+        var guarded = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(AzureCloud.Public));
 
         var request = guarded.CreateRequest();
         guarded.Update(new HttpPipelineTransportOptions());
@@ -112,12 +112,51 @@ public class GuardedTransportTests
     }
 
     [Fact]
+    public void Update_refuses_to_enable_redirects_and_does_not_update_the_inner_transport()
+    {
+        using var handler = new FixtureReplayHandler();
+        var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
+        var guarded = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(AzureCloud.Public));
+
+        var exception = Assert.Throws<ReadOnlyGuardException>(() => guarded.Update(new HttpPipelineTransportOptions { IsClientRedirectEnabled = true }));
+
+        Assert.Contains("redirect", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("not checked by the guard", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, inner.UpdateCalls);
+    }
+
+    [Fact]
+    public void Update_with_redirects_disabled_hands_the_same_options_to_the_inner_transport()
+    {
+        using var handler = new FixtureReplayHandler();
+        var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
+        var guarded = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(AzureCloud.Public));
+        var options = new HttpPipelineTransportOptions { IsClientRedirectEnabled = false };
+
+        guarded.Update(options);
+
+        Assert.Equal(1, inner.UpdateCalls);
+        Assert.Same(options, inner.LastOptions);
+    }
+
+    [Fact]
+    public void Update_rejects_null()
+    {
+        using var handler = new FixtureReplayHandler();
+        var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
+        var guarded = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(AzureCloud.Public));
+
+        Assert.Throws<ArgumentNullException>(() => guarded.Update(null!));
+        Assert.Equal(0, inner.UpdateCalls);
+    }
+
+    [Fact]
     public void The_constructor_rejects_null()
     {
         using var handler = new FixtureReplayHandler();
         var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
 
-        Assert.Throws<ArgumentNullException>(() => new GuardedTransport(null!, new ReadOnlyGuard(AzureCloud.Public)));
+        Assert.Throws<ArgumentNullException>(() => new GuardedTransport(null!, ReadOnlyGuard.ForResourceManager(AzureCloud.Public)));
         Assert.Throws<ArgumentNullException>(() => new GuardedTransport(inner, null!));
     }
 
@@ -150,6 +189,8 @@ public class GuardedTransportTests
 
         public int UpdateCalls => Volatile.Read(ref _updateCalls);
 
+        public HttpPipelineTransportOptions? LastOptions { get; private set; }
+
         public int ProcessCalls => Volatile.Read(ref _processCalls);
 
         public override Request CreateRequest()
@@ -173,6 +214,7 @@ public class GuardedTransportTests
         public override void Update(HttpPipelineTransportOptions options)
         {
             Interlocked.Increment(ref _updateCalls);
+            LastOptions = options;
             _real.Update(options);
         }
     }
