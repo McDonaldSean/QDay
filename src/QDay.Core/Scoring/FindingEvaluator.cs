@@ -88,24 +88,12 @@ public sealed class FindingEvaluator
     private static string FormatDate(DateTimeOffset value) =>
         value.UtcDateTime.ToString(DateFormat, CultureInfo.InvariantCulture);
 
-    private static string RuleTitle(string ruleId) => ruleId switch
+    private static FindingRule GenericRule(QuantumSafety safety) => safety switch
     {
-        "QDAY1001" => "Quantum-vulnerable certificate key",
-        "QDAY1002" => "Quantum-vulnerable certificate signature",
-        "QDAY1003" => "Unrecognised certificate algorithm",
-        "QDAY1004" => "Hybrid certificate algorithm",
-        "QDAY2001" => "Quantum-vulnerable algorithm",
-        "QDAY2002" => "Weakened algorithm",
-        "QDAY2003" => "Unrecognised algorithm",
-        _ => "Hybrid algorithm",
-    };
-
-    private static string GenericRuleId(QuantumSafety safety) => safety switch
-    {
-        QuantumSafety.Vulnerable => "QDAY2001",
-        QuantumSafety.Weakened => "QDAY2002",
-        QuantumSafety.Unknown => "QDAY2003",
-        _ => "QDAY2004",
+        QuantumSafety.Vulnerable => FindingRules.VulnerableAlgorithm,
+        QuantumSafety.Weakened => FindingRules.WeakenedAlgorithm,
+        QuantumSafety.Unknown => FindingRules.UnrecognisedAlgorithm,
+        _ => FindingRules.HybridAlgorithm,
     };
 
     private static ExposureType ExposureFor(AlgorithmRole role) => role switch
@@ -118,32 +106,32 @@ public sealed class FindingEvaluator
     {
         var uses = asset.Algorithms.Where(IsRelevantForCertificate).ToList();
 
-        string ruleId;
+        FindingRule rule;
         AlgorithmUse? trigger;
         int basePoints;
         string baseName;
 
         if ((trigger = FirstWith(uses, AlgorithmRole.PublicKey, QuantumSafety.Vulnerable)) is not null)
         {
-            ruleId = "QDAY1001";
+            rule = FindingRules.VulnerableCertificateKey;
             basePoints = _weights.VulnerableAlgorithm;
             baseName = nameof(ScoringWeights.VulnerableAlgorithm);
         }
         else if ((trigger = FirstWith(uses, AlgorithmRole.Signature, QuantumSafety.Vulnerable)) is not null)
         {
-            ruleId = "QDAY1002";
+            rule = FindingRules.VulnerableCertificateSignature;
             basePoints = _weights.VulnerableAlgorithm;
             baseName = nameof(ScoringWeights.VulnerableAlgorithm);
         }
         else if ((trigger = FirstWith(uses, QuantumSafety.Unknown)) is not null)
         {
-            ruleId = "QDAY1003";
+            rule = FindingRules.UnrecognisedCertificateAlgorithm;
             basePoints = _weights.UnknownAlgorithm;
             baseName = nameof(ScoringWeights.UnknownAlgorithm);
         }
         else if ((trigger = FirstWith(uses, QuantumSafety.Transitional)) is not null)
         {
-            ruleId = "QDAY1004";
+            rule = FindingRules.HybridCertificateAlgorithm;
             basePoints = _weights.TransitionalAlgorithm;
             baseName = nameof(ScoringWeights.TransitionalAlgorithm);
         }
@@ -215,9 +203,9 @@ public sealed class FindingEvaluator
         [
             new Finding
             {
-                Id = $"{ruleId}/{asset.Id}",
-                RuleId = ruleId,
-                Title = $"{RuleTitle(ruleId)}: {asset.Name}",
+                Id = $"{rule.Id}/{asset.Id}",
+                RuleId = rule.Id,
+                Title = $"{rule.Title}: {asset.Name}",
                 Description = description,
                 AssetId = asset.Id,
                 Algorithm = trigger,
@@ -244,9 +232,9 @@ public sealed class FindingEvaluator
                 continue;
             }
 
-            var ruleId = GenericRuleId(safety);
+            var rule = GenericRule(safety);
             var algorithmName = use.Algorithm.Name;
-            var id = $"{ruleId}/{asset.Id}/{use.Role}/{algorithmName}";
+            var id = $"{rule.Id}/{asset.Id}/{use.Role}/{algorithmName}";
             if (!ids.Add(id))
             {
                 // The same role and algorithm name on one asset is one finding; the first use is kept.
@@ -289,8 +277,8 @@ public sealed class FindingEvaluator
             findings.Add(new Finding
             {
                 Id = id,
-                RuleId = ruleId,
-                Title = $"{RuleTitle(ruleId)}: {asset.Name}",
+                RuleId = rule.Id,
+                Title = $"{rule.Title}: {asset.Name}",
                 Description = $"'{asset.Name}' uses {algorithmName} for {roleText}, which {SafetyText(safety)}.",
                 AssetId = asset.Id,
                 Algorithm = use,
