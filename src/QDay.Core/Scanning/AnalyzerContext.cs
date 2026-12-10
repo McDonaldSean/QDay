@@ -17,12 +17,14 @@ public sealed class AnalyzerContext
     /// <summary>Initializes a new instance of the <see cref="AnalyzerContext"/> class.</summary>
     /// <param name="scope">The scope to analyze.</param>
     /// <param name="logger">The logger; nothing is logged when <see langword="null"/>.</param>
-    public AnalyzerContext(ScanScope scope, ILogger? logger = null)
+    /// <param name="runState">The state shared by the run; a new empty one when <see langword="null"/>.</param>
+    public AnalyzerContext(ScanScope scope, ILogger? logger = null, ScanRunState? runState = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
 
         Scope = scope;
         Logger = logger ?? NullLogger.Instance;
+        RunState = runState ?? new ScanRunState();
     }
 
     /// <summary>Gets the scope to analyze.</summary>
@@ -30,6 +32,9 @@ public sealed class AnalyzerContext
 
     /// <summary>Gets the logger.</summary>
     public ILogger Logger { get; }
+
+    /// <summary>Gets the state shared by everything in the run: the same instance the provider saw during scope resolution.</summary>
+    public ScanRunState RunState { get; }
 
     /// <summary>Gets a snapshot of the assets reported so far, in the order they were reported.</summary>
     public IReadOnlyList<CryptoAsset> Assets
