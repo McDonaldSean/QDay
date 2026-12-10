@@ -126,6 +126,96 @@ public class ScanEngineStatusTests
         Assert.Equal(ScanStatus.Partial, result.Status);
     }
 
+    // The five rows of the status table (contract section 6, rule 5).
+
+    [Fact]
+    public async Task Table_row_1_no_pair_ran_is_nothing_scanned_even_with_an_unresolved_target()
+    {
+        var provider = new FakeProvider(
+            "p",
+            [Fakes.Analyzer("a", "vault")],
+            [Fakes.Scope("p", "other-kind", "s1")]);
+
+        var result = await Fakes.Run(provider);
+
+        Assert.Empty(result.Scopes);
+        Assert.Equal(ScanStatus.NothingScanned, result.Status);
+    }
+
+    [Fact]
+    public async Task Table_row_2_pairs_ran_none_read_anything_and_a_target_is_unresolved_is_nothing_scanned()
+    {
+        var provider = new FakeProvider(
+            "p",
+            [Fakes.Analyzer("a", "vault")],
+            (context, ct) =>
+            {
+                context.Report(new UnresolvedTarget { ProviderName = "p", Kind = "subscription", Id = "missing", Reason = SkipReason.NotFound });
+                return FakeProvider.ToAsync([Fakes.Scope("p", "vault", "v1")], ct);
+            });
+
+        var result = await Fakes.Run(provider);
+
+        var outcome = Assert.Single(result.Scopes);
+        Assert.Equal(0, outcome.ResourcesExamined);
+        Assert.Equal(0, outcome.AssetsFound);
+        Assert.Single(result.UnresolvedTargets);
+        Assert.Equal(ScanStatus.NothingScanned, result.Status);
+    }
+
+    [Fact]
+    public async Task Table_row_3_pairs_ran_none_read_anything_and_nothing_went_wrong_is_complete()
+    {
+        var provider = Fakes.Provider("p", (_, _) => Task.CompletedTask);
+
+        var result = await Fakes.Run(provider);
+
+        var outcome = Assert.Single(result.Scopes);
+        Assert.Equal(ScopeStatus.Completed, outcome.Status);
+        Assert.Equal(0, outcome.ResourcesExamined);
+        Assert.Equal(0, outcome.AssetsFound);
+        Assert.Empty(result.Skipped);
+        Assert.Empty(result.UnresolvedTargets);
+        Assert.Equal(ScanStatus.Complete, result.Status);
+    }
+
+    [Fact]
+    public async Task Table_row_4_some_pair_read_something_and_there_is_a_problem_is_partial()
+    {
+        var provider = new FakeProvider(
+            "p",
+            [
+                Fakes.Analyzer("reads", "vault", (c, _) => Fakes.Examine(c)),
+                Fakes.Analyzer("skips", "vault", (c, _) =>
+                {
+                    c.Report(Fakes.Skipped("p", "denied"));
+                    return Task.CompletedTask;
+                }),
+            ],
+            [Fakes.Scope("p", "vault", "v1")]);
+
+        var result = await Fakes.Run(provider);
+
+        Assert.Equal(ScanStatus.Partial, result.Status);
+    }
+
+    [Fact]
+    public async Task Table_row_5_some_pair_read_something_and_there_is_no_problem_is_complete()
+    {
+        var provider = new FakeProvider(
+            "p",
+            [
+                Fakes.Analyzer("reads", "vault", (c, _) => Fakes.Examine(c, Fakes.Asset("a1"))),
+                Fakes.Analyzer("idle", "vault"),
+            ],
+            [Fakes.Scope("p", "vault", "v1")]);
+
+        var result = await Fakes.Run(provider);
+
+        Assert.Equal(ScanStatus.Complete, result.Status);
+        Assert.Equal(2, result.Scopes.Count);
+    }
+
     [Fact]
     public async Task Every_pair_failing_is_nothing_scanned()
     {
