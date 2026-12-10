@@ -62,6 +62,17 @@ public class RefusalTextTests
         Assert.Equal("The read-only guard refused GET ftp://kv-qday-main.vault.azure.net: the scheme must be https.", exception.Message);
     }
 
+    // The text names the host and never the authority: a port that the URI carries is not in it (the survivor O3).
+    [Fact]
+    public void The_refusal_of_an_ftp_uri_with_a_port_names_the_host_and_not_the_port()
+    {
+        var uri = new Uri($"ftp://{Host}:2121/certificates?api-version=1&secret={Marker}");
+
+        var exception = Assert.Throws<ReadOnlyGuardException>(() => GuardOf("vault").Check("GET", uri, []));
+
+        Assert.Equal("The read-only guard refused GET ftp://kv-qday-main.vault.azure.net: the scheme must be https.", exception.Message);
+    }
+
     // An https URI keeps its path in the message. ReadOnlyGuardTests.The_message_names_the_method_scheme_host_and_path_and_the_rule says the same for a refused method.
     [Theory]
     [InlineData("resource-manager", "https://management.azure.com/secrets")]

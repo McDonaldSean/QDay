@@ -31,6 +31,8 @@ public class CancellationOfTheCallerTests
         "{\"value\":[" + string.Join(",", names.Select(name => "{\"id\":\"https://kv-qday-main.vault.azure.net/certificates/" + name + "\",\"attributes\":{\"enabled\":true}}")) + "]}";
 
     // What the torn-down request throws once the caller has cancelled. The three are not an OperationCanceledException.
+    // The InvalidOperationException row is a decision (section 21.3, item 2): TryMap takes an InvalidOperationException for an answer that could not be read, whatever caused it,
+    // so the caller that cancelled gets the cancellation for it too. The same decision for the Resource Graph request is pinned in VaultListingCancellationTests.
     public static TheoryData<string> Failures() => new()
     {
         "IOException",
@@ -38,11 +40,13 @@ public class CancellationOfTheCallerTests
         "AuthenticationFailedException",
     };
 
+    private const string Marker = "qday-test-marker-7f3a";
+
     private static Exception FailureOf(string name, CancellationTokenSource source) => name switch
     {
-        "IOException" => new IOException("The connection was torn down."),
-        "InvalidOperationException" => new InvalidOperationException("The state does not allow this."),
-        _ => new AuthenticationFailedException("The credential wrapped the cancellation.", new OperationCanceledException(source.Token)),
+        "IOException" => new IOException("The connection was torn down. " + Marker),
+        "InvalidOperationException" => new InvalidOperationException("The state does not allow this. " + Marker),
+        _ => new AuthenticationFailedException("The credential wrapped the cancellation. " + Marker, new OperationCanceledException(source.Token)),
     };
 
     // 1. The handler cancels the caller's token while a request is in flight and then throws something that is not a cancellation.
@@ -63,7 +67,11 @@ public class CancellationOfTheCallerTests
             });
         var scanner = harness.CreateScanner();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scanner.GetVulnerableCertificatesAsync(CertificateFixtures.MainVaultUri, cancellationToken: source.Token));
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scanner.GetVulnerableCertificatesAsync(CertificateFixtures.MainVaultUri, cancellationToken: source.Token));
+
+        Assert.Equal(source.Token, exception.CancellationToken);
+        Assert.Null(exception.InnerException);
+        Assert.DoesNotContain(Marker, exception.ToString(), StringComparison.Ordinal);
 
         // The last certificate was the one that was in flight.
         Assert.Contains(harness.Handler.Requests, request => CertificateFixtures.IsGetOf(request, Long));
@@ -84,7 +92,11 @@ public class CancellationOfTheCallerTests
             });
         var scanner = harness.CreateScanner();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scanner.GetVulnerableCertificatesAsync(CertificateFixtures.MainVaultUri, cancellationToken: source.Token));
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scanner.GetVulnerableCertificatesAsync(CertificateFixtures.MainVaultUri, cancellationToken: source.Token));
+
+        Assert.Equal(source.Token, exception.CancellationToken);
+        Assert.Null(exception.InnerException);
+        Assert.DoesNotContain(Marker, exception.ToString(), StringComparison.Ordinal);
     }
 
     // 2. The credential cancels and throws an AuthenticationFailedException that wraps the cancellation.
