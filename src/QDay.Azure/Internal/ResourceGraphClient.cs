@@ -23,7 +23,8 @@ internal sealed record ResourceGraphRows
 /// A failure is not caught here: the SDK's exception goes to the caller. The one exception to that: when the tenant listing or the query call fails because the
 /// answer could not be read (see <see cref="AzureErrors.IsUnreadableAnswer(Exception)"/>), the caller gets an <see cref="InvalidDataException"/> with a fixed
 /// message and no inner exception, because the message of the SDK's exception can quote the body. The data that is read here and found to be wrong
-/// is an <see cref="InvalidDataException"/> too, with a fixed message.
+/// is an <see cref="InvalidDataException"/> too, with a fixed message. A caller that cancelled gets the cancellation and not that replacement.
+/// An exception of the credential does not get here as an unreadable answer: the credential wrapper has made it an <c>AuthenticationFailedException</c>, which is not replaced.
 /// </summary>
 internal sealed class ResourceGraphClient
 {
@@ -126,6 +127,9 @@ internal sealed class ResourceGraphClient
         }
         catch (Exception exception) when (exception is not InvalidDataException && AzureErrors.IsUnreadableAnswer(exception))
         {
+            // A caller that cancelled gets the cancellation, not a claim about the answer.
+            cancellationToken.ThrowIfCancellationRequested();
+
             throw new InvalidDataException("Resource Manager answered with data that could not be read.");
         }
     }

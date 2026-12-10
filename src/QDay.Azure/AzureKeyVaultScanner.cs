@@ -79,6 +79,9 @@ public sealed class AzureKeyVaultScanner
     /// (the SDK's own exception can quote the body). When the service says the list is incomplete, the vaults it did return are yielded
     /// first and then an <see cref="InvalidDataException"/> says that the list is incomplete. A row whose text is longer than 2,048 characters or holds a control
     /// character is read as if that text were not there, and a row without an <c>id</c> is dropped.
+    /// A failure of the credential is not an answer of the service: an <c>AuthenticationFailedException</c> of the credential is thrown as it is, and an exception of the credential that would
+    /// otherwise be taken for an answer that cannot be read is thrown as an <c>AuthenticationFailedException</c> with the credential's exception as its inner exception. A caller that cancelled gets
+    /// the cancellation, whatever came back from the request in flight.
     /// </remarks>
     public IAsyncEnumerable<AzureKeyVault> GetKeyVaultsAsync(string subscriptionId, CancellationToken cancellationToken = default)
     {
@@ -102,12 +105,25 @@ public sealed class AzureKeyVaultScanner
     /// <exception cref="ArgumentException">The vault URI is not a Key Vault URI of the cloud of this scanner.</exception>
     /// <exception cref="InvalidOperationException">The client options that the <see cref="AzureScanOptions.ConfigureClientOptions"/> callback received were changed afterwards to a state that is not allowed (for example the <c>Authorization</c> header is now logged).</exception>
     /// <remarks>
+    /// <para>
     /// A refusal never throws. It is in <see cref="KeyVaultCertificateScan.Skipped"/> and <see cref="KeyVaultCertificateScan.IsComplete"/> is <see langword="false"/>.
     /// An empty <see cref="KeyVaultCertificateScan.Certificates"/> list therefore means that nothing is of concern only when <see cref="KeyVaultCertificateScan.IsComplete"/> is <see langword="true"/>.
     /// A vault without a <see cref="AzureKeyVault.VaultUri"/> is not contacted: the result is not complete and has one skipped entry.
     /// An answer that cannot be read (a body that is not JSON, a value of the wrong type, a certificate that is not valid base64) is a skipped entry like a refusal:
     /// the vault when it is the list, the certificate when it is one certificate. A list that links to itself or that is longer than 100,000 names ends in a skipped entry for the vault.
     /// Cancellation, a request or a token request that the read-only guard refused, and the <see cref="InvalidOperationException"/> above are thrown.
+    /// A caller that cancelled gets the cancellation even when what came back from the request in flight was another exception.
+    /// </para>
+    /// <para>
+    /// A credential that fails with an <c>AuthenticationFailedException</c>, or with an exception that would otherwise be taken for an answer that cannot be read
+    /// (an <see cref="InvalidOperationException"/>, for example), gives a skipped vault (<c>AuthenticationFailed</c>). Any other exception of the credential is a bug of
+    /// the credential and is thrown as it is.
+    /// </para>
+    /// <para>
+    /// A vault whose authentication challenge names a resource that the vault's host does not belong to (for example the Resource Manager) is refused by the Key Vault client
+    /// itself, before the credential is asked: that vault is a skipped entry (<c>Error</c>, <c>UnreadableResponse</c>) and the result is not complete. A challenge that passes
+    /// that check but asks for another scope than the vault's is refused by QDay and throws a <see cref="ReadOnlyGuardException"/>. In neither case is the credential asked.
+    /// </para>
     /// </remarks>
     public Task<KeyVaultCertificateScan> GetVulnerableCertificatesAsync(AzureKeyVault vault, FindingPriority minimumPriority = FindingPriority.Info, CancellationToken cancellationToken = default)
     {

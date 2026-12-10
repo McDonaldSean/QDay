@@ -62,7 +62,8 @@ internal sealed record VaultReadResult
 /// (<c>RepeatedPagingLink</c>) or when the vault lists more names than the maximum (<c>ListTooLong</c>; more pages than the maximum count too, so that a list of empty pages cannot go on for ever); the names collected so far are still read. An answer
 /// that cannot be read (a body that is not JSON, a value of the wrong type, a <c>cer</c> that is not base64) skips the vault when it is the list and the
 /// certificate when it is one certificate (<c>Error</c>, <c>UnreadableResponse</c>). Every <c>catch</c> that goes through <see cref="AzureErrors.TryMap"/> has a
-/// <c>try</c> block with nothing in it but the SDK call, so that a bug in this class is not taken for a bad answer.
+/// <c>try</c> block with nothing in it but the SDK call, so that a bug in this class is not taken for a bad answer, and the first statement of every such <c>catch</c>
+/// is a check of the caller's token, so that a caller that cancelled gets the cancellation and not a skipped entry.
 /// </para>
 /// </summary>
 internal sealed class KeyVaultCertificateReader
@@ -142,6 +143,9 @@ internal sealed class KeyVaultCertificateReader
                 }
                 catch (Exception exception) when (AzureErrors.TryMap(exception, cancellationToken, out var reason, out var code))
                 {
+                    // A caller that cancelled gets the cancellation, whatever came back (a torn-down connection throws an IOException, for example).
+                    cancellationToken.ThrowIfCancellationRequested();
+
                     SkipVault(reason, code);
                     break;
                 }
@@ -214,6 +218,9 @@ internal sealed class KeyVaultCertificateReader
             }
             catch (Exception exception) when (AzureErrors.TryMap(exception, cancellationToken, out var reason, out var code))
             {
+                // A caller that cancelled gets the cancellation, whatever came back.
+                cancellationToken.ThrowIfCancellationRequested();
+
                 if (StopsTheVault(reason))
                 {
                     SkipVault(reason, code);
