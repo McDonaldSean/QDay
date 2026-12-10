@@ -384,7 +384,7 @@ public partial class AzureErrorsTests
     public void A_cancellation_is_always_a_timeout_whoever_cancelled()
     {
         // Section 20.1: TryMap does not know a token. Whether the caller cancelled is decided in the catch of the reader and of the Resource Graph client
-        // (CancellationOfTheCallerTests, RetryThenCancelTests and ListingCancellationTests). The token of the exception is the one of a source that was cancelled.
+        // (CancellationOfTheCallerTests, RetryThenCancelTests and VaultListingCancellationTests). The token of the exception is the one of a source that was cancelled.
         using var source = new CancellationTokenSource();
         source.Cancel();
         Exception[] cases =

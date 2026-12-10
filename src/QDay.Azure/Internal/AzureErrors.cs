@@ -34,8 +34,8 @@ internal static class AzureErrors
     /// exceptions. An empty aggregate is not mapped.
     /// </para>
     /// <para>
-    /// A caller therefore checks its own token first. The first statement of every <c>catch</c> that goes through this method is
-    /// <c>cancellationToken.ThrowIfCancellationRequested()</c>, so that a caller that cancelled gets an <see cref="OperationCanceledException"/> whatever known failure
+    /// A caller therefore checks its own token first. Every <c>catch</c> that goes through this method looks at the caller's token before anything else, in its
+    /// first statement (<c>KeyVaultCertificateReader</c>) or in its filter (<c>ResourceGraphClient</c>), so that a caller that cancelled gets an <see cref="OperationCanceledException"/> whatever known failure
     /// came back from the request in flight (a timeout, an <see cref="IOException"/> from the torn-down connection, an <see cref="AuthenticationFailedException"/> from a
     /// credential that wraps the cancellation, an aggregate that ends in one of these) and not a skipped entry. This method runs in exception filters, so it does not
     /// throw. An exception that this method does not map (a bug, a refusal of the read-only guard) is not turned into a cancellation: it is thrown as it is.

@@ -19,7 +19,7 @@ namespace QDay.Azure.Internal;
 /// the Resource Manager client may reach only the Resource Manager host, and the client of a vault may reach only that vault.
 /// Building the clients does no I/O and nothing here needs to be disposed.
 /// <para>
-/// Every client also has a credential of its own, a <see cref="AudienceCheckedCredential"/> around the caller's credential, that hands out a token only for
+/// Every client also has a credential of its own, a <see cref="AudienceCheckedCredential"/> around the caller's credential, that hands out a token for
 /// the scope of its service only: the Resource Manager scope of the cloud for the Resource Manager client, and the Key Vault scope of the cloud for the vault clients.
 /// A vault's challenge can therefore not make the Key Vault client ask the caller's credential for a token for another service. It still decides the tenant and the
 /// claims of the token request, and those are handed to the credential unchanged. A challenge that names a resource that the vault host does not belong to is
