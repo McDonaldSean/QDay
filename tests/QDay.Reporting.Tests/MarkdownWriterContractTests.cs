@@ -215,7 +215,7 @@ public class MarkdownWriterContractTests
     }
 
     [Fact]
-    public void Find_gives_the_markdown_writer_for_md_in_any_case_and_all_is_csv_then_markdown()
+    public void Find_gives_the_markdown_writer_for_md_in_any_case_and_all_is_sarif_then_markdown_then_csv()
     {
         Assert.IsType<MarkdownReportWriter>(ReportWriters.Find("md"));
         Assert.IsType<MarkdownReportWriter>(ReportWriters.Find("MD"));
@@ -224,7 +224,7 @@ public class MarkdownWriterContractTests
             Assert.IsType<MarkdownReportWriter>(ReportWriters.Find("Md"));
         }
 
-        Assert.Collection(ReportWriters.All, w => Assert.IsType<CsvReportWriter>(w), w => Assert.IsType<MarkdownReportWriter>(w));
+        Assert.Collection(ReportWriters.All, w => Assert.IsType<SarifReportWriter>(w), w => Assert.IsType<MarkdownReportWriter>(w), w => Assert.IsType<CsvReportWriter>(w));
         Assert.Same(ReportWriters.All[1], ReportWriters.Find("md"));
     }
 
