@@ -231,7 +231,6 @@ public sealed class FindingEvaluator
     private List<Finding> EvaluateGeneric(CryptoAsset asset)
     {
         var findings = new List<Finding>();
-        var sharedRoles = RolesUsedMoreThanOnce(asset);
         var ids = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var use in asset.Algorithms)
@@ -243,6 +242,14 @@ public sealed class FindingEvaluator
             }
 
             var ruleId = GenericRuleId(safety);
+            var algorithmName = use.Algorithm.Name;
+            var id = $"{ruleId}/{asset.Id}/{use.Role}/{algorithmName}";
+            if (!ids.Add(id))
+            {
+                // The same role and algorithm name on one asset is one finding; the first use is kept.
+                continue;
+            }
+
             var (baseName, basePoints) = safety switch
             {
                 QuantumSafety.Vulnerable => (nameof(ScoringWeights.VulnerableAlgorithm), _weights.VulnerableAlgorithm),
@@ -253,7 +260,6 @@ public sealed class FindingEvaluator
 
             var exposure = ExposureFor(use.Role);
             var confidentiality = exposure == ExposureType.Confidentiality;
-            var algorithmName = use.Algorithm.Name;
             var roleText = RoleText(use.Role);
 
             var factors = new List<ScoreFactor>
@@ -279,7 +285,7 @@ public sealed class FindingEvaluator
             var score = ScoreOf(factors);
             findings.Add(new Finding
             {
-                Id = UniqueId($"{ruleId}/{asset.Id}/{use.Role}", sharedRoles.Contains((ruleId, use.Role)), ids, algorithmName),
+                Id = id,
                 RuleId = ruleId,
                 Title = $"{RuleTitle(ruleId)}: {asset.Name}",
                 Description = $"'{asset.Name}' uses {algorithmName} for {roleText}, which {SafetyText(safety)}.",
@@ -295,36 +301,6 @@ public sealed class FindingEvaluator
         }
 
         return findings;
-    }
-
-    private static HashSet<(string RuleId, AlgorithmRole Role)> RolesUsedMoreThanOnce(CryptoAsset asset)
-    {
-        var seen = new HashSet<(string, AlgorithmRole)>();
-        var repeated = new HashSet<(string RuleId, AlgorithmRole Role)>();
-        foreach (var use in asset.Algorithms)
-        {
-            if (use.Algorithm.Safety != QuantumSafety.Safe && !seen.Add((GenericRuleId(use.Algorithm.Safety), use.Role)))
-            {
-                repeated.Add((GenericRuleId(use.Algorithm.Safety), use.Role));
-            }
-        }
-
-        return repeated;
-    }
-
-    // Two uses of the same role under the same rule would share an ID, so the algorithm name is added for them
-    // (and a counter in the rare case that the same algorithm is listed twice).
-    private static string UniqueId(string id, bool roleIsShared, HashSet<string> ids, string algorithmName)
-    {
-        var candidate = roleIsShared ? id + "/" + algorithmName : id;
-
-        var unique = candidate;
-        for (var n = 2; !ids.Add(unique); n++)
-        {
-            unique = string.Create(CultureInfo.InvariantCulture, $"{candidate}#{n}");
-        }
-
-        return unique;
     }
 
     private bool ExtendsPastHorizon(DateTimeOffset notAfterUtc)
