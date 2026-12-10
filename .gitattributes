@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.pfx binary
+*.p12 binary
+*.cer binary
+*.crt binary
+*.der binary
+*.p7b binary
+*.snk binary
