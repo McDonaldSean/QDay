@@ -3,7 +3,10 @@
 
 using System.Globalization;
 
-namespace QDay.Core;
+using QDay.Core.Algorithms;
+using QDay.Core.Model;
+
+namespace QDay.Core.Scoring;
 
 /// <summary>Turns a <see cref="CryptoAsset"/> into scored <see cref="Finding"/> values. See <c>docs/scoring.md</c>.</summary>
 public sealed class FindingEvaluator

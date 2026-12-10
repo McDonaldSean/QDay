@@ -1,7 +1,7 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+namespace QDay.Core.Model;
 
 /// <summary>A resource the scanner could not read.</summary>
 public sealed record SkippedResource

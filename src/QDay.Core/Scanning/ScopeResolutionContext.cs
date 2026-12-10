@@ -4,7 +4,9 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace QDay.Core;
+using QDay.Core.Model;
+
+namespace QDay.Core.Scanning;
 
 /// <summary>What a provider is given while it turns the caller's targets into scopes. Safe to use from several threads.</summary>
 public sealed class ScopeResolutionContext

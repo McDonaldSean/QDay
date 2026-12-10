@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+using QDay.Core.Model;
+
+namespace QDay.Core.Scanning;
 
 /// <summary>A progress report, sent after each (scope, analyzer) pair finishes.</summary>
 public sealed record ScanProgress

@@ -1,6 +1,8 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
+using QDay.Core.Algorithms;
+
 namespace QDay.Core.Tests;
 
 public class AlgorithmLookupTests

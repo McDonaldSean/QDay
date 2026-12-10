@@ -1,7 +1,7 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+namespace QDay.Core.Scanning;
 
 /// <summary>The API surface a permission applies to.</summary>
 public enum PermissionPlane

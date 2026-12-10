@@ -3,7 +3,7 @@
 
 using System.Collections.Concurrent;
 
-namespace QDay.Core;
+namespace QDay.Core.Scanning;
 
 /// <summary>
 /// State shared by everything in one <see cref="ScanEngine.RunAsync"/> call: the providers during scope resolution and the analyzers

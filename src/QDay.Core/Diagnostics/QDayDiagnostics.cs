@@ -4,7 +4,9 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 
-namespace QDay.Core;
+using QDay.Core.Model;
+
+namespace QDay.Core.Diagnostics;
 
 /// <summary>The names of QDay's activity source and meter, and hooks providers use to count throttled and forbidden requests.</summary>
 public static class QDayDiagnostics

@@ -8,7 +8,11 @@ using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace QDay.Core;
+using QDay.Core.Diagnostics;
+using QDay.Core.Model;
+using QDay.Core.Scoring;
+
+namespace QDay.Core.Scanning;
 
 /// <summary>Runs a scan: resolves scopes, runs each analyzer on the scopes it handles and scores what it finds.</summary>
 public sealed class ScanEngine

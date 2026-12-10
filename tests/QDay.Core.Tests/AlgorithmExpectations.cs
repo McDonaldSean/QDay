@@ -1,6 +1,8 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
+using QDay.Core.Algorithms;
+
 namespace QDay.Core.Tests;
 
 /// <summary>Expected catalog contents, written out independently of the catalog's own tables.</summary>

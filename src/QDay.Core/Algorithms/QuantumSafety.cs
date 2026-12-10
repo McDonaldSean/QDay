@@ -1,7 +1,7 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+namespace QDay.Core.Algorithms;
 
 /// <summary>How well an algorithm holds up against a cryptographically relevant quantum computer.</summary>
 public enum QuantumSafety

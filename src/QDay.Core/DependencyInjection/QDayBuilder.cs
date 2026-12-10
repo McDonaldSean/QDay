@@ -3,7 +3,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 
-namespace QDay.Core;
+namespace QDay.Core.DependencyInjection;
 
 /// <summary>Returned by <c>AddQDay</c> so that providers can be added to the same service collection.</summary>
 public sealed class QDayBuilder

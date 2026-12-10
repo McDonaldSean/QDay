@@ -3,7 +3,9 @@
 
 using Microsoft.Extensions.Logging;
 
-namespace QDay.Core;
+using QDay.Core.Model;
+
+namespace QDay.Core.Scanning;
 
 internal static partial class EngineLog
 {

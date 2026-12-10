@@ -4,6 +4,9 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 
+using QDay.Core.Diagnostics;
+using QDay.Core.Model;
+
 namespace QDay.Core.Tests;
 
 [Collection(ScanEngineSerial.Name)]

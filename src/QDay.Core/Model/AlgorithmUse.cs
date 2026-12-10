@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+using QDay.Core.Algorithms;
+
+namespace QDay.Core.Model;
 
 /// <summary>One algorithm in one role on an asset.</summary>
 public sealed record AlgorithmUse

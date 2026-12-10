@@ -1,7 +1,7 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+namespace QDay.Core.Algorithms;
 
 /// <summary>
 /// A cryptographic algorithm, classified for quantum safety. Instances come only from

@@ -3,6 +3,10 @@
 
 using System.Diagnostics.Metrics;
 
+using QDay.Core.Diagnostics;
+using QDay.Core.Model;
+using QDay.Core.Scanning;
+
 namespace QDay.Core.Tests;
 
 [Collection(ScanEngineSerial.Name)]

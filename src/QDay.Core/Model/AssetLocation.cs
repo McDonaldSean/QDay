@@ -1,7 +1,7 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+namespace QDay.Core.Model;
 
 /// <summary>Where an asset lives.</summary>
 public sealed record AssetLocation

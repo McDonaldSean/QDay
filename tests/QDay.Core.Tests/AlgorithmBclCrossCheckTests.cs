@@ -5,6 +5,8 @@ using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
+using QDay.Core.Algorithms;
+
 namespace QDay.Core.Tests;
 
 /// <summary>

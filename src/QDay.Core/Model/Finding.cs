@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+using QDay.Core.Algorithms;
+
+namespace QDay.Core.Model;
 
 /// <summary>A quantum-readiness problem on one asset.</summary>
 public sealed record Finding

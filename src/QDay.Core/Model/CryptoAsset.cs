@@ -3,7 +3,7 @@
 
 using System.Collections.ObjectModel;
 
-namespace QDay.Core;
+namespace QDay.Core.Model;
 
 /// <summary>Something that uses cryptography: a certificate, a key or a protocol configuration.</summary>
 public sealed record CryptoAsset

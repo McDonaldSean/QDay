@@ -1,7 +1,7 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+namespace QDay.Core.Model;
 
 /// <summary>The parts of an X.509 certificate that matter for a readiness scan. It never holds key material.</summary>
 public sealed record CertificateDetails

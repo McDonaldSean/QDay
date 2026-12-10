@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Formats.Asn1;
-using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-namespace QDay.Core;
+using QDay.Core.Model;
+
+namespace QDay.Core.Certificates;
 
 /// <summary>
 /// Describes an X.509 certificate for a readiness scan without any cloud call. Algorithms are read from the

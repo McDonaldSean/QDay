@@ -4,7 +4,7 @@
 using System.Collections.Frozen;
 using System.Globalization;
 
-namespace QDay.Core;
+namespace QDay.Core.Algorithms;
 
 /// <summary>Static lookup data behind <see cref="AlgorithmCatalog"/>: the OID tables, the curves and the classification.</summary>
 internal static class AlgorithmTables
