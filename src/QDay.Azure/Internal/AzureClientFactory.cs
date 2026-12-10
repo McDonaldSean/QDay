@@ -5,6 +5,7 @@ using System.Globalization;
 
 using Azure.Core;
 using Azure.Core.Pipeline;
+using Azure.Identity;
 using Azure.ResourceManager;
 using Azure.Security.KeyVault.Certificates;
 
@@ -19,8 +20,11 @@ namespace QDay.Azure.Internal;
 /// Building the clients does no I/O and nothing here needs to be disposed.
 /// <para>
 /// Every client also has a credential of its own, a <see cref="AudienceCheckedCredential"/> around the caller's credential, that hands out a token only for
-/// the one scope of its service: the Resource Manager scope of the cloud for the Resource Manager client, and the Key Vault scope of the cloud for the vault clients.
-/// A vault's challenge cannot make the Key Vault client ask the caller's credential for anything else.
+/// the scope of its service only: the Resource Manager scope of the cloud for the Resource Manager client, and the Key Vault scope of the cloud for the vault clients.
+/// A vault's challenge can therefore not make the Key Vault client ask the caller's credential for a token for another service. It still decides the tenant and the
+/// claims of the token request, and those are handed to the credential unchanged. A challenge that names a resource that the vault host does not belong to is
+/// refused by the Key Vault client itself, before the credential is asked; see <see cref="AudienceCheckedCredential"/>. An exception of the caller's credential that
+/// would be taken for an answer that cannot be read comes out as an <see cref="AuthenticationFailedException"/>.
 /// </para>
 /// <para>
 /// The caller's <c>ConfigureClientOptions</c> callback sees the options objects and may keep them. The one <see cref="CertificateClientOptions"/>
@@ -65,19 +69,38 @@ internal sealed class AzureClientFactory
         _certificateDenyAllTransport = new GuardedTransport(_certificateInnerTransport, ReadOnlyGuard.DenyAll(settings.Cloud));
         _certificateOptions.Transport = _certificateDenyAllTransport;
 
-        // One wrapper per kind. The Resource Manager scope is the one the SDK asks for (the recorded request is https://management.azure.com//.default); a
-        // Key Vault challenge decides the scope of a vault client, and the two forms below are the ones a vault of the cloud's suffix asks for.
-        var vaultSuffix = AzureEndpoints.GetVaultSuffix(settings.Cloud);
-        _keyVaultCredential = new AudienceCheckedCredential(
-            settings.Credential,
+        // One wrapper per kind.
+        _keyVaultCredential = CreateKeyVaultCredential(settings.Credential, settings.Cloud);
+        ArmClient = new ArmClient(CreateResourceManagerCredential(settings.Credential, settings.Cloud), null, armOptions);
+    }
+
+    /// <summary>
+    /// Wraps a credential for the Resource Manager client: it hands out a token only for the Resource Manager scope of the cloud, exactly
+    /// <c>ArmEnvironment.DefaultScope</c> (the recorded request is <c>https://management.azure.com//.default</c>). The scope of this client is not taken from a response.
+    /// </summary>
+    /// <param name="credential">The caller's credential.</param>
+    /// <param name="cloud">The cloud.</param>
+    /// <returns>The wrapper.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
+    internal static AudienceCheckedCredential CreateResourceManagerCredential(TokenCredential credential, AzureCloud cloud) =>
+        new(credential, nameof(AzureClientKind.ResourceManager), [AzureEndpoints.GetArmEnvironment(cloud).DefaultScope]);
+
+    /// <summary>
+    /// Wraps a credential for the Key Vault clients: it hands out a token only for the Key Vault scope of the cloud. A vault's challenge decides the scope that the
+    /// client asks for, and the two forms allowed here, <c>https://{suffix}/.default</c> and <c>https://{suffix}//.default</c>, are the ones a vault of the cloud's
+    /// suffix asks for. The Resource Manager scope is not among them.
+    /// </summary>
+    /// <param name="credential">The caller's credential.</param>
+    /// <param name="cloud">The cloud.</param>
+    /// <returns>The wrapper.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
+    internal static AudienceCheckedCredential CreateKeyVaultCredential(TokenCredential credential, AzureCloud cloud)
+    {
+        var vaultSuffix = AzureEndpoints.GetVaultSuffix(cloud);
+        return new AudienceCheckedCredential(
+            credential,
             nameof(AzureClientKind.KeyVaultCertificates),
             ["https://" + vaultSuffix + "/.default", "https://" + vaultSuffix + "//.default"]);
-        var armCredential = new AudienceCheckedCredential(
-            settings.Credential,
-            nameof(AzureClientKind.ResourceManager),
-            [AzureEndpoints.GetArmEnvironment(settings.Cloud).DefaultScope]);
-
-        ArmClient = new ArmClient(armCredential, null, armOptions);
     }
 
     /// <summary>Gets the settings the clients were built from. <see cref="AzureSettings.Credential"/> is still the caller's own credential.</summary>

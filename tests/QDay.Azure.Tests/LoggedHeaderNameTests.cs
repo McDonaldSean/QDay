@@ -169,8 +169,13 @@ public class LoggedHeaderNameTests
         Assert.Contains(lines.ToArray(), line => line.Contains("fake-token-for-tests", StringComparison.Ordinal));
     }
 
+    // This test is the baseline, and it is not a test of the header-name check: the options of the harness log no header at all, so it passes whether or not QDay
+    // refuses look-alike names. It shows that, with the options QDay allows, the SDK's most verbose diagnostics do not carry the token. The tests that fail without
+    // the check are the factory theories above, A_logged_header_name_that_is_not_plain_or_that_is_a_secret_is_refused_when_the_factory_is_built and
+    // A_logged_header_name_that_is_added_after_the_factory_was_built_stops_the_next_vault_client. The control that shows the leak is
+    // A_loosely_compared_name_does_make_the_sdk_log_the_token_which_is_why_it_is_refused: with a look-alike name the same listener sees the token.
     [Fact]
-    public async Task With_the_event_source_at_verbose_level_no_captured_line_holds_the_token_of_a_request_to_either_service()
+    public async Task With_the_options_QDay_allows_the_event_source_at_verbose_level_holds_the_token_of_a_request_to_either_service_in_no_captured_line()
     {
         using var harness = new AzureTestHarness();
         var lines = new ConcurrentQueue<string>();
