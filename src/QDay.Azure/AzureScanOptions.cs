@@ -23,9 +23,16 @@ public sealed class AzureScanOptions
     /// <c>DefaultAzureCredential</c> whose authority host is the one of <see cref="Cloud"/> and whose tenant is <see cref="TenantId"/> when that is set.
     /// QDay never looks a credential up anywhere else, for example in a dependency-injection container.
     /// <para>
-    /// QDay asks the credential only for the scope of Resource Manager and the scope of Key Vault of the configured cloud. Each client gets the credential
-    /// through a wrapper that refuses any other request: a vault's authentication challenge decides which scope the Key Vault client asks for, and a challenge that
-    /// asks for another scope, or for several, ends in a <see cref="ReadOnlyGuardException"/> and the credential is never asked.
+    /// A client can ask the credential only for the scope of its own service: the Resource Manager client for the Resource Manager scope and the Key Vault client for
+    /// the Key Vault scope of the configured cloud. Each client gets the credential through a wrapper that refuses any other request: a vault's authentication
+    /// challenge decides which scope the Key Vault client asks for, and a challenge that asks for another scope, or for several, ends in a
+    /// <see cref="ReadOnlyGuardException"/> and the credential is never asked. The tenant and the claims of a token request come from the service's challenge and
+    /// are handed to the credential unchanged, so the credential may be asked for a token of another tenant than the one it signed in to, still only for the scope of the service.
+    /// </para>
+    /// <para>
+    /// What the credential throws is its own failure and not an answer of the service: an exception of the credential that looks like an unreadable answer
+    /// (an <see cref="InvalidOperationException"/>, an <see cref="ArgumentException"/>, a <see cref="FormatException"/> and the like) reaches the caller as an
+    /// <c>AuthenticationFailedException</c> with the original as its inner exception.
     /// </para>
     /// </summary>
     public TokenCredential? Credential { get; set; }

@@ -6,6 +6,7 @@ using System.Net;
 using Azure.Core;
 
 using QDay.Azure.Internal;
+using QDay.Core.Model;
 
 namespace QDay.Azure.Tests;
 
@@ -206,12 +207,15 @@ public class AudienceCheckedCredentialTests
 
     // 3. A vault that asks for another audience.
 
-    private static HttpResponseMessage Challenge(string parameters)
+    private static HttpResponseMessage Challenge(string parameters, string tenant = Tenant)
     {
         var response = FixtureReplayHandler.JsonResponse(HttpStatusCode.Unauthorized, "{\"error\":{\"code\":\"Unauthorized\",\"message\":\"AKV10000: Request is missing a Bearer or PoP token.\"}}");
-        response.Headers.TryAddWithoutValidation("WWW-Authenticate", "Bearer authorization=\"https://login.microsoftonline.com/" + Tenant + "\", " + parameters);
+        response.Headers.TryAddWithoutValidation("WWW-Authenticate", ChallengeHeader(parameters, tenant));
         return response;
     }
+
+    private static string ChallengeHeader(string parameters, string tenant = Tenant) =>
+        "Bearer authorization=\"https://login.microsoftonline.com/" + tenant + "\", " + parameters;
 
     // The SDK caches a challenge for the whole process, so every case has a vault host of its own.
     public static TheoryData<string, string> HostileChallenges() => new()
@@ -264,5 +268,195 @@ public class AudienceCheckedCredentialTests
         _ = await scanner.GetVulnerableCertificatesAsync(CertificateFixtures.MainVaultUri, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal([ArmScope, VaultScope], harness.Credential.Scopes);
+    }
+
+    // 4. Section 18.4: which scopes each client may ask for. A challenge for the Resource Manager scope never reaches the Key Vault wrapper, because the Key Vault
+    // client refuses it first (18.5), so the allowlists need a direct test: nothing above shows that the Key Vault wrapper refuses the Resource Manager scope.
+
+    public static TheoryData<AzureCloud> Clouds() => new()
+    {
+        AzureCloud.Public,
+        AzureCloud.UsGovernment,
+        AzureCloud.China,
+    };
+
+    private static readonly AzureCloud[] AllClouds = [AzureCloud.Public, AzureCloud.UsGovernment, AzureCloud.China];
+
+    // The literal values: the Resource Manager scope of each cloud, and the two forms of its Key Vault scope.
+    private static string ArmScopeOf(AzureCloud cloud) => cloud switch
+    {
+        AzureCloud.Public => "https://management.azure.com//.default",
+        AzureCloud.UsGovernment => "https://management.usgovcloudapi.net/.default",
+        _ => "https://management.chinacloudapi.cn/.default",
+    };
+
+    private static string[] VaultScopesOf(AzureCloud cloud)
+    {
+        var suffix = cloud switch
+        {
+            AzureCloud.Public => "vault.azure.net",
+            AzureCloud.UsGovernment => "vault.usgovcloudapi.net",
+            _ => "vault.azure.cn",
+        };
+        return ["https://" + suffix + "/.default", "https://" + suffix + "//.default"];
+    }
+
+    // Asks the wrapper by both methods and returns what happened to each request: the token, or the exception.
+    private static async Task<(string Scope, bool Accepted)[]> AskAsync(AudienceCheckedCredential wrapper, IEnumerable<string> scopes)
+    {
+        var results = new List<(string, bool)>();
+        foreach (var scope in scopes)
+        {
+            var context = new TokenRequestContext([scope]);
+            var sync = Record.Exception(() => wrapper.GetToken(context, TestContext.Current.CancellationToken));
+            var async = await Record.ExceptionAsync(async () => await wrapper.GetTokenAsync(context, TestContext.Current.CancellationToken));
+
+            // Both methods must say the same.
+            Assert.Equal(sync is null, async is null);
+            Assert.True(sync is null || sync is ReadOnlyGuardException, scope);
+            Assert.True(async is null || async is ReadOnlyGuardException, scope);
+            results.Add((scope, sync is null));
+        }
+
+        return [.. results];
+    }
+
+    [Theory]
+    [MemberData(nameof(Clouds))]
+    public async Task The_key_vault_wrapper_accepts_the_two_vault_scopes_of_its_cloud_and_nothing_else_and_the_inner_credential_is_asked_only_when_it_accepts(AzureCloud cloud)
+    {
+        var inner = new FakeCredential();
+        var wrapper = AzureClientFactory.CreateKeyVaultCredential(inner, cloud);
+        var accepted = VaultScopesOf(cloud);
+        var refused = new List<string> { ArmScopeOf(cloud) };
+        foreach (var other in AllClouds.Where(other => other != cloud))
+        {
+            refused.Add(ArmScopeOf(other));
+            refused.AddRange(VaultScopesOf(other));
+        }
+
+        var results = await AskAsync(wrapper, accepted.Concat(refused));
+
+        Assert.Equal(accepted, results.Where(result => result.Accepted).Select(result => result.Scope));
+        Assert.Equal(refused, results.Where(result => !result.Accepted).Select(result => result.Scope));
+
+        // Each accepted scope was asked once by each method, and nothing else reached the credential.
+        Assert.Equal(accepted.Length * 2, inner.Requests.Count);
+        Assert.Equal(accepted.Order(StringComparer.Ordinal), inner.Scopes);
+    }
+
+    [Theory]
+    [MemberData(nameof(Clouds))]
+    public async Task The_resource_manager_wrapper_accepts_the_scope_of_its_cloud_and_nothing_else_and_the_inner_credential_is_asked_only_when_it_accepts(AzureCloud cloud)
+    {
+        var inner = new FakeCredential();
+        var wrapper = AzureClientFactory.CreateResourceManagerCredential(inner, cloud);
+        var accepted = new[] { ArmScopeOf(cloud) };
+        var refused = new List<string>(VaultScopesOf(cloud));
+        foreach (var other in AllClouds.Where(other => other != cloud))
+        {
+            refused.Add(ArmScopeOf(other));
+            refused.AddRange(VaultScopesOf(other));
+        }
+
+        var results = await AskAsync(wrapper, accepted.Concat(refused));
+
+        Assert.Equal(accepted, results.Where(result => result.Accepted).Select(result => result.Scope));
+        Assert.Equal(refused, results.Where(result => !result.Accepted).Select(result => result.Scope));
+        Assert.Equal(2, inner.Requests.Count);
+        Assert.Equal(accepted, inner.Scopes);
+    }
+
+    [Theory]
+    [MemberData(nameof(Clouds))]
+    public void The_wrappers_name_their_client_in_the_message_of_a_refusal(AzureCloud cloud)
+    {
+        var inner = new FakeCredential();
+        var vaultRequest = new TokenRequestContext([ArmScopeOf(cloud)]);
+        var armRequest = new TokenRequestContext([VaultScopesOf(cloud)[0]]);
+
+        var vault = Assert.Throws<ReadOnlyGuardException>(() => AzureClientFactory.CreateKeyVaultCredential(inner, cloud).GetToken(vaultRequest, TestContext.Current.CancellationToken));
+        var arm = Assert.Throws<ReadOnlyGuardException>(() => AzureClientFactory.CreateResourceManagerCredential(inner, cloud).GetToken(armRequest, TestContext.Current.CancellationToken));
+
+        Assert.Contains("KeyVaultCertificates", vault.Message, StringComparison.Ordinal);
+        Assert.Contains("ResourceManager", arm.Message, StringComparison.Ordinal);
+        Assert.Empty(inner.Requests);
+    }
+
+    // 5. Section 18.5: a challenge that the Key Vault client refuses by itself. The client checks, before it asks the credential, that the resource of the challenge
+    // belongs to the vault host. That refusal is an InvalidOperationException of the SDK and not QDay's: the vault is a skipped entry and the scan goes on. A challenge
+    // that passes the client's own check and asks for another scope is QDay's refusal (the tests of section 3 above) and stops the scan. The credential is asked in neither case.
+
+    private const string OtherTenant = "44444444-4444-4444-4444-444444444444";
+
+    // vault host name, the kind of challenge. Every row has a vault host of its own, because the SDK remembers a challenge for the whole process.
+    public static TheoryData<string, string> ChallengesTheClientRefusesItself() => new()
+    {
+        { "kv-qday-arm-resource", "resource" },
+        { "kv-qday-arm-scope", "scope" },
+        { "kv-qday-arm-userinfo", "userinfo" },
+        { "kv-qday-arm-two-headers", "two-headers" },
+    };
+
+    private static HttpResponseMessage RefusedChallenge(string kind)
+    {
+        switch (kind)
+        {
+            case "resource":
+                return Challenge("resource=\"https://management.azure.com\"");
+            case "scope":
+                return Challenge("scope=\"https://management.azure.com/.default\"");
+            case "userinfo":
+                return Challenge("resource=\"https://management.azure.com@vault.azure.net\"");
+            default:
+                // Two WWW-Authenticate headers: the first names the Resource Manager, the second the vault.
+                var response = Challenge("resource=\"https://management.azure.com\"");
+                response.Headers.TryAddWithoutValidation("WWW-Authenticate", ChallengeHeader("resource=\"https://vault.azure.net\""));
+                return response;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ChallengesTheClientRefusesItself))]
+    public async Task A_challenge_for_the_resource_manager_that_the_key_vault_client_refuses_by_itself_is_a_skipped_vault_and_the_credential_is_never_asked(string vaultName, string kind)
+    {
+        using var harness = new AzureTestHarness();
+        var host = vaultName + ".vault.azure.net";
+        harness.Handler.Override(request => request.Url.IdnHost == host && !request.Authenticated, _ => RefusedChallenge(kind));
+        harness.Handler.Override(request => request.Url.IdnHost == host && request.Authenticated, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"value\":[]}"));
+        var scanner = harness.CreateScanner();
+
+        var scan = await scanner.GetVulnerableCertificatesAsync(new Uri("https://" + host + "/"), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(scan.IsComplete);
+        Assert.Equal(0, scan.CertificatesExamined);
+        var skipped = Assert.Single(scan.Skipped);
+        Assert.Equal((SkipReason.Error, "UnreadableResponse", "Microsoft.KeyVault/vaults"), (skipped.Reason, skipped.ErrorCode, skipped.ResourceType));
+        Assert.Empty(harness.Credential.Requests);
+        Assert.DoesNotContain(harness.Handler.Requests, request => request.Authenticated);
+    }
+
+    [Fact]
+    public async Task A_challenge_that_names_another_tenant_gives_the_credential_that_tenant_with_the_vault_scope_and_nothing_else()
+    {
+        using var harness = new AzureTestHarness();
+        const string Host = "kv-qday-other-tenant.vault.azure.net";
+        harness.Handler.Override(request => request.Url.IdnHost == Host && !request.Authenticated, _ => Challenge("resource=\"https://vault.azure.net\"", OtherTenant));
+        harness.Handler.Override(request => request.Url.IdnHost == Host && request.Authenticated, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"value\":[]}"));
+        var reader = new KeyVaultCertificateReader(harness.CreateClients());
+
+        var result = await reader.ReadAsync(
+            new VaultToRead { VaultUri = new Uri("https://" + Host + "/"), ScopeId = "https://" + Host },
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
+            TestContext.Current.CancellationToken);
+
+        // The tenant comes from the service's challenge and is handed to the credential unchanged; the scope is still the one of the vault.
+        Assert.True(result.Completed);
+        Assert.NotEmpty(harness.Credential.Requests);
+        Assert.All(harness.Credential.Requests, request =>
+        {
+            Assert.Equal([VaultScope], request.Scopes);
+            Assert.Equal(OtherTenant, request.TenantId);
+        });
     }
 }
