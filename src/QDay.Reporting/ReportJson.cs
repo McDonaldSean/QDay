@@ -12,14 +12,22 @@ namespace QDay.Reporting;
 /// array and once more at the end, and the stream is flushed exactly once, by <see cref="CompleteAsync"/>, with the token.
 /// </summary>
 /// <remarks>
+/// The token is looked at between two elements, before every write to the stream and before the flush. So after a cancellation nothing
+/// more reaches the stream, also when the stream itself ignores the token it is given.
+/// <para>
 /// The default encoder of the JSON writer escapes every character outside ASCII and <c>&lt;</c>, <c>&gt;</c>, <c>&amp;</c>,
 /// <c>'</c>, <c>"</c> and <c>+</c> as <c>\uXXXX</c>. The file is pure ASCII, so no invisible or bidirectional character can hide in
 /// its text, and a parser gives the original value back. An unpaired surrogate is written as <c>\uFFFD</c>. No property name may
 /// come from data.
+/// </para>
 /// </remarks>
 internal sealed class ReportJson : IDisposable
 {
-    /// <summary>The JSON writer and the buffer together hold this many bytes at most before an element ends and the buffer is written out.</summary>
+    /// <summary>
+    /// When the JSON writer and the buffer together hold this many bytes at the end of an element, the buffer is written out. One element
+    /// (a result with its property bags, a component) is never split, so the memory that is needed is that of the largest element, not of
+    /// the report.
+    /// </summary>
     internal const int DrainBytes = 16 * 1024;
 
     /// <summary>No single write to the stream is larger than this.</summary>
@@ -58,16 +66,17 @@ internal sealed class ReportJson : IDisposable
 
     /// <summary>
     /// Call once, after the root object was closed. It appends one line feed, writes everything that is left to the stream in pieces of
-    /// at most <see cref="MaxWriteBytes"/> and flushes the stream exactly once, with the token. Nothing else ever flushes the stream.
+    /// at most <see cref="MaxWriteBytes"/> and flushes the stream exactly once, with the token. It throws when the token is cancelled
+    /// before a write and before the flush. Nothing else ever flushes the stream.
     /// </summary>
     /// <param name="cancellationToken">A token that stops the write; it reaches every write and the flush.</param>
     internal async ValueTask CompleteAsync(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         Writer.Flush();
         _buffer.GetSpan(1)[0] = (byte)'\n';
         _buffer.Advance(1);
         await DrainAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         await _output.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -82,6 +91,7 @@ internal sealed class ReportJson : IDisposable
         var rest = _buffer.WrittenMemory;
         while (!rest.IsEmpty)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var piece = Math.Min(rest.Length, MaxWriteBytes);
             await _output.WriteAsync(rest[..piece], cancellationToken).ConfigureAwait(false);
             rest = rest[piece..];

@@ -94,6 +94,33 @@ public abstract class JsonWriterContractTests
     }
 
     [Fact]
+    public async Task A_stream_that_ignores_the_token_sees_no_write_after_a_cancellation_in_write_3_of_a_huge_value()
+    {
+        using var cts = new CancellationTokenSource();
+        var stream = new CancelOnWriteStream(cts, cancelOnWrite: 3);
+        var report = new ScanReport(FixedReport().Result, "1.2.3", new string('a', 2_000_000));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateWriter().WriteAsync(report, stream, cts.Token));
+
+        Assert.Equal(3, stream.WriteCalls);
+        Assert.Equal(0, stream.FlushCalls);
+    }
+
+    [Fact]
+    public async Task A_stream_that_ignores_the_token_is_not_flushed_after_a_cancellation_in_the_last_write_of_a_small_report()
+    {
+        var counted = new RecordingStream();
+        await CreateWriter().WriteAsync(FixedReport(), counted, Ct);
+        using var cts = new CancellationTokenSource();
+        var stream = new CancelOnWriteStream(cts, cancelOnWrite: counted.WriteCalls);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateWriter().WriteAsync(FixedReport(), stream, cts.Token));
+
+        Assert.Equal(counted.WriteCalls, stream.WriteCalls);
+        Assert.Equal(0, stream.FlushCalls);
+    }
+
+    [Fact]
     public async Task A_flush_that_never_completes_does_not_hold_up_a_call_cancelled_in_the_middle()
     {
         using var cts = new CancellationTokenSource();
@@ -159,6 +186,8 @@ public abstract class JsonWriterContractTests
         Assert.False(stream.Disposed);
         Assert.False(stream.SeekAttempted);
         Assert.False(stream.CanSeek);
+        using var document = Parse(CreateWriter(), stream.Bytes);
+        Assert.Equal(JsonValueKind.Object, document.RootElement.ValueKind);
     }
 
     [Fact]
@@ -214,7 +243,18 @@ public abstract class JsonWriterContractTests
 
         Assert.True(stream.WriteCalls > 60, "writes: " + stream.WriteCalls);
         Assert.InRange(stream.MaxWriteLength, 1, ReportJson.MaxWriteBytes);
+        using var document = Parse(CreateWriter(), stream.Bytes);
+        Assert.Equal(JsonValueKind.Object, document.RootElement.ValueKind);
         Assert.Contains(new string('a', 2_000_000), Text(stream.Bytes), StringComparison.Ordinal);
+    }
+
+    // The expected bytes are written under the invariant culture, not under the culture the test run happens to have.
+    private async Task<byte[]> WriteUnderInvariantCultureAsync(ScanReport report)
+    {
+        using (new CultureScope(CultureInfo.InvariantCulture))
+        {
+            return await WriteBytesAsync(CreateWriter(), report);
+        }
     }
 
     [Theory]
@@ -224,7 +264,7 @@ public abstract class JsonWriterContractTests
     public async Task The_bytes_do_not_change_under_another_culture(string name)
     {
         var report = NegativeNumbersReport();
-        var expected = await WriteBytesAsync(CreateWriter(), report);
+        var expected = await WriteUnderInvariantCultureAsync(report);
 
         byte[] actual;
         using (Culture(name))
@@ -241,7 +281,7 @@ public abstract class JsonWriterContractTests
     public async Task The_bytes_do_not_change_under_a_culture_with_another_negative_sign()
     {
         var report = NegativeNumbersReport();
-        var expected = await WriteBytesAsync(CreateWriter(), report);
+        var expected = await WriteUnderInvariantCultureAsync(report);
         var culture = (CultureInfo)CultureInfo.GetCultureInfo("sv-SE").Clone();
         culture.NumberFormat.NegativeSign = "\u2212";
 
