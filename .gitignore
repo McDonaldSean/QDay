@@ -481,3 +481,7 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 results/
+
+# QDay sandbox: local state and raw recorded responses from real subscriptions
+eng/sandbox/.sandbox.local.json
+recordings/
