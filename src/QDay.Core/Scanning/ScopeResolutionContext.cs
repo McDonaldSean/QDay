@@ -14,13 +14,18 @@ public sealed class ScopeResolutionContext
 
     /// <summary>Initializes a new instance of the <see cref="ScopeResolutionContext"/> class.</summary>
     /// <param name="logger">The logger; nothing is logged when <see langword="null"/>.</param>
-    public ScopeResolutionContext(ILogger? logger = null)
+    /// <param name="runState">The state shared by the run; a new empty one when <see langword="null"/>.</param>
+    public ScopeResolutionContext(ILogger? logger = null, ScanRunState? runState = null)
     {
         Logger = logger ?? NullLogger.Instance;
+        RunState = runState ?? new ScanRunState();
     }
 
     /// <summary>Gets the logger.</summary>
     public ILogger Logger { get; }
+
+    /// <summary>Gets the state shared by everything in the run; the analyzers of the run see the same instance.</summary>
+    public ScanRunState RunState { get; }
 
     /// <summary>Gets a snapshot of the targets reported as unresolved so far, in the order they were reported.</summary>
     public IReadOnlyList<UnresolvedTarget> UnresolvedTargets

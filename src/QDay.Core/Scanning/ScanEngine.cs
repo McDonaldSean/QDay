@@ -87,17 +87,18 @@ public sealed class ScanEngine
         using var scanActivity = QDayDiagnostics.ActivitySource.StartActivity("qday.scan");
         EngineLog.ScanStarted(_logger, _providers.Length);
 
+        var runState = new ScanRunState();
         var unresolved = new List<UnresolvedTarget>();
         var resolved = new List<(ScanProvider Provider, ScanScope Scope)>();
         foreach (var provider in _providers)
         {
-            await ResolveAsync(provider, resolved, unresolved, cancellationToken).ConfigureAwait(false);
+            await ResolveAsync(provider, runState, resolved, unresolved, cancellationToken).ConfigureAwait(false);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
 
         var pairs = BuildPairs(resolved, unresolved);
-        var results = await RunPairsAsync(pairs, progress, cancellationToken).ConfigureAwait(false);
+        var results = await RunPairsAsync(pairs, runState, progress, cancellationToken).ConfigureAwait(false);
 
         var result = Assemble(results, unresolved, startedAt);
         EngineLog.ScanFinished(_logger, result.Status, result.Assets.Count, result.Findings.Count);
@@ -207,6 +208,7 @@ public sealed class ScanEngine
 
     private async Task ResolveAsync(
         ScanProvider provider,
+        ScanRunState runState,
         List<(ScanProvider Provider, ScanScope Scope)> resolved,
         List<UnresolvedTarget> unresolved,
         CancellationToken cancellationToken)
@@ -214,7 +216,7 @@ public sealed class ScanEngine
         using var activity = QDayDiagnostics.ActivitySource.StartActivity("qday.resolve_scopes");
         activity?.SetTag("qday.provider", provider.Name);
 
-        var context = new ScopeResolutionContext(_loggerFactory.CreateLogger("QDay.Providers." + provider.Name));
+        var context = new ScopeResolutionContext(_loggerFactory.CreateLogger("QDay.Providers." + provider.Name), runState);
         var count = 0;
         try
         {
@@ -258,7 +260,7 @@ public sealed class ScanEngine
         unresolved.AddRange(context.UnresolvedTargets);
     }
 
-    private async Task<PairResult?[]> RunPairsAsync(List<Pair> pairs, IProgress<ScanProgress>? progress, CancellationToken cancellationToken)
+    private async Task<PairResult?[]> RunPairsAsync(List<Pair> pairs, ScanRunState runState, IProgress<ScanProgress>? progress, CancellationToken cancellationToken)
     {
         var state = new RunState(pairs.Count);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -278,7 +280,7 @@ public sealed class ScanEngine
                     PairResult result;
                     try
                     {
-                        result = await RunPairAsync(pair, token).ConfigureAwait(false);
+                        result = await RunPairAsync(pair, runState, token).ConfigureAwait(false);
                     }
                     catch (ScanIntegrityException ex)
                     {
@@ -318,7 +320,7 @@ public sealed class ScanEngine
         return state.Results;
     }
 
-    private async Task<PairResult> RunPairAsync(Pair pair, CancellationToken cancellationToken)
+    private async Task<PairResult> RunPairAsync(Pair pair, ScanRunState runState, CancellationToken cancellationToken)
     {
         using var activity = QDayDiagnostics.ActivitySource.StartActivity("qday.analyze");
         if (activity is not null)
@@ -329,7 +331,7 @@ public sealed class ScanEngine
             activity.SetTag("qday.analyzer", pair.AnalyzerId);
         }
 
-        var context = new AnalyzerContext(pair.Scope, _loggerFactory.CreateLogger("QDay.Analyzers." + pair.AnalyzerId));
+        var context = new AnalyzerContext(pair.Scope, _loggerFactory.CreateLogger("QDay.Analyzers." + pair.AnalyzerId), runState);
         string? errorCode = null;
         try
         {
