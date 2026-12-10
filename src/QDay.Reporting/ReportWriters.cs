@@ -6,7 +6,7 @@ namespace QDay.Reporting;
 /// <summary>The report writers that ship with QDay.</summary>
 public static class ReportWriters
 {
-    private static readonly ReportWriter[] Writers = [new CsvReportWriter()];
+    private static readonly ReportWriter[] Writers = [new CsvReportWriter(), new MarkdownReportWriter()];
     private static readonly IReadOnlyList<ReportWriter> ReadOnlyWriters = Array.AsReadOnly(Writers);
 
     /// <summary>Gets every report writer, in a fixed order.</summary>
