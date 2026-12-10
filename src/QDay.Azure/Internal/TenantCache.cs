@@ -30,6 +30,9 @@ internal sealed class TenantCache
     /// cancellation token, so that a caller who gives up does not fail the others; each caller stops waiting when its own token is cancelled.
     /// The request is started on the thread pool, never on the caller's thread, so that it cannot capture the caller's <see cref="SynchronizationContext"/>:
     /// a caller that blocks on the scanner from a context that runs one piece of work at a time must not deadlock.
+    /// A caller whose token is cancelled while the request is in flight stops waiting and gets the cancellation. What the request does after that
+    /// is not reported to that caller, also when the read-only guard then refuses it: a failed request is not kept, so the next caller starts it
+    /// again and gets its failure.
     /// </summary>
     /// <param name="cancellationToken">Stops the wait of this caller.</param>
     /// <returns>The tenant.</returns>
