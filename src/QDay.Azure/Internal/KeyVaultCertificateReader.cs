@@ -1,0 +1,243 @@
+// Copyright (c) Sean McDonald
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Globalization;
+using System.Security.Cryptography;
+
+using Azure.Security.KeyVault.Certificates;
+
+using Microsoft.Extensions.Logging;
+
+using QDay.Core.Certificates;
+using QDay.Core.Model;
+
+namespace QDay.Azure.Internal;
+
+/// <summary>One Key Vault to read, with what is already known about it.</summary>
+internal sealed record VaultToRead
+{
+    /// <summary>Gets the vault URI. It has already been checked: it is a vault URI of the configured cloud.</summary>
+    public required Uri VaultUri { get; init; }
+
+    /// <summary>Gets the scope ID that is put on every asset that is read from the vault.</summary>
+    public required string ScopeId { get; init; }
+
+    /// <summary>Gets the Resource Manager ID of the vault, when known.</summary>
+    public string? ArmId { get; init; }
+
+    /// <summary>Gets the tenant ID of the vault, when known.</summary>
+    public string? TenantId { get; init; }
+
+    /// <summary>Gets the location of the vault, when known.</summary>
+    public string? Location { get; init; }
+
+    /// <summary>Gets the public network access setting of the vault (<c>Enabled</c> or <c>Disabled</c>), when known.</summary>
+    public string? PublicNetworkAccess { get; init; }
+}
+
+/// <summary>What was read from one vault.</summary>
+internal sealed record VaultReadResult
+{
+    /// <summary>Gets the certificates that were read, in the order the vault listed them.</summary>
+    public required IReadOnlyList<CryptoAsset> Assets { get; init; }
+
+    /// <summary>Gets what could not be read: the vault itself or single certificates.</summary>
+    public required IReadOnlyList<SkippedResource> Skipped { get; init; }
+
+    /// <summary>Gets a value indicating whether the list was read to the end and the vault was not stopped.</summary>
+    public required bool Completed { get; init; }
+}
+
+/// <summary>
+/// Reads the certificates of one Key Vault. The direct scanner and the analyzer of the engine both use it, so that a certificate is read,
+/// and a refusal is classified, in exactly one place. It reads the public part of the current version of each certificate and nothing else.
+/// </summary>
+internal sealed class KeyVaultCertificateReader
+{
+    private const string ProviderId = "azure";
+    private const string VaultResourceType = "Microsoft.KeyVault/vaults";
+    private const string CertificateResourceType = "Microsoft.KeyVault/vaults/certificates";
+
+    private readonly AzureClientFactory _clients;
+
+    /// <summary>Initializes a new instance of the <see cref="KeyVaultCertificateReader"/> class.</summary>
+    /// <param name="clients">The guarded clients.</param>
+    public KeyVaultCertificateReader(AzureClientFactory clients)
+    {
+        ArgumentNullException.ThrowIfNull(clients);
+        _clients = clients;
+    }
+
+    /// <summary>Reads the certificates of one vault.</summary>
+    /// <param name="vault">The vault.</param>
+    /// <param name="logger">Receives the log lines. They hold the vault host, the certificate name, the reason and the error code, and nothing else from the service.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    /// <returns>The assets and what was skipped. A refusal is a skipped entry, not an exception.</returns>
+    /// <exception cref="OperationCanceledException">The caller cancelled.</exception>
+    /// <exception cref="ReadOnlyGuardException">A request was refused by the read-only guard.</exception>
+    public async Task<VaultReadResult> ReadAsync(VaultToRead vault, ILogger logger, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(vault);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var host = vault.VaultUri.IdnHost;
+        var vaultResourceId = vault.ArmId ?? "https://" + host;
+        var providerName = _clients.Settings.ProviderName;
+        var client = _clients.CreateCertificateClient(vault.VaultUri);
+
+        var assets = new List<CryptoAsset>();
+        var skipped = new List<SkippedResource>();
+        var vaultSkipped = false;
+
+        // 1. List the names. Names that were collected before a failure are still read.
+        var names = new List<string>();
+        var listCompleted = false;
+        try
+        {
+            await foreach (var properties in client.GetPropertiesOfCertificatesAsync(includePending: false, cancellationToken).ConfigureAwait(false))
+            {
+                names.Add(properties.Name);
+            }
+
+            listCompleted = true;
+        }
+        catch (Exception exception) when (AzureErrors.TryMap(exception, cancellationToken, out var reason, out var code))
+        {
+            SkipVault(reason, code);
+        }
+
+        // 2. Read the certificates, in order.
+        var stopped = false;
+        foreach (var name in names)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var certificateResourceId = "https://" + host + "/certificates/" + name;
+
+            if (name.Equals("issuers", StringComparison.OrdinalIgnoreCase) || name.Equals("contacts", StringComparison.OrdinalIgnoreCase))
+            {
+                SkipCertificate(name, certificateResourceId, SkipReason.Unsupported, "ReservedCertificateName");
+                continue;
+            }
+
+            KeyVaultCertificateWithPolicy certificate;
+            try
+            {
+                var response = await client.GetCertificateAsync(name, cancellationToken).ConfigureAwait(false);
+                certificate = response.Value;
+            }
+            catch (Exception exception) when (AzureErrors.TryMap(exception, cancellationToken, out var reason, out var code))
+            {
+                if (StopsTheVault(reason))
+                {
+                    SkipVault(reason, code);
+                    stopped = true;
+                    break;
+                }
+
+                SkipCertificate(name, certificateResourceId, reason, code);
+                continue;
+            }
+
+            if (certificate.Cer is not { Length: > 0 } cer)
+            {
+                SkipCertificate(name, certificateResourceId, SkipReason.Unsupported, "NoCertificateContent");
+                continue;
+            }
+
+            var location = new AssetLocation
+            {
+                ProviderId = ProviderId,
+                ResourceId = certificateResourceId,
+                ResourceType = CertificateResourceType,
+                AccountId = vault.TenantId,
+                ScopeId = vault.ScopeId,
+                ParentResourceId = vaultResourceId,
+                Region = vault.Location,
+            };
+
+            CryptoAsset asset;
+            try
+            {
+                asset = CertificateInspector.Inspect(cer, location, name);
+            }
+            catch (CryptographicException)
+            {
+                SkipCertificate(name, certificateResourceId, SkipReason.Unsupported, "UnreadableCertificate");
+                continue;
+            }
+
+            assets.Add(asset with { Properties = WithVaultProperties(asset.Properties, certificate) });
+        }
+
+        return new VaultReadResult { Assets = assets, Skipped = skipped, Completed = listCompleted && !stopped };
+
+        void SkipVault(SkipReason reason, string code)
+        {
+            // A vault is reported once, even when the list failed and a later read stopped it as well.
+            if (vaultSkipped)
+            {
+                return;
+            }
+
+            vaultSkipped = true;
+            skipped.Add(new SkippedResource
+            {
+                ProviderName = providerName,
+                ResourceId = vaultResourceId,
+                ResourceType = VaultResourceType,
+                Reason = reason,
+                ErrorCode = code,
+            });
+
+            AzureLog.VaultSkipped(logger, host, reason, code);
+            if (string.Equals(code, "ForbiddenByRbac", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(vault.PublicNetworkAccess, "Disabled", StringComparison.OrdinalIgnoreCase))
+            {
+                AzureLog.PublicNetworkAccessDisabled(logger, host);
+            }
+        }
+
+        void SkipCertificate(string name, string resourceId, SkipReason reason, string code)
+        {
+            skipped.Add(new SkippedResource
+            {
+                ProviderName = providerName,
+                ResourceId = resourceId,
+                ResourceType = CertificateResourceType,
+                Reason = reason,
+                ErrorCode = code,
+            });
+
+            AzureLog.CertificateSkipped(logger, host, name, reason, code);
+        }
+    }
+
+    // These reasons say that the next request would fail the same way, so the rest of the vault is not read.
+    private static bool StopsTheVault(SkipReason reason) =>
+        reason is SkipReason.Throttled or SkipReason.Unreachable or SkipReason.AuthenticationFailed or SkipReason.NetworkDenied;
+
+    private static Dictionary<string, string> WithVaultProperties(IReadOnlyDictionary<string, string> existing, KeyVaultCertificateWithPolicy certificate)
+    {
+        var properties = new Dictionary<string, string>(existing, StringComparer.Ordinal);
+
+        if (certificate.Properties.Enabled is { } enabled)
+        {
+            properties["azure.keyVault.enabled"] = enabled.ToString(CultureInfo.InvariantCulture).ToLowerInvariant();
+        }
+
+        if (!string.IsNullOrEmpty(certificate.Properties.Version))
+        {
+            properties["azure.keyVault.version"] = certificate.Properties.Version;
+        }
+
+        if (!string.IsNullOrEmpty(certificate.Policy?.IssuerName))
+        {
+            properties["azure.keyVault.issuer"] = certificate.Policy.IssuerName;
+        }
+
+        return properties;
+    }
+}

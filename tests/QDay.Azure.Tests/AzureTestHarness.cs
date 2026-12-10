@@ -3,6 +3,11 @@
 
 using Azure.Core;
 
+using Microsoft.Extensions.Logging;
+
+using QDay.Azure.Internal;
+using QDay.Core.Scoring;
+
 namespace QDay.Azure.Tests;
 
 /// <summary>
@@ -43,6 +48,37 @@ internal sealed class AzureTestHarness : IDisposable
             configure?.Invoke(kind, options);
         },
     };
+
+    /// <summary>
+    /// Creates a scanner that uses the fake credential and the replay handler, does not retry, and scores with a clock fixed at 2027-01-01T00:00:00Z.
+    /// </summary>
+    /// <param name="cloud">The cloud.</param>
+    /// <param name="configure">An optional callback for the client options, which runs after the harness has set the retries to none.</param>
+    /// <param name="clock">The clock the scores use; 2027-01-01T00:00:00Z when null.</param>
+    /// <param name="loggerFactory">An optional logger factory, to capture the log lines.</param>
+    /// <param name="configureOptions">An optional callback that changes the options, for example the Resource Graph page size.</param>
+    /// <returns>The scanner.</returns>
+    public AzureKeyVaultScanner CreateScanner(
+        AzureCloud cloud = AzureCloud.Public,
+        Action<AzureClientKind, ClientOptions>? configure = null,
+        TimeProvider? clock = null,
+        ILoggerFactory? loggerFactory = null,
+        Action<AzureScanOptions>? configureOptions = null)
+    {
+        var options = CreateOptions(cloud, configure);
+        configureOptions?.Invoke(options);
+        return new AzureKeyVaultScanner(options, new FindingEvaluator(timeProvider: clock ?? FixedTimeProvider.Start2027), loggerFactory);
+    }
+
+    /// <summary>Creates the guarded clients of the options the harness builds, for tests of the internal parts.</summary>
+    /// <param name="configureOptions">An optional callback that changes the options.</param>
+    /// <returns>The client factory.</returns>
+    public AzureClientFactory CreateClients(Action<AzureScanOptions>? configureOptions = null)
+    {
+        var options = CreateOptions();
+        configureOptions?.Invoke(options);
+        return new AzureClientFactory(AzureSettings.Create(options));
+    }
 
     /// <summary>Fails when a request matched no fixture, alias or override.</summary>
     public void AssertNoUnmatched() => Assert.Empty(Handler.Unmatched);
