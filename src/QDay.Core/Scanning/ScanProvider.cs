@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+using QDay.Core.Model;
+
+namespace QDay.Core.Scanning;
 
 /// <summary>One cloud configuration: it turns the caller's targets into scopes and owns the analyzers that read them.</summary>
 public abstract class ScanProvider

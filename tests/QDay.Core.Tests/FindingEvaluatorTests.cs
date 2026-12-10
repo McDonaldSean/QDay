@@ -3,6 +3,10 @@
 
 using System.Globalization;
 
+using QDay.Core.Algorithms;
+using QDay.Core.Model;
+using QDay.Core.Scoring;
+
 namespace QDay.Core.Tests;
 
 public class FindingEvaluatorTests

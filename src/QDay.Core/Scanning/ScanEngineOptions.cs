@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+using QDay.Core.Scoring;
+
+namespace QDay.Core.Scanning;
 
 /// <summary>Settings for a <see cref="ScanEngine"/>. The engine copies them when it is created.</summary>
 public sealed class ScanEngineOptions

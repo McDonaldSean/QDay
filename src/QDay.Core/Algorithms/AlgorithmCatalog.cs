@@ -3,7 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 
-namespace QDay.Core;
+namespace QDay.Core.Algorithms;
 
 /// <summary>Creates and classifies <see cref="CryptoAlgorithm"/> values. This is the only place classification is decided.</summary>
 public static class AlgorithmCatalog

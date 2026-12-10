@@ -1,6 +1,8 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
+using QDay.Core.Model;
+
 namespace QDay.Core.Tests;
 
 [Collection(ScanEngineSerial.Name)]

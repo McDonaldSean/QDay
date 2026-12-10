@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+using QDay.Core.Scoring;
+
+namespace QDay.Core.Model;
 
 /// <summary>One contribution to a finding's score.</summary>
 public sealed record ScoreFactor

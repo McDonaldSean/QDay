@@ -88,6 +88,9 @@ All four must pass with zero warnings before a change is committed.
 ## Conventions
 
 - Small commits with clear messages.
+- A namespace matches the folder its file is in (IDE0130 is an error). That includes extension
+  methods for dependency injection: they live in the project's own `DependencyInjection`
+  namespace, and callers add a `using` for it.
 - Every public member of `QDay.Core`, `QDay.Azure` and `QDay.Reporting` has XML
   documentation (CS1591 is an error there).
 - Library code awaits with `ConfigureAwait(false)` (CA2007 is an error in those three

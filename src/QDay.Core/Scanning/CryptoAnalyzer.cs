@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+using QDay.Core.Model;
+
+namespace QDay.Core.Scanning;
 
 /// <summary>Reads one kind of resource in a scope and reports the cryptography it finds. Analyzers only read.</summary>
 public abstract class CryptoAnalyzer

@@ -6,6 +6,10 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
+using QDay.Core.Algorithms;
+using QDay.Core.Certificates;
+using QDay.Core.Model;
+
 namespace QDay.Core.Tests;
 
 public class CertificateInspectorTests

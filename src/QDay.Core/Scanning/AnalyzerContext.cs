@@ -4,7 +4,9 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace QDay.Core;
+using QDay.Core.Model;
+
+namespace QDay.Core.Scanning;
 
 /// <summary>What an analyzer is given for one scope, and where it reports what it finds. Safe to use from several threads.</summary>
 public sealed class AnalyzerContext

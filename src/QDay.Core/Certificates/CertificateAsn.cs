@@ -4,7 +4,10 @@
 using System.Formats.Asn1;
 using System.Numerics;
 
-namespace QDay.Core;
+using QDay.Core.Algorithms;
+using QDay.Core.Model;
+
+namespace QDay.Core.Certificates;
 
 /// <summary>Reads the algorithm identifiers of a certificate straight from its DER encoding, without creating key objects.</summary>
 internal static class CertificateAsn

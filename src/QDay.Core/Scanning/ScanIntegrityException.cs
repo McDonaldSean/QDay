@@ -1,7 +1,7 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+namespace QDay.Core.Scanning;
 
 /// <summary>Thrown to abort a whole scan, for example when a read-only guard is violated. The engine never swallows it.</summary>
 public class ScanIntegrityException : Exception

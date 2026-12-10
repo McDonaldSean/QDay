@@ -1,7 +1,7 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+namespace QDay.Core.Model;
 
 /// <summary>The kind of cryptographic asset.</summary>
 public enum CryptoAssetKind

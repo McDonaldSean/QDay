@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+using QDay.Core.Model;
+
+namespace QDay.Core.Scoring;
 
 /// <summary>The points and thresholds the scoring model uses. See <c>docs/scoring.md</c>.</summary>
 public sealed record ScoringWeights

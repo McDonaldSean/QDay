@@ -1,9 +1,12 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-using QDay.Core;
 
-namespace Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
+
+using QDay.Core.Scanning;
+
+namespace QDay.Core.DependencyInjection;
 
 /// <summary>Adds providers to QDay.</summary>
 public static class QDayBuilderExtensions

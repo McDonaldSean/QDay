@@ -4,6 +4,11 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using QDay.Core.DependencyInjection;
+using QDay.Core.Model;
+using QDay.Core.Scanning;
+using QDay.Core.Scoring;
+
 namespace QDay.Core.Tests;
 
 [Collection(ScanEngineSerial.Name)]

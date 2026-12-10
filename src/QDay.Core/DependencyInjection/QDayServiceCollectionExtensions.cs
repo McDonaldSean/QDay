@@ -1,13 +1,14 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using QDay.Core;
+using QDay.Core.Scanning;
 
-namespace Microsoft.Extensions.DependencyInjection;
+namespace QDay.Core.DependencyInjection;
 
 /// <summary>Registers QDay in a service collection.</summary>
 public static class QDayServiceCollectionExtensions

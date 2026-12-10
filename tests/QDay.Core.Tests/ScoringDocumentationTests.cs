@@ -4,6 +4,8 @@
 using System.Globalization;
 using System.Reflection;
 
+using QDay.Core.Scoring;
+
 namespace QDay.Core.Tests;
 
 public class ScoringDocumentationTests

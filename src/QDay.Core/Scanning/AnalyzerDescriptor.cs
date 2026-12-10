@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+using QDay.Core.Model;
+
+namespace QDay.Core.Scanning;
 
 /// <summary>Describes a <see cref="CryptoAnalyzer"/>: what it reads, where it applies and what it needs.</summary>
 public sealed record AnalyzerDescriptor

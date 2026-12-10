@@ -3,6 +3,10 @@
 
 using System.Runtime.CompilerServices;
 
+using QDay.Core.Algorithms;
+using QDay.Core.Model;
+using QDay.Core.Scanning;
+
 namespace QDay.Core.Tests;
 
 /// <summary>Tests that run a scan emit on the shared static meter and activity source, so they run one at a time.</summary>

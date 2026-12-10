@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-namespace QDay.Core;
+using QDay.Core.Scoring;
+
+namespace QDay.Core.Model;
 
 /// <summary>The outcome of a scan: assets, findings and what was not covered.</summary>
 public sealed record ScanResult
