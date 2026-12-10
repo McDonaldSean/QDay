@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Core domain model and abstractions for the QDay post-quantum readiness scanner.</Description>
+  </PropertyGroup>
+
+</Project>
