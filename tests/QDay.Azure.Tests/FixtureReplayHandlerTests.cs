@@ -227,6 +227,40 @@ public class FixtureReplayHandlerTests
         Assert.Equal(HttpRequestError.ConnectionError, exception.HttpRequestError);
     }
 
+    [Fact]
+    public async Task An_override_does_not_answer_the_request_without_authorization_to_a_vault_with_a_challenge()
+    {
+        const string list = "https://kv-qday-main.vault.azure.net/certificates?api-version=2026-04-01&includePending=false";
+        using var handler = new FixtureReplayHandler();
+        handler.Override(_ => true, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"value\":[]}"));
+        using var http = new HttpClient(handler, disposeHandler: false);
+
+        using var first = await http.SendAsync(Get(list, authenticated: false), TestContext.Current.CancellationToken);
+        using var second = await http.SendAsync(Get(list), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(["kv-main-challenge", null], handler.Requests.Select(r => r.Fixture));
+        Assert.Equal([false, true], handler.Requests.Select(r => r.Authenticated));
+    }
+
+    [Fact]
+    public async Task An_override_answers_a_request_without_authorization_to_a_host_that_has_no_challenge()
+    {
+        using var handler = new FixtureReplayHandler();
+        handler.Override(r => r.Url.IdnHost == "kv-of-this-test.vault.azure.net", _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"value\":[]}"));
+        using var http = new HttpClient(handler, disposeHandler: false);
+
+        using var response = await http.SendAsync(
+            Get("https://kv-of-this-test.vault.azure.net/certificates?api-version=2026-04-01", authenticated: false),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var seen = Assert.Single(handler.Requests);
+        Assert.Null(seen.Fixture);
+        Assert.False(seen.Authenticated);
+    }
+
     [Theory]
     [InlineData("kv-qday-main", "/certificates", "kv-main-challenge")]
     [InlineData("kv-qday-main", "/certificates/some-other-path", "kv-main-challenge")]
