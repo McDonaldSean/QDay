@@ -25,6 +25,7 @@ Everything carries the tags `purpose=qday-sandbox` and `createdBy=qday-sandbox-s
 | Key Vault `rbac` | `kvqday<suffix>r` | Azure RBAC, with no data-plane role for the signed-in user. A certificate list call is expected to fail with 403. |
 | Key Vault `policy` | `kvqday<suffix>p` | Vault access policy model, created with no access policy for the signed-in user. A certificate list call is expected to fail with 403. |
 | Key Vault `firewall` | `kvqday<suffix>f` | Azure RBAC, firewall default action Deny, no bypass, no IP rules. Data-plane calls are refused by the firewall. |
+| Key Vault `private` | `kvqday<suffix>n` | Azure RBAC, public network access disabled, no private endpoint. The signed-in user gets "Key Vault Reader" on this vault only, so that the network setting, and not a missing role, is what refuses the call. |
 
 Nothing else is created. All vaults use the standard SKU, soft-delete retention of 7 days and no
 purge protection (purge protection cannot be switched off again and would block cleanup).
@@ -58,23 +59,32 @@ also with `-Force`.
 Standard-SKU Key Vaults have no hourly or monthly charge. They are billed per operation (and
 certificate operations are priced higher than plain secret operations), so a few dozen imports and
 a handful of validation runs should cost far less than a cent per run. Check the current Key Vault
-pricing page if in doubt. The resource group, role assignment and tags are free.
+pricing page if in doubt. The resource group, role assignments and tags are free.
 Even so, remove the sandbox when validation is finished.
 
 ## Permissions the signed-in user needs
 
 - Create resource groups and Key Vaults in the subscription (for example Contributor on the
   subscription, and the `Microsoft.KeyVault` resource provider registered).
-- Create a role assignment on the `main` vault (for example Owner or User Access Administrator on
-  the resource group or subscription). Not needed with `-MainVaultName`.
+- Create a role assignment on the `private` vault and, without `-MainVaultName`, on the `main`
+  vault (for example Owner or User Access Administrator on the resource group or subscription).
 - Permission to read and purge soft-deleted vaults for the cleanup script
   (`Microsoft.KeyVault/locations/deletedVaults/purge/action`).
 - With `-MainVaultName`: permission to import, delete and purge certificates in that vault (for
   example Key Vault Certificates Officer).
 
-The three vaults that are meant to refuse access only do so when the signed-in user has no
-data-plane role inherited from a higher scope. The script reports `allowed-unexpectedly` when a
-vault that should refuse access can be read.
+The `rbac` and `policy` vaults only refuse access when the signed-in user has no data-plane role
+inherited from a higher scope. The script reports `allowed-unexpectedly` when a vault that should
+refuse access can be read.
+
+What the four refusing vaults answer, as recorded from this sandbox:
+
+| Vault | Status | `error.innererror.code` |
+| --- | --- | --- |
+| `rbac` | 403 | `ForbiddenByRbac` |
+| `policy` | 403 | `AccessDenied` |
+| `firewall` | 403 | `ForbiddenByFirewall`, whether or not the caller has a role |
+| `private` | 403 | `ForbiddenByConnection` once the caller has a role. Without a role it answers `ForbiddenByRbac`: the missing role is reported first and hides the network setting. |
 
 The signed-in identity can be a user or a service principal.
 
@@ -96,7 +106,9 @@ or skipped.
 
 After the role assignment on the `main` vault the script polls until a certificate list call
 succeeds (up to five minutes), because role assignments take time to propagate. It then probes the
-`rbac`, `policy` and `firewall` vaults, where a 403 is the expected, successful outcome.
+`rbac`, `policy`, `firewall` and `private` vaults, where a 403 is the expected, successful outcome.
+For the `private` vault it keeps probing (up to ten minutes) while the refusal still names the
+missing role, until the role assignment there has taken effect.
 
 The script writes the vault names, URIs and per-certificate outcomes to
 `eng/sandbox/.sandbox.local.json`.
@@ -121,8 +133,9 @@ sandbox in two steps:
 ```
 
 `Save-QDaySandboxResponses.ps1` sends the kinds of request the scanner sends (subscriptions and
-tenants, Resource Graph queries, and the certificate endpoints of all four vaults, including the
-three that refuse access) and saves every response as one JSON file. Every request is a GET,
+tenants, Resource Graph queries by subscription and by management group, and the certificate
+endpoints of all five vaults, including the four that refuse access) and saves every response as
+one JSON file. Every request is a GET,
 except the Resource Graph query, which is a POST that only reads. It never calls a `/secrets` or
 `/keys` endpoint and never writes a request header to disk. It refuses to write anywhere but below
 a folder named `recordings`, because its output is raw: it holds real subscription, tenant and
