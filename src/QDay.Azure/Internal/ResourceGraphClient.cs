@@ -20,7 +20,10 @@ internal sealed record ResourceGraphRows
 
 /// <summary>
 /// Runs one Resource Graph query over a list of subscriptions or over one management group and follows the skip token to the end.
-/// A failure is not caught here: the SDK's exception goes to the caller.
+/// A failure is not caught here: the SDK's exception goes to the caller. The one exception to that: when the tenant listing or the query call fails because the
+/// answer could not be read (see <see cref="AzureErrors.IsUnreadableAnswer(Exception)"/>), the caller gets an <see cref="InvalidDataException"/> with a fixed
+/// message and no inner exception, because the message of the SDK's exception can quote the body. The data that is read here and found to be wrong
+/// is an <see cref="InvalidDataException"/> too, with a fixed message.
 /// </summary>
 internal sealed class ResourceGraphClient
 {
@@ -89,9 +92,7 @@ internal sealed class ResourceGraphClient
                 content.ManagementGroups.Add(managementGroupId);
             }
 
-            var tenant = await _tenants.GetAsync(cancellationToken).ConfigureAwait(false);
-            var response = await tenant.GetResourcesAsync(content, cancellationToken).ConfigureAwait(false);
-            var result = response.Value;
+            var result = await SendAsync(content, cancellationToken).ConfigureAwait(false);
 
             ReadRows(result.Data, rows);
 
@@ -110,6 +111,23 @@ internal sealed class ResourceGraphClient
         }
 
         return new ResourceGraphRows { Rows = rows, Truncated = truncated };
+    }
+
+    // The try block holds the SDK calls and nothing else, so that a bug in QDay's own logic is never taken for a bad answer from the service.
+    // The replacement has no inner exception: the message of the original can quote the body. An InvalidDataException is QDay's own (the credential
+    // sees no tenant) and stays as it is.
+    private async Task<ResourceQueryResult> SendAsync(ResourceQueryContent content, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var tenant = await _tenants.GetAsync(cancellationToken).ConfigureAwait(false);
+            var response = await tenant.GetResourcesAsync(content, cancellationToken).ConfigureAwait(false);
+            return response.Value;
+        }
+        catch (Exception exception) when (exception is not InvalidDataException && AzureErrors.IsUnreadableAnswer(exception))
+        {
+            throw new InvalidDataException("Resource Manager answered with data that could not be read.");
+        }
     }
 
     private static void ReadRows(BinaryData? data, List<JsonElement> rows)
