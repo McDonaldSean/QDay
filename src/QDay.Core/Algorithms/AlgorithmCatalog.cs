@@ -10,25 +10,26 @@ public static class AlgorithmCatalog
 {
     /// <summary>Creates an RSA key of the given size.</summary>
     /// <param name="keySizeBits">The modulus size in bits.</param>
-    /// <returns>An algorithm named <c>RSA-&lt;size&gt;</c>.</returns>
+    /// <returns>An algorithm named <c>RSA-&lt;size&gt;</c>, with the rsaEncryption OID; it equals <see cref="FromPublicKeyOid"/> called with that OID and size.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="keySizeBits"/> is not positive.</exception>
     public static CryptoAlgorithm Rsa(int keySizeBits)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(keySizeBits, 0);
-        return AlgorithmTables.Create("RSA-" + AlgorithmTables.Number(keySizeBits), AlgorithmFamily.Rsa, keySizeBits);
+        return AlgorithmTables.Create("RSA-" + AlgorithmTables.Number(keySizeBits), AlgorithmFamily.Rsa, keySizeBits, null, null, AlgorithmTables.RsaEncryptionOid);
     }
 
     /// <summary>Creates an elliptic-curve key on a named curve.</summary>
     /// <param name="curveNameOrOid">A curve name (<c>P-256</c>, <c>secp256r1</c>, <c>prime256v1</c>, <c>brainpoolP256r1</c>, ...) or its dotted OID.</param>
     /// <returns>
-    /// An algorithm named <c>EC-&lt;curve&gt;</c>. Its <see cref="CryptoAlgorithm.Oid"/> is always null: that property holds only a public-key or
-    /// signature algorithm OID, and a curve OID is neither. A curve the catalog does not list is still classified as vulnerable and keeps the text it was given.
+    /// An algorithm named <c>EC-&lt;curve&gt;</c>. Its <see cref="CryptoAlgorithm.Oid"/> is the id-ecPublicKey OID, whether the curve was given by name or by OID,
+    /// so it equals <see cref="FromPublicKeyOid"/> called with that OID and the curve; a curve OID is never stored in <see cref="CryptoAlgorithm.Oid"/>.
+    /// A curve the catalog does not list is still classified as vulnerable and keeps the text it was given.
     /// </returns>
     /// <exception cref="ArgumentException"><paramref name="curveNameOrOid"/> is null or empty.</exception>
     public static CryptoAlgorithm EllipticCurve(string curveNameOrOid)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(curveNameOrOid);
-        return AlgorithmTables.FromCurve(curveNameOrOid, null, null);
+        return AlgorithmTables.FromCurve(curveNameOrOid, null, AlgorithmTables.EcPublicKeyOid);
     }
 
     /// <summary>Creates an AES key of the given size.</summary>
@@ -83,11 +84,17 @@ public static class AlgorithmCatalog
     /// <summary>Looks an algorithm up by name, ignoring case.</summary>
     /// <param name="name">A canonical name that needs no size (<c>ML-DSA-65</c>, <c>EC-P-256</c>, <c>SHA256withRSA</c>, ...), an alias (<c>ECDSA</c>, <c>DHE</c>, <c>3DES</c>, ...) or a TLS hybrid group.</param>
     /// <param name="algorithm">The algorithm when found; otherwise <see langword="null"/>.</param>
-    /// <returns><see langword="true"/> when the name is known; <see langword="false"/> for an unknown name.</returns>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is null, empty or white space.</exception>
-    public static bool TryGetByName(string name, [NotNullWhen(true)] out CryptoAlgorithm? algorithm)
+    /// <returns>
+    /// <see langword="true"/> when the name is known; <see langword="false"/> for an unknown name and for a null, empty or white-space one. It never throws.
+    /// The result equals the lookup by the OID that maps to the name; when several OIDs map to the name, or none does, <see cref="CryptoAlgorithm.Oid"/> is <see langword="null"/>.
+    /// </returns>
+    public static bool TryGetByName(string? name, [NotNullWhen(true)] out CryptoAlgorithm? algorithm)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            algorithm = null;
+            return false;
+        }
 
         return AlgorithmTables.ByName.TryGetValue(name.Trim(), out algorithm);
     }

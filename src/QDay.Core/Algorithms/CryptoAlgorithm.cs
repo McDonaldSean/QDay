@@ -51,8 +51,10 @@ public sealed record CryptoAlgorithm
     public string? HashAlgorithm { get; }
 
     /// <summary>
-    /// Gets the dotted public-key or signature algorithm OID the algorithm was resolved from, when there was one. It is never a curve OID,
-    /// so an elliptic-curve key made from a curve name or curve OID has none.
+    /// Gets the dotted OID that identifies the algorithm in X.509 structures, when it has exactly one. It does not depend on how the algorithm was
+    /// looked up: <c>RSA-2048</c> carries rsaEncryption, an elliptic-curve key carries id-ecPublicKey (never the curve OID, which is in
+    /// <see cref="ParameterSet"/>), and a lookup by name carries the OID the tables map to that name. It is <see langword="null"/> when several OIDs
+    /// map to the name (<c>DH</c>) or none does (<c>AES-256</c>, <c>3DES</c>, <c>ChaCha20</c>, <c>EdDSA</c>, the hybrid groups).
     /// </summary>
     public string? Oid { get; }
 }
