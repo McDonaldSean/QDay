@@ -50,7 +50,7 @@ internal sealed record VaultReadResult
 
 /// <summary>
 /// Reads the certificates of one Key Vault. The direct scanner and the analyzer of the engine both use it, so that a certificate is read,
-/// and a refusal is classified, in exactly one place. It reads the public part of the current version of each certificate and nothing else.
+/// and a failure is classified, in exactly one place. It reads the public part of the current version of each certificate and nothing else.
 /// <para>
 /// A name that the vault lists and that is not 1 to 127 ASCII letters, digits or hyphens is skipped without a request (<c>Unsupported</c>,
 /// <c>InvalidCertificateName</c>); its text appears in no skipped entry, asset or log line. The <c>azure.keyVault.version</c> property is set only
@@ -69,7 +69,8 @@ internal sealed record VaultReadResult
 /// The first statement of every <c>catch</c> that goes through it is a check of the caller's token, so a caller that cancelled gets an
 /// <see cref="OperationCanceledException"/> whatever known failure came back from the request in flight (also an aggregate that ends in a cancellation, which is what
 /// the SDK throws when its retries run out), and not a skipped entry. An exception that <see cref="AzureErrors.TryMap"/> does not map (a bug, a refusal of the
-/// read-only guard) is thrown as it is, also when the caller cancelled. The first statement of every page of the list and of every certificate is a check of the token as
+/// read-only guard) is thrown as it is, also when the caller cancelled. That is not every bug: <see cref="AzureErrors.TryMap"/> takes an
+/// <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> for an answer that could not be read. The first statement of every page of the list and of every certificate is a check of the token as
 /// well, so that a transport that does not look at the token is not asked for another page or certificate once the caller has cancelled. A request that was answered
 /// completely after the caller cancelled may still give its result when it was the last one.
 /// </para>
@@ -104,7 +105,7 @@ internal sealed class KeyVaultCertificateReader
     /// <param name="vault">The vault.</param>
     /// <param name="logger">Receives the log lines. They hold the vault host, the certificate name (<c>(invalid)</c> for a name that is not a valid certificate name), the reason and the error code, and nothing else from the service.</param>
     /// <param name="cancellationToken">Cancels the reading.</param>
-    /// <returns>The assets and what was skipped. A refusal is a skipped entry, not an exception.</returns>
+    /// <returns>The assets and what was skipped. A failure of the service, the network or the credential is a skipped entry, not an exception.</returns>
     /// <exception cref="OperationCanceledException">The caller cancelled.</exception>
     /// <exception cref="ReadOnlyGuardException">A request was refused by the read-only guard, or the credential was asked for a token for another service.</exception>
     /// <exception cref="InvalidOperationException">The client options that the <c>ConfigureClientOptions</c> callback received were changed afterwards to a state that is not allowed.</exception>
