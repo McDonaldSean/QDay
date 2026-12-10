@@ -174,6 +174,176 @@ public class VaultListingCancellationTests
         Assert.Same(refusal, exception);
     }
 
+    // Section 21.1: the answer is not looked at once the caller cancelled. The body is one that the SDK reads without complaint and that ReadRows then refuses (the data is not an array).
+
+    private const string DataThatIsNotAnArray = "{\"totalRecords\":1,\"count\":1,\"data\":5,\"facets\":[],\"resultTruncated\":\"false\"}";
+
+    [Fact]
+    public async Task A_caller_that_cancelled_while_an_answer_with_data_that_is_not_an_array_came_back_gets_a_cancellation_and_not_a_claim_about_the_answer()
+    {
+        using var harness = new AzureTestHarness();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        harness.Handler.Override(
+            IsGraph,
+            _ =>
+            {
+                source.Cancel();
+                return FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, DataThatIsNotAnArray);
+            });
+        var scanner = harness.CreateScanner();
+
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => ListAsync(scanner, source.Token));
+
+        Assert.Equal(source.Token, exception.CancellationToken);
+        Assert.Null(exception.InnerException);
+        Assert.Single(harness.Handler.Requests, IsGraph);
+    }
+
+    // The control of the test above. No existing test pins this text for this answer (Data_that_is_not_an_array_is_invalid asserts the type for another body).
+    [Fact]
+    public async Task Without_a_cancellation_an_answer_with_data_that_is_not_an_array_is_the_fixed_invalid_data_exception()
+    {
+        using var harness = new AzureTestHarness();
+        harness.Handler.Override(IsGraph, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, DataThatIsNotAnArray));
+        var scanner = harness.CreateScanner();
+
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => ListAsync(scanner, TestContext.Current.CancellationToken));
+
+        Assert.Equal("Resource Graph answered with data that is not an array of rows.", exception.Message);
+    }
+
+    // The last page, answered completely after the caller cancelled, is not read either.
+    [Fact]
+    public async Task A_caller_that_cancelled_while_the_last_page_came_back_complete_gets_a_cancellation_and_no_other_page_is_asked_for()
+    {
+        using var harness = new AzureTestHarness();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var normalAnswer = FixtureJson.Root("graph-vaults-all").GetProperty("response").GetProperty("body").GetRawText();
+        harness.Handler.Override(
+            IsGraph,
+            _ =>
+            {
+                source.Cancel();
+                return FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, normalAnswer);
+            });
+        var scanner = harness.CreateScanner();
+
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => ListAsync(scanner, source.Token));
+
+        Assert.Equal(source.Token, exception.CancellationToken);
+        Assert.Single(harness.Handler.Requests, IsGraph);
+    }
+
+    // Section 21.3, item 2, an accepted consequence of the wide net (17.1): TryMap takes an InvalidOperationException for an answer that could not be read, whatever caused it,
+    // so a caller that cancelled gets the cancellation for it too. This is a decision, not an oversight.
+    [Fact]
+    public async Task A_caller_that_cancelled_gets_a_cancellation_also_for_an_invalid_operation_that_the_wide_net_takes_for_an_unreadable_answer()
+    {
+        using var harness = new AzureTestHarness();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        harness.Handler.Override(
+            IsGraph,
+            _ =>
+            {
+                source.Cancel();
+                throw new InvalidOperationException("A bug. " + Marker);
+            });
+        var scanner = harness.CreateScanner();
+
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => ListAsync(scanner, source.Token));
+
+        Assert.Equal(source.Token, exception.CancellationToken);
+        Assert.Null(exception.InnerException);
+        Assert.DoesNotContain(Marker, exception.ToString(), StringComparison.Ordinal);
+    }
+
+    // Section 21.2: the tenant lookup is shared and goes on without a caller that cancelled, so a refusal of the guard that happens in it afterwards is thrown by the next call.
+    // Page 1 of the tenant list links to another host: the guard refuses the request for page 2. The link is the same in both tests, so that the control is the twin.
+
+    private const string TenantPageWithForeignLink = "{\"value\":[],\"nextLink\":\"https://evil.example/tenants?api-version=2022-12-01\"}";
+
+    [Fact]
+    public async Task A_caller_that_cancelled_while_the_tenant_lookup_was_refused_by_the_guard_gets_the_cancellation_and_the_next_call_gets_the_refusal()
+    {
+        using var harness = new AzureTestHarness();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var firstListingEnded = new ManualResetEventSlim();
+        harness.Handler.Override(
+            IsTenantList,
+            _ =>
+            {
+                source.Cancel();
+
+                // The lookup must not end before the first listing has seen its cancellation: a lookup that has already failed when a caller starts to wait
+                // gives its failure to that caller. The thirty seconds are only a net that turns a hang into a failure.
+                Assert.True(firstListingEnded.Wait(TimeSpan.FromSeconds(30)), "The first listing did not end.");
+                return FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, TenantPageWithForeignLink);
+            });
+        var scanner = harness.CreateScanner();
+
+        var cancelled = await Assert.ThrowsAsync<OperationCanceledException>(() => ListAsync(scanner, source.Token));
+
+        Assert.Equal(source.Token, cancelled.CancellationToken);
+        Assert.Null(cancelled.InnerException);
+        firstListingEnded.Set();
+
+        // A failed lookup is not kept: the next call, with a token that is not cancelled, gets the refusal. How many tenant lists were requested is not asserted: the
+        // first lookup may or may not have ended when the second call started.
+        await Assert.ThrowsAsync<ReadOnlyGuardException>(() => ListAsync(scanner, TestContext.Current.CancellationToken));
+
+        // All requests, not only the authenticated ones: the point is that nothing was sent.
+        Assert.DoesNotContain(harness.Handler.Requests, request => request.Url.IdnHost == "evil.example");
+        Assert.DoesNotContain(harness.Handler.Requests, IsGraph);
+        harness.AssertNoUnmatched();
+    }
+
+    // Any failure of the shared lookup that happens after the caller cancelled goes to the next call, a bug too.
+    [Fact]
+    public async Task A_caller_that_cancelled_while_the_tenant_lookup_failed_with_a_bug_gets_the_cancellation_and_the_next_call_gets_the_bug()
+    {
+        using var harness = new AzureTestHarness();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var firstListingEnded = new ManualResetEventSlim();
+        harness.Handler.Override(
+            IsTenantList,
+            _ =>
+            {
+                source.Cancel();
+
+                // The lookup must not end before the first listing has seen its cancellation: a lookup that has already failed when a caller starts to wait
+                // gives its failure to that caller. The thirty seconds are only a net that turns a hang into a failure.
+                Assert.True(firstListingEnded.Wait(TimeSpan.FromSeconds(30)), "The first listing did not end.");
+                throw new NotSupportedException("A bug. " + Marker);
+            });
+        var scanner = harness.CreateScanner();
+
+        var cancelled = await Assert.ThrowsAsync<OperationCanceledException>(() => ListAsync(scanner, source.Token));
+
+        Assert.Equal(source.Token, cancelled.CancellationToken);
+        Assert.Null(cancelled.InnerException);
+        Assert.DoesNotContain(Marker, cancelled.ToString(), StringComparison.Ordinal);
+        firstListingEnded.Set();
+
+        // A failed lookup is not kept: the next call, with a token that is not cancelled, gets the bug.
+        await Assert.ThrowsAsync<NotSupportedException>(() => ListAsync(scanner, TestContext.Current.CancellationToken));
+
+        Assert.DoesNotContain(harness.Handler.Requests, IsGraph);
+    }
+
+    [Fact]
+    public async Task Without_a_cancellation_a_tenant_list_page_that_links_to_another_host_makes_the_first_listing_throw_the_refusal_of_the_guard()
+    {
+        using var harness = new AzureTestHarness();
+        harness.Handler.Override(IsTenantList, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, TenantPageWithForeignLink));
+        var scanner = harness.CreateScanner();
+
+        await Assert.ThrowsAsync<ReadOnlyGuardException>(() => ListAsync(scanner, TestContext.Current.CancellationToken));
+
+        Assert.DoesNotContain(harness.Handler.Requests, request => request.Url.IdnHost == "evil.example");
+        Assert.DoesNotContain(harness.Handler.Requests, IsGraph);
+        harness.AssertNoUnmatched();
+    }
+
     // A refusal of the guard wins over the cancellation. The vault has a host of its own: the Key Vault client remembers a challenge for the whole process.
     // The challenge passes the client's own check (the resource is a parent domain of the vault host) and asks for another scope, which the credential wrapper refuses.
 

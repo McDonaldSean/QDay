@@ -20,18 +20,23 @@ internal sealed record ResourceGraphRows
 
 /// <summary>
 /// Runs one Resource Graph query over a list of subscriptions or over one management group and follows the skip token to the end.
-/// A failure is not caught here: the SDK's exception goes to the caller. The one exception to that: when the tenant listing or the query call fails because the
+/// A failure is not caught here: the SDK's exception goes to the caller, with two exceptions. The first: when the tenant listing or the query call fails because the
 /// answer could not be read (see <see cref="AzureErrors.IsUnreadableAnswer(Exception)"/>), the caller gets an <see cref="InvalidDataException"/> with a fixed
 /// message and no inner exception, because the message of the SDK's exception can quote the body. The data that is read here and found to be wrong
 /// is an <see cref="InvalidDataException"/> too, with a fixed message. An <see cref="AggregateException"/> (the SDK throws one when its retries run out) is judged by
 /// its last attempt, so one whose last attempt could not be read becomes that fixed <see cref="InvalidDataException"/> as well, and its text cannot quote a body.
 /// An exception of the credential does not get here as an unreadable answer: the credential wrapper has made it an <c>AuthenticationFailedException</c>, which is not replaced.
+/// The second is a caller that cancelled, described below.
 /// <para>
 /// A caller that cancelled gets an <see cref="OperationCanceledException"/> whose token is the caller's, with no inner exception, whenever the request in flight came back
 /// with a failure that <see cref="AzureErrors.TryMap"/> knows (a service answer such as 401, 403, 429 or 500, a network failure, a timeout, a failure of the credential, an
 /// answer that could not be read). It does not get the SDK's exception then, and not the fixed <see cref="InvalidDataException"/>. When the caller did not cancel, the
-/// SDK's exception goes to the caller as before. An exception that <see cref="AzureErrors.TryMap"/> does not know (a bug) and a refusal of the read-only guard are thrown
-/// as they are, also when the caller cancelled. The loop that follows the skip token looks at the token before every request.
+/// SDK's exception goes to the caller as before. An exception that <see cref="AzureErrors.TryMap"/> does not map and a refusal of the read-only guard are thrown
+/// as they are, also when the caller cancelled. That is not every bug: <see cref="AzureErrors.TryMap"/> takes an <see cref="InvalidOperationException"/> or an
+/// <see cref="ArgumentException"/> for an answer that could not be read. The loop that follows the skip token looks at the token after every answer, before it reads it:
+/// a caller that cancelled gets the cancellation and not a claim about the answer, also when the answer was the last page, and no further page is asked for.
+/// The tenant lookup is shared and goes on without a caller that cancelled: a failure that happens in it after that, a refusal of the guard too, is thrown by the
+/// next call, not by this one.
 /// </para>
 /// </summary>
 internal sealed class ResourceGraphClient
@@ -84,9 +89,6 @@ internal sealed class ResourceGraphClient
 
         while (true)
         {
-            // A transport that does not look at the token must not be asked for another page once the caller has cancelled.
-            cancellationToken.ThrowIfCancellationRequested();
-
             var content = new ResourceQueryContent(query)
             {
                 Options = new ResourceQueryRequestOptions { ResultFormat = ResultFormat.ObjectArray, Top = _pageSize, SkipToken = token },
@@ -105,6 +107,10 @@ internal sealed class ResourceGraphClient
             }
 
             var result = await SendAsync(content, cancellationToken).ConfigureAwait(false);
+
+            // Once the caller has cancelled, what came back is not looked at (the caller gets the cancellation, not a claim about the answer),
+            // and no further page is asked for, also when a transport does not look at the token.
+            cancellationToken.ThrowIfCancellationRequested();
 
             ReadRows(result.Data, rows);
 

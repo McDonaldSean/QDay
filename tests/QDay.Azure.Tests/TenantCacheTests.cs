@@ -119,4 +119,19 @@ public class TenantCacheTests
 
         Assert.Empty(harness.Handler.Requests);
     }
+
+    [Fact]
+    public void A_cancelled_token_throws_at_the_call_so_that_no_lookup_is_started_for_a_caller_that_has_gone()
+    {
+        using var harness = new AzureTestHarness();
+        var cache = new TenantCache(harness.CreateClients().ArmClient);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        // The call itself throws, before a lookup can be started on the thread pool: a returned task that is cancelled would not show that.
+        var thrown = Assert.ThrowsAny<OperationCanceledException>(() => { _ = cache.GetAsync(cancelled.Token); });
+
+        Assert.Equal(cancelled.Token, thrown.CancellationToken);
+        Assert.Empty(harness.Handler.Requests);
+    }
 }
