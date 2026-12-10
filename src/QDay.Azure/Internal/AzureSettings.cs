@@ -1,0 +1,161 @@
+// Copyright (c) Sean McDonald
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Collections.ObjectModel;
+
+using Azure.Core;
+using Azure.Identity;
+
+namespace QDay.Azure.Internal;
+
+/// <summary>
+/// An immutable, validated copy of <see cref="AzureScanOptions"/>. <see cref="AzureScanOptions"/> is mutable and belongs to the caller; everything
+/// else in the provider reads this copy, so later changes to the options object have no effect. Creating it does no I/O.
+/// </summary>
+internal sealed class AzureSettings
+{
+    private AzureSettings(
+        string providerName,
+        AzureCloud cloud,
+        TokenCredential credential,
+        HttpClient? httpClient,
+        Action<AzureClientKind, ClientOptions>? configureClientOptions,
+        IReadOnlyList<AzureScanTarget> targets,
+        int maxConcurrentVaults,
+        int? resourceGraphPageSize)
+    {
+        ProviderName = providerName;
+        Cloud = cloud;
+        Credential = credential;
+        HttpClient = httpClient;
+        ConfigureClientOptions = configureClientOptions;
+        Targets = targets;
+        MaxConcurrentVaults = maxConcurrentVaults;
+        ResourceGraphPageSize = resourceGraphPageSize;
+    }
+
+    /// <summary>Gets the provider name.</summary>
+    public string ProviderName { get; }
+
+    /// <summary>Gets the cloud.</summary>
+    public AzureCloud Cloud { get; }
+
+    /// <summary>Gets the credential: the caller's, or the default credential of the cloud.</summary>
+    public TokenCredential Credential { get; }
+
+    /// <summary>Gets the HTTP client that carries the requests, if the caller gave one.</summary>
+    public HttpClient? HttpClient { get; }
+
+    /// <summary>Gets the callback that adjusts the client options, if the caller gave one.</summary>
+    public Action<AzureClientKind, ClientOptions>? ConfigureClientOptions { get; }
+
+    /// <summary>Gets the targets, without duplicates (the first occurrence is kept). It holds <see cref="AzureScanTarget.AllSubscriptions"/> when the caller gave none.</summary>
+    public IReadOnlyList<AzureScanTarget> Targets { get; }
+
+    /// <summary>Gets how many vaults are read at the same time.</summary>
+    public int MaxConcurrentVaults { get; }
+
+    /// <summary>Gets the Resource Graph page size, or <see langword="null"/> to send none.</summary>
+    public int? ResourceGraphPageSize { get; }
+
+    /// <summary>Validates <paramref name="options"/> and copies it.</summary>
+    /// <param name="options">The options to validate.</param>
+    /// <returns>The settings.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A value of <paramref name="options"/> is not valid; the message names it.</exception>
+    public static AzureSettings Create(AzureScanOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var providerName = options.ProviderName;
+        var cloud = options.Cloud;
+        var maxConcurrentVaults = options.MaxConcurrentVaults;
+        var pageSize = options.ResourceGraphPageSize;
+
+        if (string.IsNullOrWhiteSpace(providerName))
+        {
+            throw new ArgumentException("ProviderName must not be empty or white space.", nameof(options));
+        }
+
+        if (!AzureEndpoints.IsDefined(cloud))
+        {
+            throw new ArgumentException("Cloud must be one of the defined AzureCloud values.", nameof(options));
+        }
+
+        if (maxConcurrentVaults < 1)
+        {
+            throw new ArgumentException("MaxConcurrentVaults must be at least 1.", nameof(options));
+        }
+
+        if (pageSize is < 1)
+        {
+            throw new ArgumentException("ResourceGraphPageSize must be at least 1 when it is set.", nameof(options));
+        }
+
+        var targets = CopyTargets(options.Targets, cloud);
+
+        var credential = options.Credential ?? CreateDefaultCredential(cloud, options.TenantId);
+
+        return new AzureSettings(
+            providerName,
+            cloud,
+            credential,
+            options.HttpClient,
+            options.ConfigureClientOptions,
+            targets,
+            maxConcurrentVaults,
+            pageSize);
+    }
+
+    private static ReadOnlyCollection<AzureScanTarget> CopyTargets(IList<AzureScanTarget> targets, AzureCloud cloud)
+    {
+        if (targets.Count == 0)
+        {
+            return Array.AsReadOnly([AzureScanTarget.AllSubscriptions]);
+        }
+
+        var copy = new List<AzureScanTarget>(targets.Count);
+        var seen = new HashSet<AzureScanTarget>();
+        foreach (var target in targets)
+        {
+            if (target is null)
+            {
+                throw new ArgumentException("Targets must not contain null.", nameof(targets));
+            }
+
+            if (target.Kind == AzureScanTargetKind.KeyVault && !IsVaultOfCloud(target, cloud))
+            {
+                throw new ArgumentException(
+                    $"The Key Vault target {target} does not belong to the {cloud} cloud: its host must end with .{AzureEndpoints.GetVaultSuffix(cloud)}.",
+                    nameof(targets));
+            }
+
+            if (seen.Add(target))
+            {
+                copy.Add(target);
+            }
+        }
+
+        return copy.AsReadOnly();
+    }
+
+    private static bool IsVaultOfCloud(AzureScanTarget target, AzureCloud cloud)
+    {
+        const string Prefix = "https://";
+        var id = target.Id;
+        return id is not null
+            && id.StartsWith(Prefix, StringComparison.Ordinal)
+            && VaultNames.IsVaultHost(id[Prefix.Length..], cloud);
+    }
+
+    private static DefaultAzureCredential CreateDefaultCredential(AzureCloud cloud, string? tenantId)
+    {
+        var credentialOptions = new DefaultAzureCredentialOptions { AuthorityHost = AzureEndpoints.GetAuthorityHost(cloud) };
+        if (tenantId is not null)
+        {
+            credentialOptions.TenantId = tenantId;
+        }
+
+        return new DefaultAzureCredential(credentialOptions);
+    }
+}
