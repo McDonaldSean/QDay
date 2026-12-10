@@ -2,15 +2,40 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Reflection;
+using System.Text.Json;
 
 namespace QDay.Azure.Tests;
 
 public class ArchitectureTests
 {
-    private static readonly Assembly Subject = Assembly.Load("QDay.Azure");
+    private const string LibraryName = "QDay.Azure";
 
-    private static string[] ReferencedNames() =>
-        [.. Subject.GetReferencedAssemblies().Select(a => a.Name ?? string.Empty)];
+    private static readonly Assembly Subject = Assembly.Load(LibraryName);
+
+    // Reads what the build recorded as the library's dependencies. Unlike Assembly.GetReferencedAssemblies(),
+    // this also lists a package or project that is declared but never used by the compiled code.
+    private static string[] DeclaredDependencies()
+    {
+        var testAssemblyName = typeof(ArchitectureTests).Assembly.GetName().Name;
+        var path = Path.Combine(AppContext.BaseDirectory, testAssemblyName + ".deps.json");
+        using var stream = File.OpenRead(path);
+        using var document = JsonDocument.Parse(stream);
+
+        foreach (var target in document.RootElement.GetProperty("targets").EnumerateObject())
+        {
+            foreach (var library in target.Value.EnumerateObject())
+            {
+                if (library.Name.StartsWith(LibraryName + "/", StringComparison.Ordinal))
+                {
+                    return library.Value.TryGetProperty("dependencies", out var dependencies)
+                        ? [.. dependencies.EnumerateObject().Select(d => d.Name)]
+                        : [];
+                }
+            }
+        }
+
+        throw new InvalidOperationException($"{LibraryName} is not listed in {path}.");
+    }
 
     private static bool StartsWithAny(string name, params string[] prefixes) =>
         prefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal));
@@ -26,9 +51,14 @@ public class ArchitectureTests
     }
 
     [Fact]
-    public void Does_not_reference_reporting_or_aws()
+    public void Does_not_depend_on_reporting_or_aws()
     {
-        var offending = ReferencedNames()
+        var dependencies = DeclaredDependencies();
+
+        // Guards against reading nothing: the Azure provider depends on QDay.Core.
+        Assert.Contains("QDay.Core", dependencies);
+
+        var offending = dependencies
             .Where(n => StartsWithAny(n, "QDay.Reporting", "AWSSDK", "Amazon."))
             .ToArray();
 
