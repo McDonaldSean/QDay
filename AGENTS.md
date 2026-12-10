@@ -81,6 +81,8 @@ All four must pass with zero warnings before a change is committed.
 - `src/QDay.ServiceDefaults`, `src/QDay.AppHost`: Aspire local orchestration.
 - `src/QDay.MockAzure`: mock server replaying recorded ARM, Resource Graph and Key Vault
   responses.
+- `samples/`: small runnable programs that show the library API, described in
+  `samples/README.md`.
 - `tests/`: one xUnit v3 project per source project, plus shared fixtures.
 - `eng/sandbox`: scripts that create and remove the Azure validation sandbox.
 - `docs/`: user-facing documentation, including `docs/scoring.md`.
