@@ -109,6 +109,7 @@ public class ReportModelTests
         Assert.NotEmpty(ReportWriters.All);
         Assert.Equal(ReportWriters.All.Count, ReportWriters.All.Select(w => w.Format).Distinct(StringComparer.Ordinal).Count());
         Assert.Single(ReportWriters.All, w => w is CsvReportWriter);
+        Assert.Single(ReportWriters.All, w => w is MarkdownReportWriter);
         Assert.All(ReportWriters.All, w => Assert.Same(w, ReportWriters.Find(w.Format)));
     }
 }

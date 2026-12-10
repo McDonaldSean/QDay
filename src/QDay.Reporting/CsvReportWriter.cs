@@ -17,8 +17,8 @@ namespace QDay.Reporting;
 /// a tab or a carriage return as a formula. The values come from certificates and resource names that someone else may control. So
 /// such a value is written with a single quote in front of it, and a program that parses the file must expect that quote. A value
 /// that needs it is also quoted as RFC 4180 asks. An unpaired surrogate in a value is written as U+FFFD. No value is changed in any
-/// other way, shortened or dropped. The file is data for programs, so it keeps every character, including those that are
-/// invisible by default.
+/// other way, shortened or dropped. The file is data for programs, so unlike the Markdown report it keeps every character,
+/// including those that are invisible by default.
 /// </remarks>
 public sealed class CsvReportWriter : ReportWriter
 {
