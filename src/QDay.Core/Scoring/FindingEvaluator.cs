@@ -288,7 +288,9 @@ public sealed class FindingEvaluator
                 Id = id,
                 RuleId = rule.Id,
                 Title = $"{rule.Title}: {asset.Name}",
-                Description = $"'{asset.Name}' uses {algorithmName} for {roleText}, which {SafetyText(safety)}.",
+                Description = noAlgorithm
+                    ? $"No algorithm of '{asset.Name}' is known, so its quantum safety is unknown."
+                    : $"'{asset.Name}' uses {algorithmName} for {roleText}, which {SafetyText(safety)}.",
                 AssetId = asset.Id,
                 Algorithm = use,
                 Safety = safety,

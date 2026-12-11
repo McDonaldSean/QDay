@@ -203,6 +203,7 @@ public class FindingEvaluatorTests
         Assert.Equal(QuantumSafety.Unknown, asset.Safety);
         Assert.Equal("QDAY2003", finding.RuleId);
         Assert.Equal("QDAY2003/key-1/Unknown/unknown", finding.Id);
+        Assert.Equal($"No algorithm of '{asset.Name}' is known, so its quantum safety is unknown.", finding.Description);
         Assert.Equal(QuantumSafety.Unknown, finding.Safety);
         Assert.Equal(AlgorithmRole.Unknown, finding.Algorithm.Role);
         Assert.Equal("unknown", finding.Algorithm.Algorithm.Name);
