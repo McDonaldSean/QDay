@@ -229,7 +229,7 @@ internal static class HtmlFixedDocument
         </div>
         <div class="rule" id="rule-QDAY1002">
         <h3>Quantum-vulnerable certificate signature <span class="id">QDAY1002</span></h3>
-        <p>The issuer signed the certificate with an algorithm that a large quantum computer can break, while the key of the certificate itself is not vulnerable. Whoever recovers the private key of the issuer can forge certificates that chain to the same issuer.</p>
+        <p>The issuer signed the certificate with an algorithm that a large quantum computer can break, while the key of the certificate itself was not found vulnerable. Whoever recovers the private key of the issuer can forge certificates that chain to the same issuer.</p>
         <p><strong>What to do.</strong> The signature comes from the issuing certificate authority. Ask the issuer for a certificate chain that is signed with a post-quantum or hybrid algorithm, or move to an issuer that offers one, and have the certificate reissued.</p>
         </div>
         <div class="rule" id="rule-QDAY1003">

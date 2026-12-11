@@ -48,7 +48,7 @@ internal static class SarifFixedDocument
                 "text": "Quantum-vulnerable certificate signature"
               },
               "fullDescription": {
-                "text": "The issuer signed the certificate with an algorithm that a large quantum computer can break, while the key of the certificate itself is not vulnerable. Whoever recovers the private key of the issuer can forge certificates that chain to the same issuer."
+                "text": "The issuer signed the certificate with an algorithm that a large quantum computer can break, while the key of the certificate itself was not found vulnerable. Whoever recovers the private key of the issuer can forge certificates that chain to the same issuer."
               },
               "help": {
                 "text": "The signature comes from the issuing certificate authority. Ask the issuer for a certificate chain that is signed with a post-quantum or hybrid algorithm, or move to an issuer that offers one, and have the certificate reissued."
