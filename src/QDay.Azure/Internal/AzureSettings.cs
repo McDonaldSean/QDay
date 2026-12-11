@@ -144,7 +144,19 @@ internal sealed class AzureSettings
             && VaultNames.IsVaultHost(id[Prefix.Length..], environment);
     }
 
-    private static DefaultAzureCredential CreateDefaultCredential(ResolvedEnvironment environment, string? tenantId, string paramName)
+    private static DefaultAzureCredential CreateDefaultCredential(ResolvedEnvironment environment, string? tenantId, string paramName) =>
+        new(CreateDefaultCredentialOptions(environment, tenantId, paramName));
+
+    /// <summary>
+    /// Builds the options of the default credential: the sign-in authority of the environment and, when one is given, the tenant. It is a method of its own so that a test can see
+    /// what the credential is created with; the credential itself does not show it.
+    /// </summary>
+    /// <param name="environment">The environment. It must be one of the built-in ones, because only for those is the sign-in authority known.</param>
+    /// <param name="tenantId">The tenant to sign in to, or <see langword="null"/> for the default of the credential.</param>
+    /// <param name="paramName">The parameter name for the exception.</param>
+    /// <returns>The options.</returns>
+    /// <exception cref="ArgumentException">The environment is not one of the built-in ones.</exception>
+    internal static DefaultAzureCredentialOptions CreateDefaultCredentialOptions(ResolvedEnvironment environment, string? tenantId, string paramName)
     {
         // The sign-in authority belongs to the credential, as it does in the SDK: QDay knows it only for the three built-in environments.
         if (environment.AuthorityHost is null)
@@ -160,6 +172,6 @@ internal sealed class AzureSettings
             credentialOptions.TenantId = tenantId;
         }
 
-        return new DefaultAzureCredential(credentialOptions);
+        return credentialOptions;
     }
 }
