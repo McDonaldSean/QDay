@@ -31,8 +31,18 @@ What it scans today:
 | Azure | Key Vault certificates | The public key and the signature algorithm of each certificate |
 | Azure | Key Vault keys | The key type, its size or curve, and what the key is allowed to do |
 
-Not scanned yet: other Azure services, certificates stored as Key Vault secrets, TLS settings,
-and other clouds. AWS is planned.
+What QDay does not look at yet, so that a clean result is not read as more than it is:
+
+- Vaults that the credential may not read. Azure lists only the vaults the caller has read
+  access to, and nothing says that another one is missing.
+- Keys in a Managed HSM. Only Key Vaults are scanned.
+- Other Azure services, TLS settings, and other clouds. AWS is planned.
+- Certificates and keys that are stored as Key Vault secrets (PEM or PFX files).
+- Older versions of a certificate or key, certificates that are still pending, and deleted
+  items. The current version of each certificate and key is read.
+- The certificates of the issuers. The verdict of a certificate covers its own key and the
+  signature on it, not the chain above it.
+- Symmetric keys. A key that is neither RSA nor elliptic curve is reported as Unknown.
 
 ## It only reads
 
@@ -126,7 +136,36 @@ What you get back:
 - `Safety` is the reason: `Vulnerable`, `Unknown`, `Weakened`, `Transitional` or `Safe`. An
   algorithm QDay does not recognise is `Unknown`, and it is never called safe.
 - `Findings`, `Score` and `Priority` say what to migrate first.
-  [docs/scoring.md](docs/scoring.md) explains how they are worked out.
+  [docs/scoring.md](docs/scoring.md) explains how they are worked out. An item that is safe
+  has no finding and no priority.
+
+### A whole scan, with a report
+
+`AzureKeyVaultScanner` answers questions about one vault at a time. To scan subscriptions,
+management groups or vaults in one run and write a report, use the scan engine. It is what the
+`qday` command uses.
+
+```csharp
+using Azure.Identity;
+
+using QDay.Azure;
+using QDay.Core.Scanning;
+using QDay.Reporting;
+
+var options = new AzureScanOptions { Credential = new DefaultAzureCredential() };
+options.Targets.Add(AzureScanTarget.Subscription(subscriptionId));
+
+var engine = new ScanEngine([new AzureScanProvider(options)]);
+var result = await engine.RunAsync();
+
+Console.WriteLine($"{result.Status}: {result.Findings.Count} findings in {result.Assets.Count} assets");
+
+await using var file = File.Create("qday-report.sarif");
+await ReportWriters.Find("sarif")!.WriteAsync(new ScanReport(result, "1.0"), file);
+```
+
+`ReportWriters.Find` takes `cbom`, `sarif`, `md`, `html` or `csv`. The result also says what
+could not be read, and its status is `Complete` only when nothing was skipped.
 
 Also there when you need it:
 
