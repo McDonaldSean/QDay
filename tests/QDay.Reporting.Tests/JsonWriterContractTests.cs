@@ -121,6 +121,19 @@ public abstract class JsonWriterContractTests
     }
 
     [Fact]
+    public async Task A_cancellation_inside_the_last_write_is_noticed_the_call_is_cancelled_and_the_report_in_the_stream_is_complete()
+    {
+        var (stream, expected, thrown) = await WriteWithCancellationInTheLastWriteAsync(CreateWriter(), LargeReport(2000));
+
+        // What a JSON writer does today (the text writers complete instead): it looks at the token once more after its last write, so the
+        // call is cancelled and the stream is not flushed. The bytes that were written are the whole report.
+        Assert.IsAssignableFrom<OperationCanceledException>(thrown);
+        Assert.True(stream.WriteCalls > 1);
+        Assert.Equal(expected, stream.Bytes);
+        Assert.Equal(0, stream.FlushCalls);
+    }
+
+    [Fact]
     public async Task A_flush_that_never_completes_does_not_hold_up_a_call_cancelled_in_the_middle()
     {
         using var cts = new CancellationTokenSource();

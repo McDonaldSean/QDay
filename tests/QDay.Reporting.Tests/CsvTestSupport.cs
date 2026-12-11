@@ -74,6 +74,66 @@ internal static class CsvTestSupport
         Certificate = certificate,
     };
 
+    /// <summary>
+    /// An asset with one algorithm use for each of the given safeties, the first as a public key and the others as signatures. A value that is
+    /// not a member of <see cref="QuantumSafety"/> can be given. No safety at all gives an asset without algorithms.
+    /// </summary>
+    public static CryptoAsset AssetWithSafety(string id, params QuantumSafety[] safeties) => Asset(id) with
+    {
+        Algorithms =
+        [
+            .. safeties.Select((safety, i) => new AlgorithmUse
+            {
+                Algorithm = CycloneDxTestSupport.Make("algorithm-" + i, AlgorithmFamily.Unknown, safety),
+                Role = i == 0 ? AlgorithmRole.PublicKey : AlgorithmRole.Signature,
+            }),
+        ],
+    };
+
+    public static QuantumSafety SafetyOf(string letter) => letter switch
+    {
+        "S" => QuantumSafety.Safe,
+        "V" => QuantumSafety.Vulnerable,
+        "U" => QuantumSafety.Unknown,
+        "W" => QuantumSafety.Weakened,
+        "T" => QuantumSafety.Transitional,
+        _ => (QuantumSafety)99,
+    };
+
+    // The assets of a result in a short form: assets are separated by a comma, the algorithms of one asset by a plus sign. S is Safe, V
+    // Vulnerable, U Unknown, W Weakened, T Transitional, X a value that is not a member of the enum and N an asset without algorithms.
+    public static CryptoAsset[] AssetsOf(string code) =>
+        code.Length == 0
+            ? []
+            : [.. code.Split(',').Select((asset, i) => AssetWithSafety("a" + i, asset == "N" ? [] : [.. asset.Split('+').Select(SafetyOf)]))];
+
+    /// <summary>
+    /// Writes a report with a stream that cancels the token of the call inside its last write and ignores the token itself. Returns the stream
+    /// and the bytes that the same writer writes without a cancellation, and says whether the call completed.
+    /// </summary>
+    public static async Task<(RecordingStream Stream, byte[] Expected, Exception? Thrown)> WriteWithCancellationInTheLastWriteAsync(ReportWriter writer, ScanReport report)
+    {
+        var baseline = new RecordingStream();
+        await writer.WriteAsync(report, baseline, TestContext.Current.CancellationToken);
+        Assert.True(baseline.WriteCalls > 0);
+        using var cts = new CancellationTokenSource();
+        var stream = new RecordingStream { CancelSource = cts, CancelOnWrite = baseline.WriteCalls };
+
+        Exception? thrown = null;
+        try
+        {
+            await writer.WriteAsync(report, stream, cts.Token);
+        }
+        catch (Exception exception)
+        {
+            thrown = exception;
+        }
+
+        Assert.True(cts.IsCancellationRequested, "The stream did not cancel the token.");
+        Assert.Equal(baseline.WriteCalls, stream.WriteCalls);
+        return (stream, baseline.Bytes, thrown);
+    }
+
     public static Finding Finding(string assetId, string ruleId = "QDAY1001", int score = 80, string title = "Title") => new()
     {
         Id = ruleId + "/" + assetId,
@@ -217,10 +277,19 @@ internal static class CsvTestSupport
         public void Dispose() => CultureInfo.CurrentCulture = _previous;
     }
 
-    /// <summary>A stream that records writes, flushes, seeks and disposal.</summary>
+    /// <summary>
+    /// A stream that records writes, flushes, seeks and disposal. It can cancel a token source in its n-th write (<see cref="CancelOnWrite"/>);
+    /// it never looks at the token it is given.
+    /// </summary>
     public sealed class RecordingStream : Stream
     {
         private readonly MemoryStream _inner = new();
+
+        /// <summary>Gets the token source that is cancelled in the write with the number <see cref="CancelOnWrite"/>, if there is one.</summary>
+        public CancellationTokenSource? CancelSource { get; init; }
+
+        /// <summary>Gets the number of the write (the first is 1) in which <see cref="CancelSource"/> is cancelled.</summary>
+        public int CancelOnWrite { get; init; }
 
         public int WriteCalls { get; private set; }
 
@@ -297,6 +366,7 @@ internal static class CsvTestSupport
             FlushesAfterLastWrite = 0;
             MaxWriteLength = Math.Max(MaxWriteLength, count);
             _inner.Write(buffer, offset, count);
+            CancelIfDue();
         }
 
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
@@ -305,7 +375,16 @@ internal static class CsvTestSupport
             FlushesAfterLastWrite = 0;
             MaxWriteLength = Math.Max(MaxWriteLength, buffer.Length);
             _inner.Write(buffer.Span);
+            CancelIfDue();
             return ValueTask.CompletedTask;
+        }
+
+        private void CancelIfDue()
+        {
+            if (CancelSource is not null && WriteCalls == CancelOnWrite)
+            {
+                CancelSource.Cancel();
+            }
         }
 
         protected override void Dispose(bool disposing)

@@ -155,8 +155,6 @@ public sealed class MarkdownReportWriter : ReportWriter
         _ => "Unknown",
     };
 
-    private static string ValidUntil(CryptoAsset? asset) => asset?.Certificate is { } certificate ? Day(certificate.NotAfter) : Missing;
-
     private static string AssetName(CryptoAsset? asset) => asset is null ? Missing : Cell(asset.Name);
 
     private static string ResourceCell(Finding finding, CryptoAsset? asset) => Cell(asset is null ? finding.AssetId : asset.Location.ResourceId);
@@ -214,7 +212,7 @@ public sealed class MarkdownReportWriter : ReportWriter
         await lines.PartAsync().ConfigureAwait(false);
         await lines.LineAsync("## Summary").ConfigureAwait(false);
         await lines.LineAsync(string.Empty).ConfigureAwait(false);
-        await lines.LineAsync("- Assets found: " + Number(result.Assets.Count)).ConfigureAwait(false);
+        await lines.LineAsync("- Quantum-safe assets: " + Number(ScanFacts.QuantumSafeAssets(result)) + " of " + Number(result.Assets.Count)).ConfigureAwait(false);
         await lines.LineAsync(
             "- Findings: " + Number(result.Findings.Count) + " (" + Number(critical) + " critical, " + Number(high) + " high, " + Number(medium)
             + " medium, " + Number(low) + " low, " + Number(info) + " informational)").ConfigureAwait(false);
@@ -242,15 +240,15 @@ public sealed class MarkdownReportWriter : ReportWriter
         await lines.LineAsync(string.Empty).ConfigureAwait(false);
         await lines.LineAsync(ShortlistSentence(shown, findings.Count)).ConfigureAwait(false);
         await lines.LineAsync(string.Empty).ConfigureAwait(false);
-        await lines.LineAsync("| # | Priority | Score | Asset | Algorithm | Valid until | Resource |").ConfigureAwait(false);
-        await lines.LineAsync("| ---: | --- | ---: | --- | --- | --- | --- |").ConfigureAwait(false);
+        await lines.LineAsync("| # | Priority | Score | Asset | Algorithm | Resource |").ConfigureAwait(false);
+        await lines.LineAsync("| ---: | --- | ---: | --- | --- | --- |").ConfigureAwait(false);
         for (var i = 0; i < shown; i++)
         {
             var finding = findings[i];
             var asset = report.FindAsset(finding.AssetId);
             await lines.LineAsync(
                 "| " + Number(i + 1) + " | " + ReportText.EnumText(finding.Priority) + " | " + Number(finding.Score) + " | " + AssetName(asset) + " | "
-                + Cell(finding.Algorithm.Algorithm.Name) + " | " + ValidUntil(asset) + " | " + ResourceCell(finding, asset) + " |").ConfigureAwait(false);
+                + Cell(finding.Algorithm.Algorithm.Name) + " | " + ResourceCell(finding, asset) + " |").ConfigureAwait(false);
         }
     }
 
@@ -309,8 +307,8 @@ public sealed class MarkdownReportWriter : ReportWriter
         await lines.PartAsync().ConfigureAwait(false);
         await lines.LineAsync("## All findings").ConfigureAwait(false);
         await lines.LineAsync(string.Empty).ConfigureAwait(false);
-        await lines.LineAsync("| # | Priority | Score | Rule | Asset | Algorithm | Exposure | Valid until | Resource |").ConfigureAwait(false);
-        await lines.LineAsync("| ---: | --- | ---: | --- | --- | --- | --- | --- | --- |").ConfigureAwait(false);
+        await lines.LineAsync("| # | Priority | Score | Rule | Asset | Algorithm | Exposure | Resource |").ConfigureAwait(false);
+        await lines.LineAsync("| ---: | --- | ---: | --- | --- | --- | --- | --- |").ConfigureAwait(false);
         var number = 0;
         foreach (var finding in report.Result.Findings)
         {
@@ -318,8 +316,8 @@ public sealed class MarkdownReportWriter : ReportWriter
             var asset = report.FindAsset(finding.AssetId);
             await lines.LineAsync(
                 "| " + Number(number) + " | " + ReportText.EnumText(finding.Priority) + " | " + Number(finding.Score) + " | " + Cell(finding.RuleId) + " | "
-                + AssetName(asset) + " | " + Cell(finding.Algorithm.Algorithm.Name) + " | " + ReportText.EnumText(finding.Exposure) + " | " + ValidUntil(asset)
-                + " | " + ResourceCell(finding, asset) + " |").ConfigureAwait(false);
+                + AssetName(asset) + " | " + Cell(finding.Algorithm.Algorithm.Name) + " | " + ReportText.EnumText(finding.Exposure) + " | "
+                + ResourceCell(finding, asset) + " |").ConfigureAwait(false);
         }
     }
 

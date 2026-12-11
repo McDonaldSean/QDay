@@ -49,11 +49,11 @@ public class MissingAssetIdTests
     {
         var text = await WriteTextAsync(ReportWithNullAssetId());
 
-        Assert.Contains("| 1 | High | 80 | - | `RSA-2048` | - | - |\n", text, StringComparison.Ordinal);
-        Assert.Contains("| 1 | High | 80 | `QDAY1001` | - | `RSA-2048` | Authentication | - | - |\n", text, StringComparison.Ordinal);
+        Assert.Contains("| 1 | High | 80 | - | `RSA-2048` | - |\n", text, StringComparison.Ordinal);
+        Assert.Contains("| 1 | High | 80 | `QDAY1001` | - | `RSA-2048` | Authentication | - |\n", text, StringComparison.Ordinal);
         Assert.Contains("### 1. -\n", text, StringComparison.Ordinal);
         Assert.Contains("- Resource: -\n", text, StringComparison.Ordinal);
-        Assert.Contains("| 2 | High | 80 | - | `RSA-2048` | - | `ghost` |\n", text, StringComparison.Ordinal);
+        Assert.Contains("| 2 | High | 80 | - | `RSA-2048` | `ghost` |\n", text, StringComparison.Ordinal);
         Assert.Equal('\n', text[^1]);
         Assert.Contains("## How to read this report\n", text, StringComparison.Ordinal);
     }

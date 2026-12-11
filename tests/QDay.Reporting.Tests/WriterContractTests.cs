@@ -221,6 +221,20 @@ public class WriterContractTests
     }
 
     [Fact]
+    public async Task A_cancellation_inside_the_last_write_may_come_too_late_and_the_call_then_completes_with_the_whole_report()
+    {
+        var (stream, expected, thrown) = await WriteWithCancellationInTheLastWriteAsync(new CsvReportWriter(), LargeReport(5000));
+
+        // The stream ignores the token, so only the writer could notice the cancellation, and after the last write it has nothing left to
+        // write: the call succeeds, the report is complete and the stream was flushed once, after the last write.
+        Assert.Null(thrown);
+        Assert.True(stream.WriteCalls > 1);
+        Assert.Equal(expected, stream.Bytes);
+        Assert.Equal(1, stream.FlushCalls);
+        Assert.Equal(1, stream.FlushesAfterLastWrite);
+    }
+
+    [Fact]
     public async Task No_single_write_to_the_stream_is_larger_than_64_kb()
     {
         var stream = new RecordingStream();

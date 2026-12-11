@@ -101,7 +101,7 @@ public class MarkdownWriterContractTests
         Assert.Contains("| -3 | `f` | `r` |", text, StringComparison.Ordinal);
         Assert.Contains("- Algorithm: `RSA-2048`, used as -2; -3\n", text, StringComparison.Ordinal);
         Assert.Contains("- Exposure: -4. Who can fix it: -5.\n", text, StringComparison.Ordinal);
-        Assert.Contains("| `RSA-2048` | -4 | - |", text, StringComparison.Ordinal);
+        Assert.Contains("| `RSA-2048` | -4 | `", text, StringComparison.Ordinal);
         Assert.Contains("| -6 | `AuthorizationFailed` |", text, StringComparison.Ordinal);
         Assert.Contains("| -7 | `SubscriptionNotFound` |", text, StringComparison.Ordinal);
         Assert.Contains("| `azure.keyvault` | -8 |", text, StringComparison.Ordinal);
@@ -130,6 +130,20 @@ public class MarkdownWriterContractTests
 
         Assert.True(stream.WriteCalls > 1);
         Assert.InRange(stream.MaxWriteLength, 1, 64 * 1024);
+    }
+
+    [Fact]
+    public async Task A_cancellation_inside_the_last_write_may_come_too_late_and_the_call_then_completes_with_the_whole_report()
+    {
+        var (stream, expected, thrown) = await WriteWithCancellationInTheLastWriteAsync(new MarkdownReportWriter(), LargeMarkdownReport(3000));
+
+        // The stream ignores the token, so only the writer could notice the cancellation, and after the last write it has nothing left to
+        // write: the call succeeds, the report is complete and the stream was flushed once, after the last write.
+        Assert.Null(thrown);
+        Assert.True(stream.WriteCalls > 1);
+        Assert.Equal(expected, stream.Bytes);
+        Assert.Equal(1, stream.FlushCalls);
+        Assert.Equal(1, stream.FlushesAfterLastWrite);
     }
 
     [Fact]
@@ -215,7 +229,7 @@ public class MarkdownWriterContractTests
     }
 
     [Fact]
-    public void Find_gives_the_markdown_writer_for_md_in_any_case_and_all_is_cyclonedx_then_sarif_then_markdown_then_csv()
+    public void Find_gives_the_markdown_writer_for_md_in_any_case_and_all_is_cyclonedx_then_sarif_then_markdown_then_html_then_csv()
     {
         Assert.IsType<MarkdownReportWriter>(ReportWriters.Find("md"));
         Assert.IsType<MarkdownReportWriter>(ReportWriters.Find("MD"));
@@ -224,7 +238,7 @@ public class MarkdownWriterContractTests
             Assert.IsType<MarkdownReportWriter>(ReportWriters.Find("Md"));
         }
 
-        Assert.Collection(ReportWriters.All, w => Assert.IsType<CycloneDxReportWriter>(w), w => Assert.IsType<SarifReportWriter>(w), w => Assert.IsType<MarkdownReportWriter>(w), w => Assert.IsType<CsvReportWriter>(w));
+        Assert.Collection(ReportWriters.All, w => Assert.IsType<CycloneDxReportWriter>(w), w => Assert.IsType<SarifReportWriter>(w), w => Assert.IsType<MarkdownReportWriter>(w), w => Assert.IsType<HtmlReportWriter>(w), w => Assert.IsType<CsvReportWriter>(w));
         Assert.Same(ReportWriters.All[2], ReportWriters.Find("md"));
     }
 

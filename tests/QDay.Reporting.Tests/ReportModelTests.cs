@@ -110,6 +110,7 @@ public class ReportModelTests
         Assert.Equal(ReportWriters.All.Count, ReportWriters.All.Select(w => w.Format).Distinct(StringComparer.Ordinal).Count());
         Assert.Single(ReportWriters.All, w => w is CsvReportWriter);
         Assert.Single(ReportWriters.All, w => w is MarkdownReportWriter);
+        Assert.Single(ReportWriters.All, w => w is HtmlReportWriter);
         Assert.Single(ReportWriters.All, w => w is SarifReportWriter);
         Assert.Single(ReportWriters.All, w => w is CycloneDxReportWriter);
         Assert.All(ReportWriters.All, w => Assert.Same(w, ReportWriters.Find(w.Format)));

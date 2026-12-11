@@ -3,6 +3,7 @@
 
 using System.Text;
 
+using QDay.Core.Algorithms;
 using QDay.Core.Model;
 
 using static QDay.Reporting.Tests.CsvTestSupport;
@@ -37,7 +38,7 @@ public class MarkdownReportWriterTests
             "",
             "## Summary",
             "",
-            "- Assets found: 2",
+            "- Quantum-safe assets: 1 of 3",
             "- Findings: 3 (1 critical, 0 high, 1 medium, 1 low, 0 informational)",
             "- Exposure: 1 confidentiality, 1 authentication, 1 unknown",
             "- Who can fix it: 1 customer-controlled, 1 provider-controlled, 1 unknown",
@@ -48,11 +49,11 @@ public class MarkdownReportWriterTests
             "",
             "All 3 findings, highest-ranked first.",
             "",
-            "| # | Priority | Score | Asset | Algorithm | Valid until | Resource |",
-            "| ---: | --- | ---: | --- | --- | --- | --- |",
-            "| 1 | Critical | 80 | `web-cert` | `RSA-2048` | 2031-03-04 | `/res/a1` |",
-            "| 2 | Medium | 55 | `api-cert` | `RSA-2048` | 2026-07-08 | `/res/a2` |",
-            "| 3 | Low | 10 | - | `RSA-2048` | - | `ghost` |",
+            "| # | Priority | Score | Asset | Algorithm | Resource |",
+            "| ---: | --- | ---: | --- | --- | --- |",
+            "| 1 | Critical | 80 | `web-cert` | `RSA-2048` | `/res/a1` |",
+            "| 2 | Medium | 55 | `api-cert` | `RSA-2048` | `/res/a2` |",
+            "| 3 | Low | 10 | - | `RSA-2048` | `ghost` |",
             "",
             "## Details of the top findings",
             "",
@@ -94,11 +95,11 @@ public class MarkdownReportWriterTests
             "",
             "## All findings",
             "",
-            "| # | Priority | Score | Rule | Asset | Algorithm | Exposure | Valid until | Resource |",
-            "| ---: | --- | ---: | --- | --- | --- | --- | --- | --- |",
-            "| 1 | Critical | 80 | `QDAY1001` | `web-cert` | `RSA-2048` | Authentication | 2031-03-04 | `/res/a1` |",
-            "| 2 | Medium | 55 | `QDAY1002` | `api-cert` | `RSA-2048` | Confidentiality | 2026-07-08 | `/res/a2` |",
-            "| 3 | Low | 10 | `QDAY1003` | - | `RSA-2048` | Unknown | - | `ghost` |",
+            "| # | Priority | Score | Rule | Asset | Algorithm | Exposure | Resource |",
+            "| ---: | --- | ---: | --- | --- | --- | --- | --- |",
+            "| 1 | Critical | 80 | `QDAY1001` | `web-cert` | `RSA-2048` | Authentication | `/res/a1` |",
+            "| 2 | Medium | 55 | `QDAY1002` | `api-cert` | `RSA-2048` | Confidentiality | `/res/a2` |",
+            "| 3 | Low | 10 | `QDAY1003` | - | `RSA-2048` | Unknown | `ghost` |",
             "",
             "## Not read",
             "",
@@ -140,6 +141,22 @@ public class MarkdownReportWriterTests
     }
 
     [Fact]
+    public async Task The_two_tables_of_findings_have_these_columns_and_none_of_them_is_the_day_a_certificate_ends()
+    {
+        var text = await WriteTextAsync(FixedReport());
+
+        var headers = text.Split('\n').Where(line => line.StartsWith("| # |", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(
+            [
+                "| # | Priority | Score | Asset | Algorithm | Resource |",
+                "| # | Priority | Score | Rule | Asset | Algorithm | Exposure | Resource |",
+            ],
+            headers);
+        Assert.DoesNotContain("Valid until", text, StringComparison.Ordinal);
+        Assert.Contains("valid 2025-01-02 to 2031-03-04", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_empty_result_has_the_title_the_status_the_summary_with_zeros_and_the_last_part()
     {
         var text = await WriteTextAsync(Report(Result()));
@@ -148,10 +165,61 @@ public class MarkdownReportWriterTests
         Assert.Equal(["# QDay report", "## Summary", "## How to read this report"], headings);
         Assert.Contains("Written by `QDay` `1.2.3`. Scan finished 2030-01-01 00:01 UTC. Status: **Complete**.\n", text, StringComparison.Ordinal);
         Assert.Contains(
-            "- Assets found: 0\n- Findings: 0 (0 critical, 0 high, 0 medium, 0 low, 0 informational)\n- Exposure: 0 confidentiality, 0 authentication, 0 unknown\n"
+            "- Quantum-safe assets: 0 of 0\n- Findings: 0 (0 critical, 0 high, 0 medium, 0 low, 0 informational)\n- Exposure: 0 confidentiality, 0 authentication, 0 unknown\n"
             + "- Who can fix it: 0 customer-controlled, 0 provider-controlled, 0 unknown\n- Scopes scanned: 0\n- Not read: 0 resources, 0 targets\n",
             text,
             StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("", "0 of 0")]
+    [InlineData("S", "1 of 1")]
+    [InlineData("S,S,S", "3 of 3")]
+    [InlineData("V", "0 of 1")]
+    [InlineData("V,U,W", "0 of 3")]
+    [InlineData("S,V", "1 of 2")]
+    [InlineData("S,V,S,V,V", "2 of 5")]
+    [InlineData("T", "0 of 1")]
+    [InlineData("N", "0 of 1")]
+    [InlineData("X", "0 of 1")]
+    [InlineData("S,N", "1 of 2")]
+    [InlineData("S+V", "0 of 1")]
+    [InlineData("V+S", "0 of 1")]
+    [InlineData("S+S", "1 of 1")]
+    public async Task The_first_item_of_the_summary_is_the_number_of_assets_that_are_quantum_safe_out_of_all_assets(string assets, string numbers)
+    {
+        var text = await WriteTextAsync(Report(Result(AssetsOf(assets))));
+
+        Assert.Contains("## Summary\n\n- Quantum-safe assets: " + numbers + "\n- Findings: ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Assets found", text, StringComparison.Ordinal);
+        Assert.Equal(1, text.Split('\n').Count(l => l.StartsWith("- Quantum-safe assets: ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task The_verdict_comes_from_the_assets_and_not_from_the_findings()
+    {
+        var unsafeWithoutFinding = await WriteTextAsync(Report(Result([AssetWithSafety("a", QuantumSafety.Vulnerable)])));
+        var safeWithFinding = await WriteTextAsync(Report(Result([AssetWithSafety("a", QuantumSafety.Safe)], [Finding("a"), Finding("a")])));
+        var unsafeWithFinding = await WriteTextAsync(Report(Result([AssetWithSafety("a", QuantumSafety.Vulnerable)], [Finding("a")])));
+        var missingAsset = await WriteTextAsync(Report(Result([AssetWithSafety("a", QuantumSafety.Safe)], [Finding("ghost")])));
+
+        Assert.Contains("- Quantum-safe assets: 0 of 1\n- Findings: 0 ", unsafeWithoutFinding, StringComparison.Ordinal);
+        Assert.Contains("- Quantum-safe assets: 1 of 1\n- Findings: 2 ", safeWithFinding, StringComparison.Ordinal);
+        Assert.Contains("- Quantum-safe assets: 0 of 1\n- Findings: 1 ", unsafeWithFinding, StringComparison.Ordinal);
+        Assert.Contains("- Quantum-safe assets: 1 of 1\n- Findings: 1 ", missingAsset, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_numbers_of_the_verdict_have_no_group_separator_under_any_culture()
+    {
+        var assets = Enumerable.Range(0, 1234).Select(i => AssetWithSafety("a" + i, i < 1000 ? QuantumSafety.Safe : QuantumSafety.Vulnerable)).ToArray();
+        string text;
+        using (Culture("de-DE"))
+        {
+            text = await WriteTextAsync(Report(Result(assets)));
+        }
+
+        Assert.Contains("- Quantum-safe assets: 1000 of 1234\n", text, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -197,7 +265,7 @@ public class MarkdownReportWriterTests
     {
         var text = await WriteTextAsync(LargeMarkdownReport(3));
 
-        Assert.Contains("| 1 | High | 80 | `cert` | `RSA-2048` | 2035-06-07 | `/res/a` |\n| 2 | High | 79 |", text, StringComparison.Ordinal);
+        Assert.Contains("| 1 | High | 80 | `cert` | `RSA-2048` | `/res/a` |\n| 2 | High | 79 |", text, StringComparison.Ordinal);
         Assert.True(text.IndexOf("- Finding: `QDAY0000`", StringComparison.Ordinal) < text.IndexOf("- Finding: `QDAY0001`", StringComparison.Ordinal));
     }
 
