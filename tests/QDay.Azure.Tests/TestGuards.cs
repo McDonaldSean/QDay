@@ -11,18 +11,6 @@ internal static class TestGuards
     /// <summary>The vault host that the tests build vault guards for when the URL under test names no vault of the environment.</summary>
     public const string MainVaultName = "kv-qday-main";
 
-    /// <summary>Tells which vault client a recorded request belongs to: a <c>*-keys-*</c> fixture to the key client, every other vault fixture to the certificate client.</summary>
-    /// <param name="fixtureName">The name of the fixture.</param>
-    /// <returns><see cref="AzureClientKind.KeyVaultKeys"/> or <see cref="AzureClientKind.KeyVaultCertificates"/>.</returns>
-    public static AzureClientKind ClientOf(string fixtureName) =>
-        fixtureName.Contains("-keys-", StringComparison.Ordinal) ? AzureClientKind.KeyVaultKeys : AzureClientKind.KeyVaultCertificates;
-
-    /// <summary>Returns the other vault client: the key client for the certificate client and the certificate client for the key client.</summary>
-    /// <param name="client">A vault client.</param>
-    /// <returns>The other one.</returns>
-    public static AzureClientKind Other(AzureClientKind client) =>
-        client == AzureClientKind.KeyVaultKeys ? AzureClientKind.KeyVaultCertificates : AzureClientKind.KeyVaultKeys;
-
     /// <summary>
     /// Returns the guard that belongs to the host of <paramref name="uri"/>: the Resource Manager guard for the Resource Manager host of the environment,
     /// the guard of that vault for a vault host of the environment, for the certificate client unless <paramref name="vaultClient"/> says the key client. It fails the test for any other host.

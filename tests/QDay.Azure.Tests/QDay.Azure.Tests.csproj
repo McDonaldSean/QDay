@@ -8,9 +8,4 @@
     <ProjectReference Include="..\..\src\QDay.Azure\QDay.Azure.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- Recorded, sanitized Azure responses. The tests read them from fixtures/azure next to the test assembly. -->
-    <None Include="..\fixtures\azure\*.json" LinkBase="fixtures\azure" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
 </Project>

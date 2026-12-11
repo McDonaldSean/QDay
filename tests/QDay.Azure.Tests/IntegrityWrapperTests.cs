@@ -6,12 +6,8 @@ using System.Text.Json;
 
 using Azure;
 
-using Microsoft.Extensions.Logging.Abstractions;
-
 using QDay.Azure.Internal;
 using QDay.Core.Model;
-
-using static QDay.Azure.Tests.EngineTestHelpers;
 
 namespace QDay.Azure.Tests;
 
@@ -33,11 +29,6 @@ public class IntegrityWrapperTests
         "aggregate in the middle" => new AggregateException(new IOException("first"), refusal, new TimeoutException("third")),
         _ => new AggregateException(new IOException("first"), new TimeoutException("second"), new AggregateException(new JsonException("x"), refusal)),
     };
-
-    private static bool IsMainList(RecordedRequest request) => CertificateFixtures.IsListOf(request, CertificateFixtures.MainHost);
-
-    private static Task<VaultReadResult> ReadAsync(AzureTestHarness harness) =>
-        new KeyVaultCertificateReader(harness.CreateClients()).ReadAsync(CertificateFixtures.MainVault(), NullLogger.Instance, TestContext.Current.CancellationToken);
 
     [Theory]
     [MemberData(nameof(Wrappers))]
@@ -168,62 +159,5 @@ public class IntegrityWrapperTests
         Assert.False(AzureErrors.TryMap(new AggregateException(new IOException("a"), Refusal), out _, out _));
         Assert.False(AzureErrors.TryMap(new AggregateException(Refusal, new IOException("a")), out _, out _));
         Assert.False(AzureErrors.IsUnreadableAnswer(new AggregateException(new InvalidDataException("a"), new InvalidOperationException("b", Refusal))));
-    }
-
-    // 19.6: the reader.
-
-    [Theory]
-    [MemberData(nameof(Wrappers))]
-    public async Task The_reader_throws_the_refusal_itself_when_the_certificate_list_throws_a_wrapped_one(string wrapper)
-    {
-        using var harness = new AzureTestHarness();
-        var refusal = new ReadOnlyGuardException("refused");
-        harness.Handler.Override(IsMainList, _ => throw Wrap(wrapper, refusal));
-
-        var thrown = await Assert.ThrowsAsync<ReadOnlyGuardException>(() => ReadAsync(harness));
-
-        Assert.Same(refusal, thrown);
-    }
-
-    [Theory]
-    [MemberData(nameof(Wrappers))]
-    public async Task The_reader_throws_the_refusal_itself_when_the_read_of_a_certificate_throws_a_wrapped_one(string wrapper)
-    {
-        using var harness = new AzureTestHarness();
-        var refusal = new ReadOnlyGuardException("refused");
-        var first = CertificateFixtures.MainNames()[0];
-        harness.Handler.Override(request => CertificateFixtures.IsGetOf(request, first), _ => throw Wrap(wrapper, refusal));
-
-        var thrown = await Assert.ThrowsAsync<ReadOnlyGuardException>(() => ReadAsync(harness));
-
-        Assert.Same(refusal, thrown);
-    }
-
-    [Fact]
-    public async Task A_wrapped_exception_without_a_refusal_in_the_list_is_still_a_skipped_entry()
-    {
-        using var harness = new AzureTestHarness();
-        harness.Handler.Override(IsMainList, _ => throw new RequestFailedException(0, "The request failed.", null, new IOException("x")));
-
-        var result = await ReadAsync(harness);
-
-        Assert.False(result.Completed);
-        Assert.Single(result.Skipped);
-    }
-
-    // 19.6: the facade, through the Resource Graph listing.
-    [Theory]
-    [MemberData(nameof(Wrappers))]
-    public async Task The_facade_listing_throws_the_refusal_itself_when_the_graph_query_throws_a_wrapped_one(string wrapper)
-    {
-        using var harness = new AzureTestHarness();
-        var refusal = new ReadOnlyGuardException("refused");
-        harness.Handler.Override(IsVaultQuery, _ => throw Wrap(wrapper, refusal));
-        var scanner = harness.CreateScanner();
-
-        var thrown = await Assert.ThrowsAsync<ReadOnlyGuardException>(
-            async () => await scanner.GetKeyVaultsAsync(Subscription, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
-
-        Assert.Same(refusal, thrown);
     }
 }

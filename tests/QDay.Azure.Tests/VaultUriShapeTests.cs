@@ -5,7 +5,7 @@ namespace QDay.Azure.Tests;
 
 /// <summary>
 /// <c>AzureScanTarget.KeyVault</c> and <c>AzureKeyVault.FromUri</c> cannot know the DNS suffix of the environment, so they check the shape of the URI only. Whether the host
-/// belongs to the configured environment is decided where the settings are known: see <see cref="EnvironmentSettingsTests"/> and <see cref="AzureKeyVaultScannerArgumentTests"/>.
+/// belongs to the configured environment is decided where the settings are known: see <see cref="EnvironmentSettingsTests"/>.
 /// </summary>
 public class VaultUriShapeTests
 {

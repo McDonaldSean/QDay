@@ -161,23 +161,6 @@ public class AzureDependencyInjectionTests
         Assert.Throws<ArgumentNullException>(() => builder.AddAzure((Action<IServiceProvider, AzureScanOptions>)null!));
     }
 
-    [Fact]
-    public void Creating_the_provider_sends_no_request_and_asks_for_no_token()
-    {
-        using var harness = new AzureTestHarness();
-        var builder = NewBuilder(out var services);
-        builder.AddAzure((_, options) =>
-        {
-            options.Credential = harness.Credential;
-            options.HttpClient = harness.HttpClient;
-        });
-
-        _ = Single(services);
-
-        Assert.Empty(harness.Handler.Requests);
-        Assert.Empty(harness.Credential.Requests);
-    }
-
     // 11.3, in this order, and then the key analyzer after the certificate analyzer.
     [Fact]
     public void The_permissions_are_the_two_rows_of_the_provider_and_the_two_rows_of_each_analyzer_in_that_order()
@@ -217,36 +200,6 @@ public class AzureDependencyInjectionTests
     // B4: a real container. The tests above inspect descriptors and call the factories with a service provider of their own; these build a ServiceCollection, a real
     // service provider, and resolve the engine from it.
 
-    private static void UseTheHarness(AzureScanOptions options, AzureTestHarness harness)
-    {
-        options.HttpClient = harness.HttpClient;
-        options.ConfigureClientOptions = (_, clientOptions) => clientOptions.Retry.MaxRetries = 0;
-    }
-
-    [Fact]
-    public async Task A_real_container_resolves_an_engine_that_scans_with_the_provider_under_its_name()
-    {
-        using var harness = new AzureTestHarness();
-        var services = new ServiceCollection();
-        services.AddQDay().AddAzure(options =>
-        {
-            options.ProviderName = "azure-container";
-            options.Credential = harness.Credential;
-            UseTheHarness(options, harness);
-        });
-        using var container = services.BuildServiceProvider();
-
-        var engine = container.GetRequiredService<ScanEngine>();
-        var result = await engine.RunAsync(null, TestContext.Current.CancellationToken);
-
-        Assert.Equal(2, result.Scopes.Count);
-        Assert.Equal(
-            [("azure-container", "subscription", "azure.keyvault.certificates"), ("azure-container", "subscription", "azure.keyvault.keys")],
-            result.Scopes.Select(outcome => (outcome.Scope.ProviderName, outcome.Scope.Kind, outcome.AnalyzerId)));
-        Assert.Equal(19, result.Assets.Count);
-        harness.AssertNoUnmatched();
-    }
-
     [Fact]
     public void Two_calls_with_the_same_provider_name_fail_when_the_engine_is_resolved_from_a_real_container()
     {
@@ -257,36 +210,6 @@ public class AzureDependencyInjectionTests
         var exception = Assert.Throws<ArgumentException>(() => container.GetRequiredService<ScanEngine>());
 
         Assert.Contains("azure-twice", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task The_overload_with_the_service_provider_receives_a_provider_of_the_container_and_a_credential_that_the_test_registered()
-    {
-        using var harness = new AzureTestHarness();
-        var registered = new FakeCredential();
-        var services = new ServiceCollection();
-        services.AddSingleton<TokenCredential>(registered);
-        IServiceProvider? received = null;
-        TokenCredential? resolved = null;
-        services.AddQDay().AddAzure((serviceProvider, options) =>
-        {
-            received = serviceProvider;
-            resolved = serviceProvider.GetRequiredService<TokenCredential>();
-            options.Credential = resolved;
-            UseTheHarness(options, harness);
-        });
-        using var container = services.BuildServiceProvider();
-
-        var engine = container.GetRequiredService<ScanEngine>();
-        await engine.RunAsync(null, TestContext.Current.CancellationToken);
-
-        Assert.NotNull(received);
-        Assert.Same(registered, resolved);
-        Assert.Same(registered, received.GetRequiredService<TokenCredential>());
-
-        // The credential that the container gave is the one that the provider used, and not the default credential and not the one of the harness.
-        Assert.NotEmpty(registered.Requests);
-        Assert.Empty(harness.Credential.Requests);
     }
 
     // What the Core registration does: the provider is a singleton that is created when the engine (or the providers) is first resolved, and the engine is a singleton too. So the

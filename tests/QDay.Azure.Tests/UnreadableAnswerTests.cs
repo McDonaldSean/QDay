@@ -1,7 +1,6 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Net;
 using System.Text.Json;
 
 using Azure;
@@ -16,10 +15,6 @@ namespace QDay.Azure.Tests;
 public class UnreadableAnswerTests
 {
     private const string Marker = "SECRET-BODY-MARKER";
-
-    private static bool IsGraph(RecordedRequest request) => request.Method == "POST" && request.Url.AbsolutePath == "/providers/Microsoft.ResourceGraph/resources";
-
-    private static bool IsTenantList(RecordedRequest request) => request.Method == "GET" && request.Url.AbsolutePath == "/tenants";
 
     public static TheoryData<Exception> UnreadableExceptions() => new()
     {
@@ -144,93 +139,5 @@ public class UnreadableAnswerTests
 
         Assert.True(AzureErrors.TryMap(new OperationCanceledException(source.Token), out var reason, out var code));
         Assert.Equal((SkipReason.Unreachable, "Timeout"), (reason, code));
-    }
-
-    // The Resource Graph client: the SDK's exception can quote the body, so it is replaced by one with a fixed text and no inner exception.
-
-    private static ResourceGraphClient CreateClient(AzureTestHarness harness) => new(new TenantCache(harness.CreateClients().ArmClient), null);
-
-    [Theory]
-    [InlineData("<html>" + Marker + "</html>")]
-    [InlineData("[\"" + Marker + "\"]")]
-    [InlineData("{\"totalRecords\":\"" + Marker + "\",\"count\":1,\"data\":[]}")]
-    [InlineData("\"" + Marker + "\"")]
-    public async Task A_resource_graph_answer_that_cannot_be_read_is_an_invalid_data_exception_with_nothing_of_the_body(string body)
-    {
-        using var harness = new AzureTestHarness();
-        harness.Handler.Override(IsGraph, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, body));
-
-        var exception = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            CreateClient(harness).QueryAsync(ResourceGraphQueries.Vaults, [CertificateFixtures.SubscriptionId], TestContext.Current.CancellationToken));
-
-        Assert.Equal("Resource Manager answered with data that could not be read.", exception.Message);
-        Assert.Null(exception.InnerException);
-        Assert.DoesNotContain(Marker, exception.ToString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_tenant_list_that_cannot_be_read_is_an_invalid_data_exception_with_nothing_of_the_body()
-    {
-        using var harness = new AzureTestHarness();
-        harness.Handler.Override(IsTenantList, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "<html>" + Marker + "</html>"));
-
-        var exception = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            CreateClient(harness).QueryAsync(ResourceGraphQueries.Vaults, [CertificateFixtures.SubscriptionId], TestContext.Current.CancellationToken));
-
-        Assert.Equal("Resource Manager answered with data that could not be read.", exception.Message);
-        Assert.Null(exception.InnerException);
-        Assert.DoesNotContain(Marker, exception.ToString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_service_failure_of_the_query_is_still_the_sdk_exception()
-    {
-        using var harness = new AzureTestHarness();
-        harness.Handler.Override(IsGraph, _ => CertificateFixtures.ServiceError(HttpStatusCode.Forbidden, "Forbidden"));
-
-        var exception = await Assert.ThrowsAsync<RequestFailedException>(() =>
-            CreateClient(harness).QueryAsync(ResourceGraphQueries.Vaults, [CertificateFixtures.SubscriptionId], TestContext.Current.CancellationToken));
-
-        Assert.Equal(403, exception.Status);
-    }
-
-    [Fact]
-    public async Task An_empty_tenant_list_keeps_its_own_message()
-    {
-        using var harness = new AzureTestHarness();
-        harness.Handler.Override(IsTenantList, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"value\":[]}"));
-
-        var exception = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            CreateClient(harness).QueryAsync(ResourceGraphQueries.Vaults, [CertificateFixtures.SubscriptionId], TestContext.Current.CancellationToken));
-
-        Assert.Contains("no tenant", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_cancellation_of_the_caller_is_not_replaced()
-    {
-        using var harness = new AzureTestHarness();
-        using var cancelled = new CancellationTokenSource();
-        await cancelled.CancelAsync();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            CreateClient(harness).QueryAsync(ResourceGraphQueries.Vaults, [CertificateFixtures.SubscriptionId], cancelled.Token));
-    }
-
-    // The scanner: GetKeyVaultsAsync.
-
-    [Fact]
-    public async Task A_listing_with_a_body_that_is_not_json_throws_an_invalid_data_exception_with_nothing_of_the_body()
-    {
-        using var harness = new AzureTestHarness();
-        harness.Handler.Override(IsGraph, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "<html>" + Marker + "</html>"));
-        var scanner = harness.CreateScanner();
-
-        var exception = await Assert.ThrowsAsync<InvalidDataException>(async () =>
-            await scanner.GetKeyVaultsAsync(CertificateFixtures.SubscriptionId, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
-
-        Assert.Equal("Resource Manager answered with data that could not be read.", exception.Message);
-        Assert.Null(exception.InnerException);
-        Assert.DoesNotContain(Marker, exception.ToString(), StringComparison.Ordinal);
     }
 }

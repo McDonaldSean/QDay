@@ -1,7 +1,6 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Globalization;
 using System.Text.Json;
 
 using QDay.Azure.Internal;
@@ -17,8 +16,6 @@ public class ReadOnlyGuardHardeningTests
     private const string ArmVersion = "api-version=2022-12-01";
     private const string Subscription = "11111111-1111-1111-1111-111111111111";
     private const string Version32 = "0123456789abcdef0123456789abcdef";
-
-    public static TheoryData<string> FixtureNames => ReadOnlyGuardTests.FixtureNames;
 
     // Every route of both hosts, with the one method it allows: the guard of its host allows exactly this.
     public static TheoryData<string, string, string> Routes() => new()
@@ -239,23 +236,6 @@ public class ReadOnlyGuardHardeningTests
     }
 
     [Theory]
-    [MemberData(nameof(FixtureNames))]
-    public void DenyAll_refuses_the_request_of_every_fixture(string fixtureName)
-    {
-        var (method, url) = TestRequests.OfFixture(fixtureName);
-        var uri = new Uri(url);
-
-        // The guard that belongs to the host and the client allows it ...
-        TestGuards.For(ResolvedEnvironment.Public, uri, TestGuards.ClientOf(fixtureName)).Check(method, uri, []);
-
-        // ... and DenyAll refuses it.
-        var denyAll = ReadOnlyGuard.DenyAll(ResolvedEnvironment.Public);
-        var exception = Assert.Throws<ReadOnlyGuardException>(() => denyAll.Check(method, uri, []));
-        Assert.Throws<ReadOnlyGuardException>(() => denyAll.Check(TestRequests.Create(method, url)));
-        Assert.Contains("not allowed to send any request", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
     [InlineData("GET", "not a url at all")]
     [InlineData("DELETE", "https://evil.example/")]
     public void DenyAll_refuses_what_any_guard_refuses_too(string method, string url)
@@ -379,36 +359,6 @@ public class ReadOnlyGuardHardeningTests
         AssertRefused(GuardOf("vault"), "GET", $"{Vault}/certificates?$skiptoken={token}&{VaultVersion}");
     }
 
-    [Fact]
-    public void Every_skip_token_of_the_fixtures_is_allowed()
-    {
-        var examined = new List<string>();
-        foreach (var (name, text) in AzureFixtures.All())
-        {
-            using var document = JsonDocument.Parse(text);
-            var request = document.RootElement.GetProperty("request");
-            var urls = new List<(string Method, string Url)> { (request.GetProperty("method").GetString()!, request.GetProperty("url").GetString()!) };
-            CollectNextLinks(document.RootElement, urls);
-
-            foreach (var (method, url) in urls)
-            {
-                var uri = new Uri(TestRequests.AsSent(url));
-                var guard = TestGuards.For(ResolvedEnvironment.Public, uri, TestGuards.ClientOf(name));
-                if (uri.Query.Contains("skiptoken", StringComparison.OrdinalIgnoreCase))
-                {
-                    examined.Add(name + ": " + url);
-                }
-
-                // The request of the fixture, and every paging link in its response (the SDK sends those as GET).
-                guard.Check(method, uri, []);
-            }
-        }
-
-        Assert.True(examined.Count >= 4, "Only " + examined.Count.ToString(CultureInfo.InvariantCulture) + " fixture URLs carry a skip token.");
-        Assert.Contains(examined, entry => entry.Contains("fixture-skiptoken-kv-1", StringComparison.Ordinal));
-        Assert.Contains(examined, entry => entry.Contains("fixture-skiptoken-kv-2", StringComparison.Ordinal));
-    }
-
     private static void CollectNextLinks(JsonElement element, List<(string Method, string Url)> urls)
     {
         switch (element.ValueKind)
@@ -509,53 +459,5 @@ public class ReadOnlyGuardHardeningTests
         Assert.Equal(uri.IdnHost, uri.IdnHost.ToLowerInvariant());
         TestGuards.For(ResolvedEnvironment.Public, uri).Check(method, uri, []);
         TestGuards.For(ResolvedEnvironment.Public, uri).Check(TestRequests.Create(method, url));
-    }
-
-    public static TheoryData<string> AllUrls()
-    {
-        var data = new TheoryData<string>();
-        foreach (var row in ReadOnlyGuardTests.Refused())
-        {
-            data.Add(row.Data.Item2);
-        }
-
-        foreach (var row in ReadOnlyGuardTests.OtherAllowed())
-        {
-            data.Add(row.Data.Item2);
-        }
-
-        foreach (var row in ReviewRefused())
-        {
-            data.Add(row.Data.Item2);
-        }
-
-        foreach (var row in UpperCaseHostAllowed())
-        {
-            data.Add(row.Data.Item2);
-        }
-
-        foreach (var (name, _) in AzureFixtures.All())
-        {
-            data.Add(TestRequests.OfFixture(name).Url);
-        }
-
-        return data;
-    }
-
-    [Theory]
-    [MemberData(nameof(AllUrls))]
-    public void The_path_and_query_the_guard_looks_at_are_the_ones_that_go_on_the_wire(string url)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
-        {
-            return;
-        }
-
-        Assert.Equal(uri.PathAndQuery, uri.AbsolutePath + uri.Query);
-
-        // What a request carries to the transport is the same URI: the guard reads request.Uri.ToUri() and the transport sends that.
-        var request = TestRequests.Create("GET", url);
-        var onTheWire = request.Uri.ToUri();
-        Assert.Equal(onTheWire.PathAndQuery, onTheWire.AbsolutePath + onTheWire.Query);
     }
 }

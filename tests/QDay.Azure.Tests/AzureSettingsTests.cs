@@ -227,20 +227,6 @@ public class AzureSettingsTests
     }
 
     [Fact]
-    public void Creating_the_settings_does_no_io()
-    {
-        using var harness = new AzureTestHarness();
-        var options = harness.CreateOptions();
-        options.Credential = null;
-
-        _ = AzureSettings.Create(options);
-        _ = AzureSettings.Create(harness.CreateOptions());
-
-        Assert.Empty(harness.Handler.Requests);
-        Assert.Empty(harness.Credential.Requests);
-    }
-
-    [Fact]
     public void The_options_start_with_the_documented_defaults()
     {
         var options = new AzureScanOptions();

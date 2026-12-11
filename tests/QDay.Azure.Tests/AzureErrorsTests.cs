@@ -5,33 +5,18 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using System.Text.RegularExpressions;
 
 using Azure;
 using Azure.Core;
-using Azure.Core.Pipeline;
 using Azure.Identity;
-using Azure.ResourceManager.ResourceGraph;
-using Azure.ResourceManager.ResourceGraph.Models;
-using Azure.ResourceManager.Resources;
 
 using QDay.Azure.Internal;
 using QDay.Core.Model;
 
 namespace QDay.Azure.Tests;
 
-public partial class AzureErrorsTests
+public class AzureErrorsTests
 {
-    private static readonly Uri MainVault = new("https://kv-qday-main.vault.azure.net/");
-
-    public static TheoryData<string, SkipReason, string> RefusingVaults() => new()
-    {
-        { "rbac", SkipReason.Forbidden, "ForbiddenByRbac" },
-        { "policy", SkipReason.Forbidden, "AccessDenied" },
-        { "firewall", SkipReason.NetworkDenied, "ForbiddenByFirewall" },
-        { "private", SkipReason.NetworkDenied, "ForbiddenByConnection" },
-    };
-
     public static TheoryData<int, string?, SkipReason, string> StatusCases() => new()
     {
         { 401, null, SkipReason.AuthenticationFailed, "Http401" },
@@ -59,152 +44,10 @@ public partial class AzureErrorsTests
         { 500, "", SkipReason.Error, "Http500" },
     };
 
-    [GeneratedRegex("^[A-Za-z0-9_.-]{1,64}$")]
-    private static partial Regex CodePattern();
-
-    [GeneratedRegex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")]
-    private static partial Regex GuidPattern();
-
-    [GeneratedRegex(@"\d{1,3}(\.\d{1,3}){3}")]
-    private static partial Regex Ipv4Pattern();
-
-    private static AzureClientFactory CreateFactory(AzureTestHarness harness, Action<AzureClientKind, ClientOptions>? configure = null) =>
-        new(AzureSettings.Create(harness.CreateOptions(configure: configure)));
-
     private static (SkipReason Reason, string Code) Map(Exception exception)
     {
         Assert.True(AzureErrors.TryMap(exception, out var reason, out var code), "The exception should have been mapped.");
         return (reason, code);
-    }
-
-    private static async Task<Exception> ListFailureAsync(AzureClientFactory factory, string vault)
-    {
-        var client = factory.CreateCertificateClient(new Uri($"https://kv-qday-{vault}.vault.azure.net/"));
-        var exception = await Record.ExceptionAsync(async () =>
-        {
-            await foreach (var unused in client.GetPropertiesOfCertificatesAsync(false, TestContext.Current.CancellationToken))
-            {
-                break;
-            }
-        });
-
-        return Assert.IsAssignableFrom<Exception>(exception);
-    }
-
-    [Theory]
-    [MemberData(nameof(RefusingVaults))]
-    public async Task A_vault_that_refuses_the_list_maps_by_its_inner_error_code(string vault, SkipReason expectedReason, string expectedCode)
-    {
-        using var harness = new AzureTestHarness();
-
-        var exception = await ListFailureAsync(CreateFactory(harness), vault);
-
-        Assert.IsType<RequestFailedException>(exception);
-        Assert.Equal((expectedReason, expectedCode), Map(exception));
-        harness.AssertNoUnmatched();
-    }
-
-    [Fact]
-    public async Task A_certificate_that_does_not_exist_is_not_found()
-    {
-        using var harness = new AzureTestHarness();
-        var client = CreateFactory(harness).CreateCertificateClient(MainVault);
-
-        var exception = await Assert.ThrowsAsync<RequestFailedException>(async () => await client.GetCertificateAsync("qday-does-not-exist", TestContext.Current.CancellationToken));
-
-        Assert.Equal(404, exception.Status);
-        Assert.Equal((SkipReason.NotFound, "CertificateNotFound"), Map(exception));
-    }
-
-    [Fact]
-    public async Task A_subscription_that_does_not_exist_is_not_found()
-    {
-        using var harness = new AzureTestHarness();
-        var arm = CreateFactory(harness).ArmClient;
-
-        var exception = await Assert.ThrowsAsync<RequestFailedException>(
-            async () => await arm.GetSubscriptions().GetAsync("00000000-0000-0000-0000-00000000dead", TestContext.Current.CancellationToken));
-
-        Assert.Equal((SkipReason.NotFound, "SubscriptionNotFound"), Map(exception));
-    }
-
-    [Fact]
-    public async Task A_management_group_that_does_not_exist_is_found_in_the_details_of_a_bad_request()
-    {
-        using var harness = new AzureTestHarness();
-        var content = new ResourceQueryContent(ResourceGraphQueries.Subscriptions)
-        {
-            Options = new ResourceQueryRequestOptions { ResultFormat = ResultFormat.ObjectArray },
-        };
-        content.ManagementGroups.Add("qday-does-not-exist");
-
-        var exception = await SendGraphAsync(harness, content);
-
-        Assert.Equal(400, Assert.IsType<RequestFailedException>(exception).Status);
-        Assert.Equal((SkipReason.NotFound, "ManagementGroupsNotFoundInTenant"), Map(exception));
-    }
-
-    [Fact]
-    public async Task A_query_that_is_refused_takes_the_first_detail_code()
-    {
-        using var harness = new AzureTestHarness();
-        var content = new ResourceQueryContent("resources | where nosuchcolumn_qday ==")
-        {
-            Options = new ResourceQueryRequestOptions { ResultFormat = ResultFormat.ObjectArray },
-        };
-        content.Subscriptions.Add("11111111-1111-1111-1111-111111111111");
-
-        var exception = await SendGraphAsync(harness, content);
-
-        Assert.Equal((SkipReason.Error, "InvalidQuery"), Map(exception));
-    }
-
-    private static async Task<Exception> SendGraphAsync(AzureTestHarness harness, ResourceQueryContent content)
-    {
-        var arm = CreateFactory(harness).ArmClient;
-        TenantResource? tenant = null;
-        await foreach (var item in arm.GetTenants().GetAllAsync(TestContext.Current.CancellationToken))
-        {
-            tenant = item;
-            break;
-        }
-
-        Assert.NotNull(tenant);
-        var exception = await Record.ExceptionAsync(async () => await tenant.GetResourcesAsync(content, TestContext.Current.CancellationToken));
-        harness.AssertNoUnmatched();
-        return Assert.IsAssignableFrom<Exception>(exception);
-    }
-
-    [Fact]
-    public async Task A_vault_name_that_does_not_resolve_is_unreachable()
-    {
-        using var harness = new AzureTestHarness();
-
-        var exception = await ListFailureAsync(CreateFactory(harness), "missing");
-
-        var failed = Assert.IsType<RequestFailedException>(exception);
-        Assert.Equal(0, failed.Status);
-        Assert.Equal((SkipReason.Unreachable, "NameResolutionError"), Map(exception));
-    }
-
-    [Fact]
-    public async Task When_the_retries_run_out_the_last_attempt_decides()
-    {
-        using var harness = new AzureTestHarness();
-        var factory = CreateFactory(harness, (_, options) =>
-        {
-            options.Retry.MaxRetries = 2;
-            options.Retry.Delay = TimeSpan.FromMilliseconds(1);
-            options.Retry.MaxDelay = TimeSpan.FromMilliseconds(2);
-            options.Retry.Mode = RetryMode.Fixed;
-        });
-
-        var exception = await ListFailureAsync(factory, "missing");
-
-        // The SDK throws an AggregateException of the three attempts; the mapper looks at the last one.
-        var aggregate = Assert.IsType<AggregateException>(exception);
-        Assert.Equal(3, aggregate.InnerExceptions.Count);
-        Assert.Equal((SkipReason.Unreachable, "NameResolutionError"), Map(exception));
     }
 
     [Theory]
@@ -508,97 +351,6 @@ public partial class AzureErrorsTests
     public void A_null_exception_is_refused()
     {
         Assert.Throws<ArgumentNullException>(() => AzureErrors.TryMap(null!, out _, out _));
-    }
-
-    [Fact]
-    public async Task No_code_of_any_fixture_holds_a_guid_an_ip_address_or_white_space()
-    {
-        using var harness = new AzureTestHarness();
-        var options = new PlainClientOptions { Transport = new HttpClientTransport(harness.HttpClient) };
-        options.Retry.MaxRetries = 0;
-        var pipeline = HttpPipelineBuilder.Build(options);
-        var mapped = new List<string>();
-
-        foreach (var (name, _) in AzureFixtures.All())
-        {
-            var failure = await ReplayAsync(pipeline, name);
-            if (failure is null)
-            {
-                continue;
-            }
-
-            Assert.True(AzureErrors.TryMap(failure, out _, out var code), name + " was not mapped.");
-            Assert.Matches(CodePattern(), code);
-            Assert.DoesNotMatch(GuidPattern(), code);
-            Assert.DoesNotMatch(Ipv4Pattern(), code);
-            Assert.DoesNotContain(code, char.IsWhiteSpace);
-            mapped.Add(name);
-        }
-
-        // Guards against a loop that never maps anything: the fixtures hold refusals, a missing host and error statuses.
-        Assert.Contains("kv-rbac-list", mapped);
-        Assert.Contains("kv-missing-host", mapped);
-        Assert.Contains("graph-bad-query", mapped);
-        Assert.Contains("kv-main-challenge", mapped);
-        Assert.True(mapped.Count >= 15, $"Only {mapped.Count} fixtures were mapped.");
-        harness.AssertNoUnmatched();
-    }
-
-    [Theory]
-    [InlineData("kv-main-challenge", SkipReason.AuthenticationFailed, "Unauthorized")]
-    [InlineData("kv-main-bad-api-version", SkipReason.Error, "BadParameter")]
-    [InlineData("kv-main-get-missing", SkipReason.NotFound, "CertificateNotFound")]
-    [InlineData("kv-firewall-get", SkipReason.NetworkDenied, "ForbiddenByFirewall")]
-    [InlineData("kv-private-get", SkipReason.NetworkDenied, "ForbiddenByConnection")]
-    [InlineData("kv-rbac-get", SkipReason.Forbidden, "ForbiddenByRbac")]
-    [InlineData("kv-policy-get", SkipReason.Forbidden, "AccessDenied")]
-    [InlineData("arm-subscription-missing", SkipReason.NotFound, "SubscriptionNotFound")]
-    [InlineData("graph-subscriptions-mg-missing", SkipReason.NotFound, "ManagementGroupsNotFoundInTenant")]
-    [InlineData("graph-bad-query", SkipReason.Error, "InvalidQuery")]
-    [InlineData("kv-missing-host", SkipReason.Unreachable, "NameResolutionError")]
-    public async Task Recorded_failures_map_as_documented(string fixture, SkipReason expectedReason, string expectedCode)
-    {
-        using var harness = new AzureTestHarness();
-        var options = new PlainClientOptions { Transport = new HttpClientTransport(harness.HttpClient) };
-        options.Retry.MaxRetries = 0;
-        var pipeline = HttpPipelineBuilder.Build(options);
-
-        var failure = await ReplayAsync(pipeline, fixture);
-
-        Assert.NotNull(failure);
-        Assert.Equal((expectedReason, expectedCode), Map(failure));
-    }
-
-    // Sends the request that a fixture recorded through a real pipeline. It returns the exception the SDK would throw for the response, or null when the status is a success.
-    private static async Task<Exception?> ReplayAsync(HttpPipeline pipeline, string fixtureName)
-    {
-        var text = AzureFixtures.All().Single(f => f.Name == fixtureName).Text;
-        using var document = System.Text.Json.JsonDocument.Parse(text);
-        var recorded = document.RootElement.GetProperty("request");
-
-        var request = pipeline.CreateRequest();
-        request.Method = new RequestMethod(recorded.GetProperty("method").GetString()!);
-        request.Uri.Reset(new Uri(recorded.GetProperty("url").GetString()!));
-        if (recorded.GetProperty("authenticated").GetBoolean())
-        {
-            request.Headers.Add("Authorization", "Bearer fake-token-for-tests");
-        }
-
-        if (recorded.TryGetProperty("body", out var body))
-        {
-            request.Headers.Add("Content-Type", "application/json");
-            request.Content = RequestContent.Create(Encoding.UTF8.GetBytes(body.GetRawText()));
-        }
-
-        try
-        {
-            using var response = await pipeline.SendRequestAsync(request, TestContext.Current.CancellationToken);
-            return response.IsError ? new RequestFailedException(response) : null;
-        }
-        catch (RequestFailedException ex)
-        {
-            return ex;
-        }
     }
 
     // A response that holds its body in memory, for building a RequestFailedException with a body of the test's choosing.

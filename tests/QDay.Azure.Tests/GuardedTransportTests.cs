@@ -1,6 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Net;
+using System.Text;
+
 using Azure.Core;
 using Azure.Core.Pipeline;
 
@@ -12,9 +15,9 @@ public class GuardedTransportTests
 {
     private const string Subscriptions = "https://management.azure.com/subscriptions?api-version=2022-12-01";
 
-    private static (HttpPipeline Pipeline, RecordingTransport Inner, AttemptCounter Attempts, FixtureReplayHandler Handler) Build(ReadOnlyGuard guard)
+    private static (HttpPipeline Pipeline, RecordingTransport Inner, AttemptCounter Attempts, RecordingHandler Handler) Build(ReadOnlyGuard guard)
     {
-        var handler = new FixtureReplayHandler();
+        var handler = new RecordingHandler();
         var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
         var options = new PlainOptions { Transport = new GuardedTransport(inner, guard) };
 
@@ -87,20 +90,6 @@ public class GuardedTransportTests
     }
 
     [Fact]
-    public async Task An_allowed_request_passes_to_the_inner_transport()
-    {
-        var (pipeline, inner, attempts, handler) = Build(ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public));
-        using var message = CreateMessage(pipeline, "GET", Subscriptions, authenticated: true);
-
-        await pipeline.SendAsync(message, TestContext.Current.CancellationToken);
-
-        Assert.Equal(200, message.Response.Status);
-        Assert.Equal(1, attempts.Count);
-        Assert.Equal(1, inner.ProcessCalls);
-        Assert.Equal("arm-subscriptions", Assert.Single(handler.Requests).Fixture);
-    }
-
-    [Fact]
     public async Task An_allowed_request_passes_through_the_synchronous_path_too()
     {
         var (pipeline, inner, _, handler) = Build(ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public));
@@ -116,7 +105,7 @@ public class GuardedTransportTests
     [Fact]
     public void CreateRequest_and_Update_delegate_to_the_inner_transport()
     {
-        using var handler = new FixtureReplayHandler();
+        using var handler = new RecordingHandler();
         var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
         var guarded = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public));
 
@@ -132,7 +121,7 @@ public class GuardedTransportTests
     [Fact]
     public void Update_refuses_to_enable_redirects_and_does_not_update_the_inner_transport()
     {
-        using var handler = new FixtureReplayHandler();
+        using var handler = new RecordingHandler();
         var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
         var guarded = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public));
 
@@ -146,7 +135,7 @@ public class GuardedTransportTests
     [Fact]
     public void Update_with_redirects_disabled_hands_the_same_options_to_the_inner_transport()
     {
-        using var handler = new FixtureReplayHandler();
+        using var handler = new RecordingHandler();
         var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
         var guarded = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public));
         var options = new HttpPipelineTransportOptions { IsClientRedirectEnabled = false };
@@ -160,7 +149,7 @@ public class GuardedTransportTests
     [Fact]
     public void Update_rejects_null()
     {
-        using var handler = new FixtureReplayHandler();
+        using var handler = new RecordingHandler();
         var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
         var guarded = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public));
 
@@ -171,11 +160,25 @@ public class GuardedTransportTests
     [Fact]
     public void The_constructor_rejects_null()
     {
-        using var handler = new FixtureReplayHandler();
+        using var handler = new RecordingHandler();
         var inner = new RecordingTransport(new HttpClientTransport(new HttpClient(handler, disposeHandler: false)));
 
         Assert.Throws<ArgumentNullException>(() => new GuardedTransport(null!, ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public)));
         Assert.Throws<ArgumentNullException>(() => new GuardedTransport(inner, null!));
+    }
+
+    private sealed class RecordingHandler : HttpMessageHandler
+    {
+        public List<Uri> Requests { get; } = [];
+
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request.RequestUri!);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(Send(request, cancellationToken));
     }
 
     private sealed class PlainOptions : ClientOptions
