@@ -145,7 +145,7 @@ public sealed class AzureKeyVaultScanner
     /// </para>
     /// <para>
     /// The verdict comes from the algorithms of the certificate, its public key and its signature, and not from the findings. It says whether a certificate is safe.
-    /// The score and the priority say which certificate to migrate first. See <c>docs/scoring.md</c>.
+    /// The score and the priority say which certificate to migrate first. See <see href="https://github.com/McDonaldSean/QDay/blob/main/docs/scoring.md">docs/scoring.md</see>.
     /// </para>
     /// </remarks>
     public Task<KeyVaultCertificateScan> GetCertificatesAsync(AzureKeyVault vault, CancellationToken cancellationToken = default) =>
@@ -188,7 +188,7 @@ public sealed class AzureKeyVaultScanner
     /// </para>
     /// <para>
     /// The verdict comes from the algorithm of the key (RSA and elliptic-curve keys are broken by a quantum computer; a key type that QDay does not recognise is never called safe), and the finding from the most exposed thing the key may be used for:
-    /// a key that wraps or encrypts is confidentiality exposure, a key that only signs is authentication. A key that may wrap and may also sign is scored for wrapping. See <c>docs/scoring.md</c>.
+    /// a key that wraps or encrypts is confidentiality exposure, a key that only signs is authentication. A key that may wrap and may also sign is scored for wrapping. See <see href="https://github.com/McDonaldSean/QDay/blob/main/docs/scoring.md">docs/scoring.md</see>.
     /// </para>
     /// </remarks>
     public Task<KeyVaultKeyScan> GetKeysAsync(AzureKeyVault vault, CancellationToken cancellationToken = default)
