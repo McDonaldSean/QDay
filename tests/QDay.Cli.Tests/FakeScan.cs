@@ -17,13 +17,13 @@ internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 }
 
 /// <summary>An analyzer that does what the test tells it to.</summary>
-internal sealed class FakeAnalyzer(Func<AnalyzerContext, CancellationToken, Task> body, IReadOnlyList<PermissionRequirement>? permissions = null) : CryptoAnalyzer
+internal sealed class FakeAnalyzer(Func<AnalyzerContext, CancellationToken, Task> body, IReadOnlyList<PermissionRequirement>? permissions = null, string id = FakeAnalyzer.AnalyzerId) : CryptoAnalyzer
 {
     public const string AnalyzerId = "fake.analyzer";
 
     public override AnalyzerDescriptor Descriptor { get; } = new()
     {
-        Id = AnalyzerId,
+        Id = id,
         DisplayName = "Fake analyzer",
         ResourceTypes = ["fake/type"],
         ScopeKinds = ["vault"],
@@ -83,11 +83,34 @@ internal sealed class FakeScan
     /// <summary>Gets or sets what the analyzer does before it reports, for example a log line or a cancellation.</summary>
     public Action<AnalyzerContext>? Before { get; set; }
 
+    /// <summary>Gets or sets the ID of a second analyzer that runs on every scope next to the first one, so that each scope has two outcomes. It examines one resource and reports nothing.</summary>
+    public string? SecondAnalyzerId { get; set; }
+
+    /// <summary>Gets or sets whether the second analyzer throws, so that a scope has one failed outcome of two.</summary>
+    public bool SecondAnalyzerThrows { get; set; }
+
     public ScanEngine CreateEngine(ILoggerFactory loggerFactory)
     {
-        var analyzer = new FakeAnalyzer(AnalyzeAsync, Permissions.Count == 0 ? null : Permissions);
-        var provider = new FakeProvider([analyzer], Scopes, Unresolved, Permissions.Count == 0 ? null : Permissions);
+        List<CryptoAnalyzer> analyzers = [new FakeAnalyzer(AnalyzeAsync, Permissions.Count == 0 ? null : Permissions)];
+        if (SecondAnalyzerId is not null)
+        {
+            analyzers.Add(new FakeAnalyzer(AnalyzeSecondAsync, null, SecondAnalyzerId));
+        }
+
+        var provider = new FakeProvider(analyzers, Scopes, Unresolved, Permissions.Count == 0 ? null : Permissions);
         return new ScanEngine([provider], new ScanEngineOptions { TimeProvider = new FixedTimeProvider(Now) }, loggerFactory);
+    }
+
+    private Task AnalyzeSecondAsync(AnalyzerContext context, CancellationToken cancellationToken)
+    {
+        if (SecondAnalyzerThrows)
+        {
+            throw new InvalidOperationException("The second analyzer failed.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        context.ResourceExamined();
+        return Task.CompletedTask;
     }
 
     private Task AnalyzeAsync(AnalyzerContext context, CancellationToken cancellationToken)

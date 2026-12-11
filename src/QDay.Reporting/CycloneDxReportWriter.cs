@@ -219,9 +219,11 @@ public sealed class CycloneDxReportWriter : ReportWriter
             await json.DrainIfNeededAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        // One property for each failed scope, however many of its analyzers failed on it.
+        var failedScopes = new HashSet<(string, string, string)>();
         foreach (var outcome in result.Scopes)
         {
-            if (outcome.Status == ScopeStatus.Failed)
+            if (outcome.Status == ScopeStatus.Failed && failedScopes.Add((outcome.Scope.ProviderName, outcome.Scope.Kind, outcome.Scope.Id)))
             {
                 WriteProperty(w, "qday:scan:failedScope", outcome.Scope.Id);
                 await json.DrainIfNeededAsync(cancellationToken).ConfigureAwait(false);
