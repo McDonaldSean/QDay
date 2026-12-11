@@ -3,4 +3,4 @@
 
 using QDay.Cli;
 
-return await QDayCommandLine.Create().Parse(args).InvokeAsync();
+return await QDayCommandLine.RunAsync(args, CliEnvironment.CreateReal(), CancellationToken.None);
