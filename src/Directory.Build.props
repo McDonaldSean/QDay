@@ -15,6 +15,8 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <EnablePackageValidation>true</EnablePackageValidation>
+    <!-- A package must not hold the paths of the machine that built it. "dotnet pack" sets _IsPacking. -->
+    <ContinuousIntegrationBuild Condition="'$(_IsPacking)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'QDay.Cli'">
