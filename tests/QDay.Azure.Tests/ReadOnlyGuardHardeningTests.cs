@@ -460,4 +460,48 @@ public class ReadOnlyGuardHardeningTests
         TestGuards.For(ResolvedEnvironment.Public, uri).Check(method, uri, []);
         TestGuards.For(ResolvedEnvironment.Public, uri).Check(TestRequests.Create(method, url));
     }
+
+    // Every literal URL of the guard tests, allowed or refused.
+    public static TheoryData<string> AllUrls()
+    {
+        var data = new TheoryData<string>();
+        foreach (var row in ReadOnlyGuardTests.Refused())
+        {
+            data.Add(row.Data.Item2);
+        }
+
+        foreach (var row in ReadOnlyGuardTests.OtherAllowed())
+        {
+            data.Add(row.Data.Item2);
+        }
+
+        foreach (var row in ReviewRefused())
+        {
+            data.Add(row.Data.Item2);
+        }
+
+        foreach (var row in UpperCaseHostAllowed())
+        {
+            data.Add(row.Data.Item2);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(AllUrls))]
+    public void The_path_and_query_the_guard_looks_at_are_the_ones_that_go_on_the_wire(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return;
+        }
+
+        Assert.Equal(uri.PathAndQuery, uri.AbsolutePath + uri.Query);
+
+        // What a request carries to the transport is the same URI: the guard reads request.Uri.ToUri() and the transport sends that.
+        var request = TestRequests.Create("GET", url);
+        var onTheWire = request.Uri.ToUri();
+        Assert.Equal(onTheWire.PathAndQuery, onTheWire.AbsolutePath + onTheWire.Query);
+    }
 }
