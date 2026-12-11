@@ -121,3 +121,5 @@ run stays out of the repository.
   `Azure: an analyzer for Key Vault keys`, then a body that says why.
 - When behaviour changes, update the documentation that describes it in the same change:
   `README.md`, `docs/scoring.md`, `samples/README.md` and the help text of the command.
+- `README.md` is also the README of the NuGet packages. On nuget.org a relative link has no
+  target, so its links are absolute and are defined at the end of the file.

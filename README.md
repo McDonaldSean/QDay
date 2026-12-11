@@ -96,7 +96,7 @@ empty list is never taken for a safe vault.
 ## Use the library
 
 The same scan from your own code. This is the sample in
-[`samples/QDay.Samples.KeyVaultCertificates`](samples/README.md), without its argument check:
+[`samples/QDay.Samples.KeyVaultCertificates`][sample], without its argument check:
 
 ```csharp
 using Azure.Identity;
@@ -136,7 +136,7 @@ What you get back:
 - `Safety` is the reason: `Vulnerable`, `Unknown`, `Weakened`, `Transitional` or `Safe`. An
   algorithm QDay does not recognise is `Unknown`, and it is never called safe.
 - `Findings`, `Score` and `Priority` say what to migrate first.
-  [docs/scoring.md](docs/scoring.md) explains how they are worked out. An item that is safe
+  [docs/scoring.md][scoring] explains how they are worked out. An item that is safe
   has no finding and no priority.
 
 ### A whole scan, with a report
@@ -186,13 +186,20 @@ Also there when you need it:
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and send a change. Agents that
-work in this repository start with [AGENTS.md](AGENTS.md).
+See [CONTRIBUTING.md][contributing] for how to build, test and send a change. Agents that
+work in this repository start with [AGENTS.md][agents].
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache License 2.0. See [LICENSE][license] and [NOTICE][notice].
 
 QDay is an independent open-source project. It is not affiliated with, endorsed by, or
 sponsored by Microsoft Corporation or Amazon Web Services, Inc. Product names such as Azure and
 AWS are trademarks of their respective owners and are used only to describe compatibility.
+
+[sample]: https://github.com/McDonaldSean/QDay/blob/main/samples/README.md
+[scoring]: https://github.com/McDonaldSean/QDay/blob/main/docs/scoring.md
+[contributing]: https://github.com/McDonaldSean/QDay/blob/main/CONTRIBUTING.md
+[agents]: https://github.com/McDonaldSean/QDay/blob/main/AGENTS.md
+[license]: https://github.com/McDonaldSean/QDay/blob/main/LICENSE
+[notice]: https://github.com/McDonaldSean/QDay/blob/main/NOTICE

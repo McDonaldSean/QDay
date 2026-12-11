@@ -5,7 +5,7 @@ using QDay.Core.Model;
 
 namespace QDay.Core.Scoring;
 
-/// <summary>The points and thresholds the scoring model uses. See <c>docs/scoring.md</c>.</summary>
+/// <summary>The points and thresholds the scoring model uses. See <see href="https://github.com/McDonaldSean/QDay/blob/main/docs/scoring.md">docs/scoring.md</see>.</summary>
 public sealed record ScoringWeights
 {
     /// <summary>Gets the default weights.</summary>

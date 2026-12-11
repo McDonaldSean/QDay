@@ -8,7 +8,7 @@ using QDay.Core.Model;
 
 namespace QDay.Core.Scoring;
 
-/// <summary>Turns a <see cref="CryptoAsset"/> into scored <see cref="Finding"/> values. See <c>docs/scoring.md</c>.</summary>
+/// <summary>Turns a <see cref="CryptoAsset"/> into scored <see cref="Finding"/> values. See <see href="https://github.com/McDonaldSean/QDay/blob/main/docs/scoring.md">docs/scoring.md</see>.</summary>
 public sealed class FindingEvaluator
 {
     private const string DateFormat = "yyyy-MM-dd";
