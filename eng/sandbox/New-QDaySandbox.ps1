@@ -3,14 +3,15 @@
 
 <#
 .SYNOPSIS
-Creates a small Azure sandbox (one resource group, five Key Vaults, a set of test certificates)
-used to validate the QDay scanner against real Azure responses.
+Creates a small Azure sandbox (one resource group, five Key Vaults, a set of test certificates and
+a few standalone test keys) used to validate the QDay scanner against real Azure responses.
 
 .DESCRIPTION
 Uses only the Azure CLI. The subscription is whatever "az account set" selected.
 Creates, all tagged purpose=qday-sandbox and createdBy=qday-sandbox-script:
   - a resource group
-  - kvqday<suffix>m : Azure RBAC vault holding the test certificates (not created with -MainVaultName)
+  - kvqday<suffix>m : Azure RBAC vault holding the test certificates and the test keys (not created
+                      with -MainVaultName)
   - kvqday<suffix>r : Azure RBAC vault, signed-in user gets no data-plane role (expect 403)
   - kvqday<suffix>p : vault access policy vault, signed-in user has no access policy (expect 403)
   - kvqday<suffix>f : Azure RBAC vault with the firewall set to Deny (data-plane calls are refused)
@@ -18,14 +19,25 @@ Creates, all tagged purpose=qday-sandbox and createdBy=qday-sandbox-script:
                       "Key Vault Reader" on it, so the network setting is what refuses the call
 Nothing else is created. Remove everything with Remove-QDaySandbox.ps1.
 
+The main vault also gets seven standalone, software-protected test keys (key-rsa2048-wrap,
+key-rsa3072-sign, key-rsa4096-all, key-ec-p256-sign, key-ec-p521-sign, key-ec-p256k-sign and
+key-rsa2048-disabled), created with "az keyvault key create --protection software" and tagged like
+everything else. Software keys have no monthly fee. HSM-protected keys and key rotation policies
+are never created, because both cost money. A key that already exists is never created again (that
+would add a version), also with -Force. A vault this script creates gives the signed-in identity
+"Key Vault Crypto Officer" for this. For an existing main vault nothing is granted: a refused
+create is reported as failed and the script goes on. Keys that back the test certificates are never
+changed.
+
 .PARAMETER ResourceGroupName
 Resource group to create or reuse. Default qday-sandbox.
 
 .PARAMETER MainVaultName
 Use an existing Key Vault in the current subscription as the main vault instead of creating one.
 The scripts do not create, tag, reconfigure or delete that vault and grant no roles on it: they only
-import the test certificates (tagged purpose=qday-sandbox) and remove exactly those again. The
-signed-in identity must already be able to import certificates there. A certificate that already
+import the test certificates and create the test keys (tagged purpose=qday-sandbox) and remove
+exactly those again. The signed-in identity must already be able to import certificates there, and
+needs a role such as Key Vault Crypto Officer to create the keys. A certificate or key that already
 exists under one of the test names without the sandbox tag is never touched.
 
 .PARAMETER Location
@@ -43,7 +55,8 @@ Makes no Azure calls.
 Target folder for -GenerateOnly.
 
 .PARAMETER Force
-Import certificates again even if they already exist in the vault (adds new versions).
+Import certificates again even if they already exist in the vault (adds new versions). Keys are
+never created again.
 
 .EXAMPLE
 ./New-QDaySandbox.ps1 -WhatIf
@@ -449,7 +462,7 @@ if ($useExistingMain) {
         throw "Key Vault '$MainVaultName' was not found in this subscription."
     }
     $mainId = [string](Get-Prop $existingMain.Data 'id')
-    Write-Host "Main vault: existing vault $MainVaultName. It is not created, changed or deleted; only test certificates are added to it."
+    Write-Host "Main vault: existing vault $MainVaultName. It is not created, changed or deleted; only test certificates and test keys are added to it."
 }
 else {
     $mainId = New-SandboxVault -Name $vaultNames.main -ExtraArguments @('--enable-rbac-authorization', 'true')
@@ -507,12 +520,13 @@ else {
 # Data-plane access to the main vault. An existing vault is only checked. A vault this script
 # created gets a role assignment for the signed-in identity, then a wait for it to take effect.
 $roleWaitSeconds = $null
+$keysListable = $false
 if ($isWhatIf) {
     if ($useExistingMain) {
-        Write-Host "What if: would check that certificates can be listed in $MainVaultName."
+        Write-Host "What if: would check that certificates and keys can be listed in $MainVaultName."
     }
     else {
-        Write-Host "What if: would grant 'Key Vault Certificates Officer' on $($vaultNames.main) and wait for it."
+        Write-Host "What if: would grant 'Key Vault Certificates Officer' and 'Key Vault Crypto Officer' on $($vaultNames.main) and wait for them."
     }
 }
 elseif ($useExistingMain) {
@@ -521,20 +535,32 @@ elseif ($useExistingMain) {
         throw "The signed-in identity cannot list certificates in '$MainVaultName'. Give it a role or access policy that can import certificates (for example Key Vault Certificates Officer), then run again."
     }
     Write-Host "Data-plane access to $MainVaultName works."
+    # Nothing is granted on an existing vault. Without key access the test keys are reported as failed.
+    $keyProbe = Invoke-Az -Arguments @('keyvault', 'key', 'list', '--vault-name', $MainVaultName) -AllowFailure
+    $keysListable = ($keyProbe.ExitCode -eq 0)
+    if (-not $keysListable) {
+        Write-Warning "The signed-in identity cannot list keys in '$MainVaultName', so no test keys will be created there. Give it the role Key Vault Crypto Officer to get them."
+    }
 }
 else {
     Grant-SandboxVaultRole -VaultId $mainId -VaultName $vaultNames.main -RoleName 'Key Vault Certificates Officer'
+    Grant-SandboxVaultRole -VaultId $mainId -VaultName $vaultNames.main -RoleName 'Key Vault Crypto Officer'
 
-    Write-Host 'Waiting for the role assignment to take effect (up to 5 minutes)...'
+    Write-Host 'Waiting for the role assignments to take effect (up to 5 minutes)...'
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $ready = $false
     while ($clock.Elapsed.TotalSeconds -lt 300) {
         $probe = Invoke-Az -Arguments @('keyvault', 'certificate', 'list', '--vault-name', $vaultNames.main) -AllowFailure
-        if ($probe.ExitCode -eq 0) { $ready = $true; break }
+        if ($probe.ExitCode -eq 0) {
+            $keyProbe = Invoke-Az -Arguments @('keyvault', 'key', 'list', '--vault-name', $vaultNames.main) -AllowFailure
+            if ($keyProbe.ExitCode -eq 0) { $ready = $true; break }
+            $probe = $keyProbe
+        }
         Start-Sleep -Seconds 10
     }
     $roleWaitSeconds = [int]$clock.Elapsed.TotalSeconds
-    if (-not $ready) { throw "The certificate list call on $($vaultNames.main) still fails after $roleWaitSeconds seconds. Last error: $($probe.Error)" }
+    if (-not $ready) { throw "The certificate or key list call on $($vaultNames.main) still fails after $roleWaitSeconds seconds. Last error: $($probe.Error)" }
+    $keysListable = $true
     Write-Host "Data-plane access to $($vaultNames.main) works after $roleWaitSeconds seconds."
 }
 
@@ -633,12 +659,88 @@ finally {
     }
 }
 
+# Standalone test keys in the main vault. Software-protected only: no HSM keys, no rotation policy.
+# The names start with "key-", so they cannot collide with the keys that back the test certificates.
+$keyMatrix = @(
+    @{ Name = 'key-rsa2048-wrap'; Kty = 'RSA'; Size = 2048; Ops = @('wrapKey', 'unwrapKey') }
+    @{ Name = 'key-rsa3072-sign'; Kty = 'RSA'; Size = 3072; Ops = @('sign', 'verify') }
+    @{ Name = 'key-rsa4096-all'; Kty = 'RSA'; Size = 4096 }
+    @{ Name = 'key-ec-p256-sign'; Kty = 'EC'; Curve = 'P-256'; Ops = @('sign', 'verify') }
+    @{ Name = 'key-ec-p521-sign'; Kty = 'EC'; Curve = 'P-521'; Ops = @('sign', 'verify') }
+    @{ Name = 'key-ec-p256k-sign'; Kty = 'EC'; Curve = 'P-256K'; Ops = @('sign', 'verify') }
+    @{ Name = 'key-rsa2048-disabled'; Kty = 'RSA'; Size = 2048; Ops = @('wrapKey', 'unwrapKey'); Disabled = $true }
+)
+
+$keyResults = [System.Collections.Generic.List[object]]::new()
+if ($isWhatIf) {
+    foreach ($spec in $keyMatrix) {
+        $shape = if ($spec.Kty -eq 'RSA') { "RSA $($spec.Size)" } else { "EC $($spec.Curve)" }
+        $disabledNote = if ($spec.ContainsKey('Disabled') -and $spec.Disabled) { ', disabled' } else { '' }
+        Write-Host "What if: would create key $($spec.Name) ($shape, software-protected$disabledNote) in $($vaultNames.main)."
+    }
+}
+else {
+    $keyListing = if ($keysListable) { Invoke-Az -Arguments @('keyvault', 'key', 'list', '--vault-name', $vaultNames.main) -AllowFailure } else { $null }
+    if ($null -eq $keyListing -or $keyListing.ExitCode -ne 0) {
+        # Without a listing nothing is created: a key that already exists would get a new version.
+        foreach ($spec in $keyMatrix) {
+            $keyResults.Add([pscustomobject]@{ Name = $spec.Name; Outcome = 'failed'; Detail = 'keys cannot be listed; give the signed-in identity the role Key Vault Crypto Officer on the vault' })
+        }
+    }
+    else {
+        # Name -> whether this script created it (it carries the sandbox tag). Keys that back a certificate
+        # (managed) are never counted as ours.
+        $existingKeys = @{}
+        foreach ($item in @($keyListing.Data)) {
+            $itemName = [string](Get-Prop $item 'name')
+            if (-not $itemName) { $itemName = ([string](Get-Prop $item 'kid')).TrimEnd('/').Split('/')[-1] }
+            if ($itemName) {
+                $existingKeys[$itemName] = ([string](Get-Prop $item 'tags', 'purpose') -eq 'qday-sandbox') -and ((Get-Prop $item 'managed') -ne $true)
+            }
+        }
+
+        foreach ($spec in $keyMatrix) {
+            if ($existingKeys.ContainsKey($spec.Name)) {
+                $detail = if ($existingKeys[$spec.Name]) { 'already exists' } else { 'a key with this name exists and was not created by this script' }
+                $keyResults.Add([pscustomobject]@{ Name = $spec.Name; Outcome = 'skipped'; Detail = $detail })
+                continue
+            }
+
+            $arguments = @('keyvault', 'key', 'create', '--vault-name', $vaultNames.main, '--name', $spec.Name, '--kty', $spec.Kty)
+            if ($spec.Kty -eq 'RSA') { $arguments += @('--size', [string]$spec.Size) } else { $arguments += @('--curve', $spec.Curve) }
+            if ($spec.ContainsKey('Ops')) { $arguments += @('--ops') + $spec.Ops }
+            $arguments += @('--protection', 'software')
+            if ($spec.ContainsKey('Disabled') -and $spec.Disabled) { $arguments += @('--disabled', 'true') }
+            $arguments += @('--tags') + $script:SandboxTags
+
+            try {
+                [void](Invoke-AzWrite -Description "create key $($spec.Name)" -Arguments $arguments)
+                $keyResults.Add([pscustomobject]@{ Name = $spec.Name; Outcome = 'created'; Detail = '' })
+            }
+            catch {
+                $message = $_.Exception.Message
+                if ($message.Length -gt 400) { $message = $message.Substring(0, 400) }
+                if ($message -match 'Forbidden|403|not authorized|AccessDenied') {
+                    $message += ' | Give the signed-in identity the role Key Vault Crypto Officer on the vault.'
+                }
+                $keyResults.Add([pscustomobject]@{ Name = $spec.Name; Outcome = 'failed'; Detail = $message })
+                Write-Warning "Key $($spec.Name): failed. Continuing."
+            }
+        }
+    }
+}
+
 # Summary and local state file.
 Write-Host ''
 Write-Host "Resource group : $ResourceGroupName"
 foreach ($kind in $vaultNames.Keys) { Write-Host ("Vault {0,-8}: {1}" -f $kind, $vaultNames[$kind]) }
 foreach ($item in $results) {
     $line = "Certificate {0,-18} {1}" -f $item.Name, $item.Outcome
+    if ($item.Detail) { $line += " ($($item.Detail))" }
+    Write-Host $line
+}
+foreach ($item in $keyResults) {
+    $line = "Key         {0,-22} {1}" -f $item.Name, $item.Outcome
     if ($item.Detail) { $line += " ($($item.Detail))" }
     Write-Host $line
 }
@@ -661,6 +763,7 @@ if (-not $isWhatIf) {
         }
         probes                  = [ordered]@{}
         certificates            = @($results | ForEach-Object { [ordered]@{ name = $_.Name; outcome = $_.Outcome; detail = $_.Detail } })
+        keys                    = @($keyResults | ForEach-Object { [ordered]@{ name = $_.Name; outcome = $_.Outcome; detail = $_.Detail } })
     }
     foreach ($kind in $probes.Keys) {
         $state.probes[$kind] = [ordered]@{ outcome = $probes[$kind].Outcome; detail = $probes[$kind].Detail }

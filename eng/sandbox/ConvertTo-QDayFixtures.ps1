@@ -14,6 +14,14 @@ Replaced: the subscription ID, tenant ID, caller object and application IDs and 
 vault and resource group names; certificate version IDs; subscription and tenant display names and
 domains; the client IP address; paging tokens.
 
+In the key responses (kv-*-keys-get-*) no recorded key material is kept either, although it is only
+the public part of throwaway keys. The RSA modulus "n" is replaced by the modulus of an RSA key of the
+same size that this script generates locally, "x" and "y" of an EC key by the public point of a key of
+the same curve generated locally (when the platform cannot create the curve,
+by random bytes of the same length, with a warning), all as base64url without padding like
+the original. "e" and everything else stay. Key versions in a "kid" are replaced like certificate
+versions. The generated values differ from run to run, so a second run changes those values again.
+
 Before anything is written, the result is checked for leftovers: a real identifier, an unknown GUID,
 an IP address, a tenant domain, an e-mail address, a token. If the check fails, nothing is written.
 
@@ -30,6 +38,7 @@ Where the fixtures go. Default: tests/fixtures/azure in this repository.
 ./ConvertTo-QDayFixtures.ps1 -RecordingDirectory ../../recordings/2026-12-10
 #>
 #Requires -Version 7.4
+using namespace System.Security.Cryptography
 using namespace System.Text.Json
 using namespace System.Text.Json.Nodes
 using namespace System.Text.RegularExpressions
@@ -147,6 +156,20 @@ foreach ($tenant in $tenantsBody['value'].AsArray()) {
     $realLabels.Add((Get-Text $tenant 'defaultDomain'))
     $tenantDomains = $tenant['domains']
     if ($null -ne $tenantDomains) { foreach ($domain in $tenantDomains.AsArray()) { $realLabels.Add($domain.GetValue[string]()) } }
+}
+
+# The public key material of the recorded keys (n, x, y): it is replaced below and must not survive.
+$realKeyMaterial = [System.Collections.Generic.List[string]]::new()
+foreach ($record in $records) {
+    if ((Get-Text $record 'name') -notmatch '^kv-.+-keys-get-') { continue }
+    $keyBody = $null
+    try { $keyBody = [JsonNode]::Parse((Get-Text $record['response'] 'body')) } catch { $keyBody = $null }
+    if ($null -eq $keyBody -or $keyBody -isnot [JsonObject]) { continue }
+    $keyObject = $keyBody['key']
+    foreach ($field in 'n', 'x', 'y') {
+        $value = Get-Text $keyObject $field
+        if ($value) { $realKeyMaterial.Add($value) }
+    }
 }
 
 $guidMap = @{}
@@ -284,6 +307,82 @@ function Edit-Tenants {
     $Body['value'] = [JsonNode]::Parse('[' + ($kept -join ',') + ']')
 }
 
+function ConvertTo-Base64Url {
+    # Base64url without padding, the form of JSON Web Key values.
+    param([Parameter(Mandatory)][byte[]]$Bytes)
+    return [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+function ConvertFrom-Base64Url {
+    param([Parameter(Mandatory)][string]$Text)
+    $standard = $Text.Replace('-', '+').Replace('_', '/')
+    switch ($standard.Length % 4) { 2 { $standard += '==' } 3 { $standard += '=' } }
+    return , [Convert]::FromBase64String($standard)
+}
+
+$script:keyEdits = 0
+$script:warnedCurves = [System.Collections.Generic.HashSet[string]]::new()
+
+function Get-FakePoint {
+    # x and y of the public point of a key of the same curve, generated here. Falls back to random
+    # bytes of the original length when the platform cannot create the curve or the length differs.
+    param([Parameter(Mandatory)][string]$Curve, [Parameter(Mandatory)][int]$Length)
+    $x = $null; $y = $null
+    $ecCurve = $null
+    switch ($Curve) {
+        'P-256' { $ecCurve = [ECCurve]::CreateFromFriendlyName('nistP256') }
+        'P-384' { $ecCurve = [ECCurve]::CreateFromFriendlyName('nistP384') }
+        'P-521' { $ecCurve = [ECCurve]::CreateFromFriendlyName('nistP521') }
+        'P-256K' { $ecCurve = [ECCurve]::CreateFromFriendlyName('secp256k1') }
+    }
+    if ($null -ne $ecCurve) {
+        try {
+            $ec = [ECDsa]::Create($ecCurve)
+            try {
+                $point = $ec.ExportParameters($false).Q
+                if ($point.X.Length -eq $Length -and $point.Y.Length -eq $Length) { $x = $point.X; $y = $point.Y }
+            }
+            finally { $ec.Dispose() }
+        }
+        catch { $x = $null; $y = $null }
+    }
+    if ($null -eq $x) {
+        if ($script:warnedCurves.Add($Curve)) { Write-Warning "This platform cannot create the curve ${Curve}: random bytes replace x and y of those keys (not a point on the curve)." }
+        $x = [byte[]]::new($Length); [RandomNumberGenerator]::Fill($x)
+        $y = [byte[]]::new($Length); [RandomNumberGenerator]::Fill($y)
+    }
+    return [pscustomobject]@{ X = $x; Y = $y }
+}
+
+function Edit-Key {
+    # Replaces the key material of a key response: n of an RSA key, x and y of an EC key.
+    param($Body)
+    if ($null -eq $Body -or $Body -isnot [JsonObject]) { return }
+    $key = $Body['key']
+    if ($null -eq $key -or $key -isnot [JsonObject]) { return }
+
+    # The service returns only the public part. Should anything private be there, it goes.
+    foreach ($private in 'd', 'p', 'q', 'dp', 'dq', 'qi', 'k', 'key_hsm') { [void]$key.Remove($private) }
+
+    $type = Get-Text $key 'kty'
+    if ($type.StartsWith('RSA', [StringComparison]::Ordinal) -and $key.ContainsKey('n')) {
+        $original = ConvertFrom-Base64Url (Get-Text $key 'n')
+        $skip = 0
+        while ($skip -lt $original.Length - 1 -and $original[$skip] -eq 0) { $skip++ }
+        $rsa = [RSA]::Create(($original.Length - $skip) * 8)
+        try { Set-Text $key 'n' (ConvertTo-Base64Url $rsa.ExportParameters($false).Modulus) }
+        finally { $rsa.Dispose() }
+        $script:keyEdits++
+    }
+    elseif ($type.StartsWith('EC', [StringComparison]::Ordinal) -and $key.ContainsKey('x') -and $key.ContainsKey('y')) {
+        $length = (ConvertFrom-Base64Url (Get-Text $key 'x')).Length
+        $point = Get-FakePoint -Curve (Get-Text $key 'crv') -Length $length
+        Set-Text $key 'x' (ConvertTo-Base64Url $point.X)
+        Set-Text $key 'y' (ConvertTo-Base64Url $point.Y)
+        $script:keyEdits++
+    }
+}
+
 $writeOptions = [JsonSerializerOptions]::new()
 $writeOptions.WriteIndented = $true
 $writeOptions.NewLine = "`n"
@@ -345,6 +444,7 @@ foreach ($record in $records) {
                     '^arm-subscriptions$' { foreach ($item in $body['value'].AsArray()) { Edit-Subscription $item } }
                     '^arm-subscription$' { Edit-Subscription $body }
                     '^arm-tenants$' { Edit-Tenants $body }
+                    '^kv-.+-keys-get-' { Edit-Key $body }
                     '^graph-subscriptions' {
                         # Rows are subscriptions; an error response has no rows.
                         $rows = $body['data']
@@ -366,7 +466,7 @@ foreach ($value in $guidMap.Values) { [void]$allowedGuids.Add($value) }
 [void]$allowedGuids.Add($missingSubscription)
 
 $realValues = [System.Collections.Generic.List[string]]::new()
-foreach ($value in @($realSubscription, $realTenant) + $realObjects + $realApplications + $realAddresses + @($names.Keys) + @($versionMap.Keys) + @($realLabels)) {
+foreach ($value in @($realSubscription, $realTenant) + $realObjects + $realApplications + $realAddresses + @($names.Keys) + @($versionMap.Keys) + @($realLabels) + @($realKeyMaterial)) {
     if ($value -and $value.Length -ge 4 -and -not $realValues.Contains($value)) { $realValues.Add($value) }
 }
 foreach ($real in $groups.Keys) {
@@ -412,3 +512,4 @@ foreach ($file in $stale) { Write-Warning "Not written by this run (remove it if
 
 Write-Host "Wrote $($fixtures.Count) fixtures to $target"
 Write-Host "Replaced $($guidMap.Count) GUIDs, $($names.Count) vault names, $($groups.Count) resource group names, $($versionMap.Count) version IDs and $($tokenMap.Count) paging tokens."
+Write-Host "Replaced the key material (n, or x and y) in $($script:keyEdits) key responses."
