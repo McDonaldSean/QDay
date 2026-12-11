@@ -75,8 +75,8 @@ internal static class KeyVaultKeyAssets
             }
         }
 
-        // The name is a plain token or the word unknown, so it can hold no OID: nothing in the table of public keys is matched by it.
-        return AlgorithmCatalog.FromPublicKeyOid(keyType ?? UnknownName);
+        // The key type is a plain token or the word unknown, not an object identifier, so the algorithm is known by its name only.
+        return AlgorithmCatalog.Unknown(keyType ?? UnknownName);
     }
 
     // The bit length of the modulus, without the zero bytes that may lead it. A modulus that is missing or all zero has none.

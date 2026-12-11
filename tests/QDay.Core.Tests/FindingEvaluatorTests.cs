@@ -159,10 +159,62 @@ public class FindingEvaluatorTests
         Assert.Empty(Evaluator().Evaluate(Certificate(Safe, Named("SLH-DSA-SHA2-128s"))));
 
     [Fact]
-    public void Certificate_with_weakened_algorithm_has_no_certificate_rule()
+    public void Certificate_with_weakened_algorithm_gets_the_generic_finding_because_no_certificate_rule_covers_it()
     {
-        // Rules 1001 to 1004 do not cover Weakened; the contract defines no certificate rule for it.
-        Assert.Empty(Evaluator().Evaluate(Certificate(Named("AES-128"), Safe)));
+        // Rules 1001 to 1004 do not cover Weakened, so the generic rule for it applies.
+        var finding = Single(Evaluator().Evaluate(Certificate(Named("AES-128"), Safe)));
+        Assert.Equal("QDAY2002", finding.RuleId);
+        Assert.Equal("QDAY2002/cert-1/PublicKey/AES-128", finding.Id);
+    }
+
+    [Fact]
+    public void Certificate_with_safe_key_and_signature_and_a_vulnerable_key_exchange_gets_a_generic_finding()
+    {
+        var asset = Certificate(Safe, Safe) with
+        {
+            Algorithms = [Use(Safe, AlgorithmRole.PublicKey), Use(Safe, AlgorithmRole.Signature), Use(Rsa, AlgorithmRole.KeyExchange)],
+        };
+
+        var finding = Single(Evaluator().Evaluate(asset));
+
+        Assert.Equal("QDAY2001", finding.RuleId);
+        Assert.Equal("QDAY2001/cert-1/KeyExchange/RSA-2048", finding.Id);
+        Assert.Equal(QuantumSafety.Vulnerable, finding.Safety);
+    }
+
+    [Fact]
+    public void Certificate_whose_uses_are_all_safe_has_no_finding_with_a_safe_key_exchange_too()
+    {
+        var asset = Certificate(Safe, Safe) with
+        {
+            Algorithms = [Use(Safe, AlgorithmRole.PublicKey), Use(Safe, AlgorithmRole.Signature), Use(Safe, AlgorithmRole.KeyExchange)],
+        };
+
+        Assert.Empty(Evaluator().Evaluate(asset));
+    }
+
+    [Fact]
+    public void Asset_without_algorithms_gets_exactly_one_unrecognised_finding_and_its_safety_is_unknown()
+    {
+        var asset = Key();
+
+        var finding = Single(Evaluator().Evaluate(asset));
+
+        Assert.Equal(QuantumSafety.Unknown, asset.Safety);
+        Assert.Equal("QDAY2003", finding.RuleId);
+        Assert.Equal("QDAY2003/key-1/Unknown/unknown", finding.Id);
+        Assert.Equal(QuantumSafety.Unknown, finding.Safety);
+        Assert.Equal(AlgorithmRole.Unknown, finding.Algorithm.Role);
+        Assert.Equal("unknown", finding.Algorithm.Algorithm.Name);
+        Assert.Equal(("UnknownAlgorithm", "No algorithm of the asset is known, so its quantum safety is unknown."), (finding.Factors[0].Name, finding.Factors[0].Reason));
+    }
+
+    [Fact]
+    public void Certificate_without_algorithms_gets_one_unrecognised_finding()
+    {
+        var asset = Certificate(Safe, Safe) with { Algorithms = [] };
+
+        Assert.Equal("QDAY2003", Single(Evaluator().Evaluate(asset)).RuleId);
     }
 
     [Fact]
@@ -236,7 +288,7 @@ public class FindingEvaluatorTests
 
         Assert.Equal(["QDAY2001/key-1/KeyWrap/RSA-2048", "QDAY2002/key-1/Encryption/AES-128"], findings.Select(f => f.Id));
         Assert.Empty(Evaluator().Evaluate(Key(Use(Safe, AlgorithmRole.Signature))));
-        Assert.Empty(Evaluator().Evaluate(Key()));
+        Assert.Equal("QDAY2003/key-1/Unknown/unknown", Assert.Single(Evaluator().Evaluate(Key())).Id);
     }
 
     // Arithmetic

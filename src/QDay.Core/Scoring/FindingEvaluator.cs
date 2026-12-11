@@ -102,7 +102,7 @@ public sealed class FindingEvaluator
         _ => ExposureType.Authentication,
     };
 
-    private IReadOnlyList<Finding> EvaluateCertificate(CryptoAsset asset, CertificateDetails certificate)
+    private List<Finding> EvaluateCertificate(CryptoAsset asset, CertificateDetails certificate)
     {
         var uses = asset.Algorithms.Where(IsRelevantForCertificate).ToList();
 
@@ -137,7 +137,7 @@ public sealed class FindingEvaluator
         }
         else
         {
-            return [];
+            return EvaluateGeneric(asset);
         }
 
         var safety = trigger.Algorithm.Safety;
@@ -226,7 +226,12 @@ public sealed class FindingEvaluator
         var findings = new List<Finding>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var use in asset.Algorithms)
+        var noAlgorithm = asset.Algorithms.Count == 0;
+        IReadOnlyList<AlgorithmUse> uses = noAlgorithm
+            ? [new AlgorithmUse { Algorithm = AlgorithmCatalog.Unknown("unknown"), Role = AlgorithmRole.Unknown }]
+            : asset.Algorithms;
+
+        foreach (var use in uses)
         {
             var safety = use.Algorithm.Safety;
             if (safety == QuantumSafety.Safe)
@@ -261,7 +266,9 @@ public sealed class FindingEvaluator
                 {
                     Name = baseName,
                     Points = basePoints,
-                    Reason = $"The {roleText} algorithm {algorithmName} {SafetyText(safety)}.",
+                    Reason = noAlgorithm
+                        ? "No algorithm of the asset is known, so its quantum safety is unknown."
+                        : $"The {roleText} algorithm {algorithmName} {SafetyText(safety)}.",
                 },
                 new()
                 {

@@ -111,8 +111,8 @@ A score exactly on a threshold gets that threshold's priority.
 
 ## Certificates in phase 1
 
-Certificate findings are decided by the first rule that matches, and an asset gets at
-most one:
+Certificate findings are decided by the first rule that matches, and a certificate that a
+rule matches gets that one finding:
 
 1. QDAY1001: the certificate's public key is Vulnerable.
 2. QDAY1002: the public key is not Vulnerable, but the signature on the certificate is.
@@ -120,14 +120,23 @@ most one:
 4. QDAY1004: the public key or the signature is Transitional.
 
 Every other asset gets one finding per algorithm use that is not Safe: QDAY2001
-(Vulnerable), QDAY2002 (Weakened), QDAY2003 (Unknown) or QDAY2004 (Transitional).
+(Vulnerable), QDAY2002 (Weakened), QDAY2003 (Unknown) or QDAY2004 (Transitional). So does a
+certificate that none of the four rules matches, for example one whose key is Weakened.
+
+An asset of which no algorithm is known gets one QDAY2003 finding. So every asset that is
+not Safe has at least one finding, and an asset that is Safe has none.
 
 In phase 1 every certificate finding has Authentication exposure. A certificate on its own
 does not tell QDay whether its key also protects confidentiality (for example, whether it
 sits behind a TLS key exchange that records can be decrypted from). Calling it
 Confidentiality without that evidence would overstate the risk. Later phases will read
 protocol data and refine this. Until then, a certificate whose key is also used for
-encryption may deserve more urgency than its score suggests.
+encryption may deserve more urgency than its score suggests. QDay records the key usage of a
+certificate, but the score does not use it yet.
+
+The verdict of a certificate covers its own public key and the signature on it. It does not
+cover the certificates of its issuers: a certificate with a post-quantum key and signature is
+called Safe even when a certificate further up its chain is not.
 
 ## Key Vault keys
 
@@ -155,12 +164,27 @@ without a curve, is Unknown and is never called safe (QDAY2003). The findings ar
 QDAY2001 to QDAY2004, so a key has at most one finding. A disabled key is scored like any other: what was
 wrapped or signed with it earlier is still at risk.
 
+A symmetric key (key type `oct` or `oct-HSM`) is reported as Unknown in this version: QDay does
+not classify it by its size yet.
+
 With the default weights a vulnerable key that wraps or encrypts scores 70 (High) and a vulnerable
 key that only signs scores 50 (Medium). A key has none of the certificate factors.
 
 A Key Vault creates a key for each certificate, and that key is the key of the certificate. QDay
 does not report it a second time: it is counted as "keys that back a certificate" and the
 certificate carries it.
+
+## Hash algorithms
+
+QDay records the hash algorithm of the signature on a certificate, for example SHA-256, and
+does not rate it. The verdict and the score never depend on the hash.
+
+- A certificate that is signed with RSA or an elliptic curve is already Vulnerable because of
+  that signature, whatever the hash.
+- SHA-1 and MD5 are weak against attacks that need no quantum computer. That is a different
+  problem from quantum readiness, and QDay leaves it to the tools that already report it.
+- Whether SHA-256 is enough or a longer hash is required depends on the standard you follow.
+  CNSA 2.0, for example, requires SHA-384 or SHA-512. QDay does not apply such a profile.
 
 ## Worked examples
 
@@ -207,3 +231,10 @@ reduced rather than dropped.
   does not inspect traffic, application code, data stored in your resources, or anything
   outside the scopes and permissions it was given. Resources it could not read are
   reported as skipped, and an algorithm QDay cannot see produces no finding.
+- Some things in a Key Vault estate are not examined at all, and nothing in a report stands
+  for them:
+  - keys in a Managed HSM (only Key Vaults are scanned);
+  - certificates and keys that are stored as secrets;
+  - older versions of a certificate or key (the current version is read);
+  - certificates that are still pending, and deleted items;
+  - the certificates of the issuers of a certificate.

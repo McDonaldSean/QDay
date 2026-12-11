@@ -44,6 +44,7 @@ public sealed record CryptoAsset
     /// <remarks>
     /// The value is computed from <see cref="Algorithms"/> every time it is read; it is not stored and plays no part in equality.
     /// It says whether the asset is safe. It does not say how urgent a migration is: that is the score and the priority of a <see cref="Finding"/>.
+    /// For a certificate this covers its own public key and the signature on it, not the certificates of its issuers.
     /// A hybrid stays <see cref="QuantumSafety.Transitional"/>, so that a caller can accept it on purpose.
     /// </remarks>
     public QuantumSafety Safety
@@ -75,6 +76,7 @@ public sealed record CryptoAsset
     /// </summary>
     /// <remarks>
     /// It answers whether the asset is safe, not which asset to migrate first: that is the score and the priority of a <see cref="Finding"/>.
+    /// For a certificate this covers its own public key and the signature on it, not the certificates of its issuers.
     /// A caller that accepts a hybrid can test <c>asset.Safety is QuantumSafety.Safe or QuantumSafety.Transitional</c> instead.
     /// </remarks>
     public bool IsQuantumSafe => Safety == QuantumSafety.Safe;

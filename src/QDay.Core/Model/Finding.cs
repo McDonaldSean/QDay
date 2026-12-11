@@ -8,7 +8,9 @@ namespace QDay.Core.Model;
 /// <summary>A quantum-readiness problem on one asset.</summary>
 public sealed record Finding
 {
-    /// <summary>Gets the ID: <c>&lt;RuleId&gt;/&lt;AssetId&gt;</c>, plus <c>/&lt;role&gt;</c> for the generic rules.</summary>
+    /// <summary>
+    /// Gets the ID. A certificate rule gives <c>&lt;RuleId&gt;/&lt;AssetId&gt;</c>. A generic rule gives <c>&lt;RuleId&gt;/&lt;AssetId&gt;/&lt;role&gt;/&lt;algorithm name&gt;</c>, so an asset can have several.
+    /// </summary>
     public required string Id { get; init; }
 
     /// <summary>Gets the rule ID, for example <c>QDAY1001</c>.</summary>
