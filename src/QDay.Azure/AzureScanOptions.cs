@@ -85,7 +85,7 @@ public sealed class AzureScanOptions
     /// What the credential throws is its own failure and not an answer of the service: an exception of the credential that looks like an unreadable answer
     /// (an <see cref="InvalidOperationException"/>, an <see cref="ArgumentException"/>, a <see cref="FormatException"/> and the like, also inside an
     /// <see cref="AggregateException"/> that ends in one) reaches the caller as an <c>AuthenticationFailedException</c> with the original as its inner exception.
-    /// An <c>AuthenticationFailedException</c> of the credential shows up in two ways. <c>GetKeyVaultsAsync</c> throws it. <c>GetVulnerableCertificatesAsync</c> reports
+    /// An <c>AuthenticationFailedException</c> of the credential shows up in two ways. <c>GetKeyVaultsAsync</c> throws it. <c>GetCertificatesAsync</c> and <c>GetKeysAsync</c> report
     /// a skipped vault (<c>AuthenticationFailed</c>).
     /// </para>
     /// <para>

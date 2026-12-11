@@ -23,9 +23,6 @@ public sealed record KeyVaultKeyScan
     /// </summary>
     public required bool IsComplete { get; init; }
 
-    /// <summary>Gets the number of keys that were read. It equals the number of items in <see cref="Keys"/>. A key that backs a certificate is not counted: see <see cref="CertificateKeysSkipped"/>.</summary>
-    public required int KeysExamined { get; init; }
-
     /// <summary>
     /// Gets the keys, highest score first, then by name (ordinal): the keys that are not quantum-safe come first, in the order to migrate, and a key without a finding comes last.
     /// </summary>
