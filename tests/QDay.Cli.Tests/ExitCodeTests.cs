@@ -27,44 +27,16 @@ public class ExitCodeTests
         Assert.Contains("critical 1", environment.OutText, StringComparison.Ordinal);
     }
 
+    // Every pair of a priority and a threshold is in the theory of the matrix below. This is the one thing it does not try.
     [Fact]
-    public async Task Fail_on_high_with_a_critical_finding_exits_with_1()
-    {
-        var environment = Complete(TestAssets.RootCertificate());
-
-        var exitCode = await environment.RunAsync("scan", "--quiet", "--fail-on", "high");
-
-        Assert.Equal(1, exitCode);
-    }
-
-    [Fact]
-    public async Task Fail_on_high_with_only_medium_findings_exits_with_0()
-    {
-        // An RSA key that is only a public key scores 50: medium.
-        var medium = TestAssets.Key("medium-1", "plain-key", TestAssets.Use(AlgorithmCatalog.Rsa(2048), AlgorithmRole.PublicKey));
-        var environment = Complete(medium);
-
-        var exitCode = await environment.RunAsync("scan", "--quiet", "--fail-on", "high");
-
-        Assert.Equal(0, exitCode);
-        Assert.Contains("medium 1", environment.OutText, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("critical", 0)]
-    [InlineData("high", 1)]
-    [InlineData("HIGH", 1)]
-    [InlineData("medium", 1)]
-    [InlineData("low", 1)]
-    [InlineData("info", 1)]
-    public async Task Fail_on_exits_with_1_only_when_a_finding_has_that_priority_or_a_higher_one(string priority, int expected)
+    public async Task Fail_on_reads_the_priority_whatever_the_case_of_its_letters()
     {
         // The RSA wrapping key scores 70: high.
         var environment = Complete(TestAssets.Vulnerable());
 
-        var exitCode = await environment.RunAsync("scan", "--quiet", "--fail-on", priority);
+        var exitCode = await environment.RunAsync("scan", "--quiet", "--fail-on", "HIGH");
 
-        Assert.Equal(expected, exitCode);
+        Assert.Equal(1, exitCode);
     }
 
     private static readonly string[] Priorities = ["info", "low", "medium", "high", "critical"];
