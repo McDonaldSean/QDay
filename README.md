@@ -21,8 +21,8 @@ For each certificate and key it finds, QDay answers two questions:
 
 ## Status
 
-QDay is early and has no release yet. There is no NuGet package and no download: you build it
-from source.
+QDay is early and has no release yet. NuGet packages are coming soon. Until then there is no
+package and no download: you build it from source.
 
 What it scans today:
 
