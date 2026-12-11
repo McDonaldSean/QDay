@@ -41,13 +41,13 @@ public class ScanEngineConstructionTests
         {
             Weights = weights,
             MaxConcurrentScopes = 1,
-            TimeProvider = new FixedTimeProvider(start),
+            TimeProvider = new FakeTimeProvider(start),
         };
         var engine = new ScanEngine([Fakes.Provider("p", (c, _) => Fakes.Examine(c, Fakes.Asset("a")))], options);
 
         options.Weights = ScoringWeights.Default with { VulnerableAlgorithm = 1 };
         options.MaxConcurrentScopes = 0;
-        options.TimeProvider = new FixedTimeProvider(start.AddYears(1));
+        options.TimeProvider = new FakeTimeProvider(start.AddYears(1));
         var result = await engine.RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Same(weights, result.Weights);

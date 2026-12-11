@@ -135,7 +135,7 @@ public class CancellationOfTheCallerTests
                 throw new AuthenticationFailedException("The credential wrapped the cancellation.", new OperationCanceledException(source.Token));
             }
 
-            return new AccessToken("fake-token-for-tests", DateTimeOffset.UtcNow.AddMinutes(-1));
+            return new AccessToken("fake-token-for-tests", TimeProvider.System.GetUtcNow().AddMinutes(-1));
         });
         var scanner = harness.CreateScanner(configureOptions: options => options.Credential = credential);
 

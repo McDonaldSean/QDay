@@ -400,7 +400,7 @@ public class VaultListingCancellationTests
         {
             if (Interlocked.Increment(ref _calls) == 1)
             {
-                return new AccessToken("fake-token-for-tests", DateTimeOffset.UtcNow.AddMinutes(-1));
+                return new AccessToken("fake-token-for-tests", TimeProvider.System.GetUtcNow().AddMinutes(-1));
             }
 
             _source.Cancel();

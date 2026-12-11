@@ -70,7 +70,7 @@ internal sealed class AzureTestHarness : IDisposable
     {
         var options = CreateOptions(environment, configure);
         configureOptions?.Invoke(options);
-        return new AzureKeyVaultScanner(options, new FindingEvaluator(timeProvider: clock ?? FixedTimeProvider.Start2027), loggerFactory);
+        return new AzureKeyVaultScanner(options, new FindingEvaluator(timeProvider: clock ?? TestClocks.At2027()), loggerFactory);
     }
 
     /// <summary>Creates a provider that uses the fake credential and the replay handler and does not retry.</summary>
@@ -99,7 +99,7 @@ internal sealed class AzureTestHarness : IDisposable
     /// <returns>The result.</returns>
     public async Task<ScanResult> RunAsync(IEnumerable<ScanProvider> providers, TimeProvider? clock = null, ILoggerFactory? loggerFactory = null, CancellationToken cancellationToken = default)
     {
-        var engine = new ScanEngine(providers, new ScanEngineOptions { TimeProvider = clock ?? FixedTimeProvider.Start2027 }, loggerFactory);
+        var engine = new ScanEngine(providers, new ScanEngineOptions { TimeProvider = clock ?? TestClocks.At2027() }, loggerFactory);
         var result = await engine.RunAsync(null, cancellationToken);
         AssertNoUnmatched();
         return result;

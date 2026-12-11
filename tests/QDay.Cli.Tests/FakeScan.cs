@@ -10,12 +10,6 @@ using QDay.Core.Scanning;
 
 namespace QDay.Cli.Tests;
 
-/// <summary>A clock that always returns the same instant.</summary>
-internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
-{
-    public override DateTimeOffset GetUtcNow() => now;
-}
-
 /// <summary>An analyzer that does what the test tells it to.</summary>
 internal sealed class FakeAnalyzer(Func<AnalyzerContext, CancellationToken, Task> body, IReadOnlyList<PermissionRequirement>? permissions = null, string id = FakeAnalyzer.AnalyzerId) : CryptoAnalyzer
 {
@@ -98,7 +92,7 @@ internal sealed class FakeScan
         }
 
         var provider = new FakeProvider(analyzers, Scopes, Unresolved, Permissions.Count == 0 ? null : Permissions);
-        return new ScanEngine([provider], new ScanEngineOptions { TimeProvider = new FixedTimeProvider(Now) }, loggerFactory);
+        return new ScanEngine([provider], new ScanEngineOptions { TimeProvider = new FakeTimeProvider(Now) }, loggerFactory);
     }
 
     private Task AnalyzeSecondAsync(AnalyzerContext context, CancellationToken cancellationToken)

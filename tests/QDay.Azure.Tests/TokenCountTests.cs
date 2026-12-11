@@ -14,7 +14,7 @@ public class TokenCountTests
 
     // A clock of the scoring that is far from the real time. The fake credential issues tokens that last an hour from the real time, so a cache that read this clock would think
     // every token expired and ask again each time, and the counts below would not be 1.
-    private static readonly FixedTimeProvider FarFuture = new(new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero));
+    private static readonly FakeTimeProvider FarFuture = new(new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
     private static int Count(AzureTestHarness harness, string scope) =>
         harness.Credential.Requests.Count(request => request.Scopes.Length == 1 && request.Scopes[0] == scope);

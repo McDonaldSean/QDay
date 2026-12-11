@@ -11,7 +11,9 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <Using Include="Xunit" />
+    <Using Include="Microsoft.Extensions.Time.Testing" />
   </ItemGroup>
 
 </Project>

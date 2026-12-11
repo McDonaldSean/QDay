@@ -8,7 +8,7 @@ using QDay.Azure.Internal;
 namespace QDay.Azure.Tests;
 
 /// <summary>
-/// Section 19.5: the token cache that all clients of one service share. The clock is a <see cref="SettableTimeProvider"/> and a request in flight is held by a gate,
+/// Section 19.5: the token cache that all clients of one service share. The clock is a <see cref="FakeTimeProvider"/> and a request in flight is held by a gate,
 /// so nothing here uses a sleep, a delay or the real clock to put events in order.
 /// </summary>
 public class CachingCredentialTests
@@ -35,7 +35,7 @@ public class CachingCredentialTests
     public async Task A_valid_token_is_asked_for_once_and_then_handed_out_from_the_cache()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         var first = await cache.GetTokenAsync(Context(), Cancel);
         var second = await cache.GetTokenAsync(Context(), Cancel);
@@ -51,7 +51,7 @@ public class CachingCredentialTests
     public async Task A_token_that_expires_in_ten_minutes_or_less_is_asked_for_again(int minutesLeft, bool asksAgain)
     {
         var inner = Numbered(TimeSpan.FromMinutes(minutesLeft));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         await cache.GetTokenAsync(Context(), Cancel);
         var second = await cache.GetTokenAsync(Context(), Cancel);
@@ -63,7 +63,7 @@ public class CachingCredentialTests
     [Fact]
     public async Task A_token_is_asked_for_again_when_the_clock_has_moved_to_ten_minutes_before_its_expiry()
     {
-        var clock = new SettableTimeProvider(Start);
+        var clock = new FakeTimeProvider(Start);
         var inner = Numbered(TimeSpan.FromHours(1));
         var cache = new CachingCredential(inner, clock);
         await cache.GetTokenAsync(Context(), Cancel);
@@ -82,7 +82,7 @@ public class CachingCredentialTests
     {
         // The token expires in an hour of the fake clock, which is years before the real time, so a cache that read the real clock would ask every time.
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         await cache.GetTokenAsync(Context(), Cancel);
         await cache.GetTokenAsync(Context(), Cancel);
@@ -94,7 +94,7 @@ public class CachingCredentialTests
     [Fact]
     public async Task A_token_whose_refresh_time_has_passed_is_asked_for_again_and_one_whose_refresh_time_has_not_is_not()
     {
-        var clock = new SettableTimeProvider(Start);
+        var clock = new FakeTimeProvider(Start);
         var inner = new ScriptedCredential((number, _) => Token("token-" + number, TimeSpan.FromHours(1), refreshAfter: TimeSpan.FromMinutes(20)));
         var cache = new CachingCredential(inner, clock);
         await cache.GetTokenAsync(Context(), Cancel);
@@ -113,7 +113,7 @@ public class CachingCredentialTests
     public async Task A_request_with_claims_always_goes_to_the_credential_and_its_token_replaces_the_cached_one()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         var plain = await cache.GetTokenAsync(Context(), Cancel);
 
         var withClaims = await cache.GetTokenAsync(Context(claims: "{\"access_token\":{}}"), Cancel);
@@ -129,7 +129,7 @@ public class CachingCredentialTests
     public async Task A_request_with_empty_claims_is_not_a_request_with_claims()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         await cache.GetTokenAsync(Context(), Cancel);
 
         await cache.GetTokenAsync(Context(claims: string.Empty), Cancel);
@@ -141,7 +141,7 @@ public class CachingCredentialTests
     public async Task A_token_for_claims_that_arrives_while_a_plain_request_is_in_flight_is_not_overwritten_by_the_older_token()
     {
         var inner = new ScriptedCredential((number, context) => Token(string.IsNullOrEmpty(context.Claims) ? "plain-" + number : "claims-" + number, TimeSpan.FromHours(1)), gated: true);
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         var plain = cache.GetTokenAsync(Context(), Cancel).AsTask();
         await Finished(inner.FirstAsyncCall);
 
@@ -157,7 +157,7 @@ public class CachingCredentialTests
     public async Task Two_tenants_give_two_tokens_and_the_tenant_is_compared_ignoring_case()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         var none = await cache.GetTokenAsync(Context(), Cancel);
         var one = await cache.GetTokenAsync(Context(tenantId: "tenant-one"), Cancel);
@@ -173,7 +173,7 @@ public class CachingCredentialTests
     public async Task Another_scope_and_the_CAE_flag_each_give_a_token_of_their_own()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         var a = await cache.GetTokenAsync(Context("scope-a"), Cancel);
         var b = await cache.GetTokenAsync(Context("scope-b"), Cancel);
@@ -189,7 +189,7 @@ public class CachingCredentialTests
     public async Task A_request_for_a_proof_of_possession_token_is_never_read_from_or_written_to_the_cache()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         var bound = new TokenRequestContext(["scope-a"], isProofOfPossessionEnabled: true);
 
         var first = await cache.GetTokenAsync(bound, Cancel);
@@ -205,7 +205,7 @@ public class CachingCredentialTests
     public async Task Ten_concurrent_callers_cause_one_request_and_all_get_its_token()
     {
         var inner = Numbered(TimeSpan.FromHours(1), gated: true);
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         // Every call returns before the request ends, so all ten have joined it when it is released.
         var callers = Enumerable.Range(0, 10).Select(_ => cache.GetTokenAsync(Context(), Cancel).AsTask()).ToArray();
@@ -221,7 +221,7 @@ public class CachingCredentialTests
     public async Task The_shared_request_is_not_tied_to_the_token_of_any_caller()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         using var source = new CancellationTokenSource();
 
         await cache.GetTokenAsync(Context(), source.Token);
@@ -234,7 +234,7 @@ public class CachingCredentialTests
     {
         var failure = new IOException("the credential failed");
         var inner = new ScriptedCredential((number, _) => number == 1 ? throw failure : Token("token-" + number, TimeSpan.FromHours(1)), gated: true);
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         var callers = Enumerable.Range(0, 3).Select(_ => cache.GetTokenAsync(Context(), Cancel).AsTask()).ToArray();
         inner.Release();
 
@@ -256,7 +256,7 @@ public class CachingCredentialTests
     {
         var failure = new IOException("the credential failed");
         var inner = new ScriptedCredential((number, _) => number == 1 ? throw failure : Token("token-" + number, TimeSpan.FromHours(1)));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         var thrown = Assert.Throws<IOException>(() => cache.GetToken(Context(), Cancel));
         var next = cache.GetToken(Context(), Cancel);
@@ -270,7 +270,7 @@ public class CachingCredentialTests
     public async Task A_caller_whose_token_is_cancelled_stops_waiting_while_another_caller_still_gets_the_token()
     {
         var inner = Numbered(TimeSpan.FromHours(1), gated: true);
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         using var impatient = new CancellationTokenSource();
         var first = cache.GetTokenAsync(Context(), impatient.Token).AsTask();
         var second = cache.GetTokenAsync(Context(), Cancel).AsTask();
@@ -292,7 +292,7 @@ public class CachingCredentialTests
     public async Task A_caller_that_cancelled_before_the_call_gets_a_cancellation_and_the_credential_is_not_asked()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
@@ -306,7 +306,7 @@ public class CachingCredentialTests
     public async Task A_request_that_a_caller_gave_up_on_still_fills_the_cache_for_the_next_caller()
     {
         var inner = Numbered(TimeSpan.FromHours(1), gated: true);
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         using var impatient = new CancellationTokenSource();
         var first = cache.GetTokenAsync(Context(), impatient.Token).AsTask();
         await impatient.CancelAsync();
@@ -322,7 +322,7 @@ public class CachingCredentialTests
     public async Task The_synchronous_method_reads_and_writes_the_same_cache_as_the_asynchronous_one()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         var written = cache.GetToken(Context("sync-first"), Cancel);
         var read = await cache.GetTokenAsync(Context("sync-first"), Cancel);
@@ -337,11 +337,11 @@ public class CachingCredentialTests
     public void The_synchronous_method_asks_again_for_a_token_that_expires_in_nine_minutes_and_for_a_request_with_claims()
     {
         var inner = Numbered(TimeSpan.FromMinutes(9));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         cache.GetToken(Context(), Cancel);
         cache.GetToken(Context(), Cancel);
-        var longLived = new CachingCredential(Numbered(TimeSpan.FromHours(1)), new SettableTimeProvider(Start));
+        var longLived = new CachingCredential(Numbered(TimeSpan.FromHours(1)), new FakeTimeProvider(Start));
         longLived.GetToken(Context(), Cancel);
         var withClaims = longLived.GetToken(Context(claims: "c"), Cancel);
 
@@ -353,7 +353,7 @@ public class CachingCredentialTests
     public async Task The_synchronous_method_does_not_wait_for_a_request_that_is_in_flight()
     {
         var inner = Numbered(TimeSpan.FromHours(1), gated: true);
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         var inFlight = cache.GetTokenAsync(Context(), Cancel).AsTask();
         await Finished(inner.FirstAsyncCall);
 
@@ -379,7 +379,7 @@ public class CachingCredentialTests
 
             return Token("token-" + number, TimeSpan.FromHours(1));
         });
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         var previous = SynchronizationContext.Current;
         Task<AccessToken> call;
         SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
@@ -403,7 +403,7 @@ public class CachingCredentialTests
     {
         var failure = new InvalidOperationException("credential failure");
         var inner = new ScriptedCredential((number, _) => number == 1 ? Token("secret-token-text", TimeSpan.FromHours(1)) : throw failure);
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         await cache.GetTokenAsync(Context(), Cancel);
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
@@ -420,7 +420,7 @@ public class CachingCredentialTests
     public void A_synchronous_request_with_claims_replaces_the_cached_token()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         cache.GetToken(Context(), Cancel);
         cache.GetToken(Context(claims: "c"), Cancel);
@@ -434,7 +434,7 @@ public class CachingCredentialTests
     public void A_synchronous_proof_of_possession_request_is_never_cached()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         var bound = new TokenRequestContext(["scope-a"], isProofOfPossessionEnabled: true);
 
         cache.GetToken(bound, Cancel);
@@ -448,7 +448,7 @@ public class CachingCredentialTests
     public void Two_scope_lists_that_join_to_the_same_text_without_a_separator_are_two_keys()
     {
         var inner = Numbered(TimeSpan.FromHours(1));
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
 
         cache.GetToken(new TokenRequestContext(["ab"]), Cancel);
         var other = cache.GetToken(new TokenRequestContext(["a", "b"]), Cancel);
@@ -461,7 +461,7 @@ public class CachingCredentialTests
     public async Task A_synchronous_token_for_claims_is_not_overwritten_by_the_older_token_of_a_plain_request_in_flight()
     {
         var inner = new ScriptedCredential((number, context) => Token(string.IsNullOrEmpty(context.Claims) ? "plain-" + number : "claims-" + number, TimeSpan.FromHours(1)), gated: true);
-        var cache = new CachingCredential(inner, new SettableTimeProvider(Start));
+        var cache = new CachingCredential(inner, new FakeTimeProvider(Start));
         var plain = cache.GetTokenAsync(Context(), Cancel).AsTask();
         await Finished(inner.FirstAsyncCall);
 

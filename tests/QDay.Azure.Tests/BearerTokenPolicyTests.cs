@@ -42,7 +42,7 @@ public class BearerTokenPolicyTests
                 _second.TrySetResult();
             }
 
-            return new AccessToken("fake-token-for-tests", DateTimeOffset.UtcNow + _lifetime);
+            return new AccessToken("fake-token-for-tests", TimeProvider.System.GetUtcNow() + _lifetime);
         }
     }
 
