@@ -99,7 +99,7 @@ public class AzureKeyVaultScannerTests
         harness.Handler.Override(IsGraph, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"totalRecords\":0,\"count\":0,\"data\":[],\"resultTruncated\":\"false\"}"));
         var scanner = harness.CreateScanner();
 
-        var vaults = await scanner.GetKeyVaultsAsync("AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA", TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken);
+        var vaults = await scanner.GetKeyVaultsAsync("00000000-0000-0000-0000-0000000000AA", TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(vaults);
     }

@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 
 using Azure;
@@ -35,7 +37,7 @@ internal static class AzureErrors
     /// </para>
     /// <para>
     /// A caller therefore checks its own token first. Every <c>catch</c> that goes through this method looks at the caller's token before anything else, in its
-    /// first statement (<c>KeyVaultCertificateReader</c>) or in its filter (<c>ResourceGraphClient</c>), so that a caller that cancelled gets an <see cref="OperationCanceledException"/> whatever known failure
+    /// first statement (<c>KeyVaultCertificateReader</c>, <c>MappedCall</c>) or in its filter (<c>ResourceGraphClient</c>), so that a caller that cancelled gets an <see cref="OperationCanceledException"/> whatever known failure
     /// came back from the request in flight (a timeout, an <see cref="IOException"/> from the torn-down connection, an <see cref="AuthenticationFailedException"/> from a
     /// credential that wraps the cancellation, an aggregate that ends in one of these) and not a skipped entry. This method runs in exception filters, so it does not
     /// throw. An exception that this method does not map (a bug, a refusal of the read-only guard) is not turned into a cancellation: it is thrown as it is.
@@ -51,7 +53,80 @@ internal static class AzureErrors
     /// <param name="reason">The reason, when the method returns <see langword="true"/>.</param>
     /// <param name="errorCode">The error code, when the method returns <see langword="true"/>. It is 1 to 64 characters, starts with a letter, has only ASCII letters, digits and <c>_ . -</c>, and holds no GUID, no run of 32 hexadecimal digits and no IPv4 address, so it cannot carry an object ID, a tenant ID or an IP address into a result or a log. A code from the service that breaks one of these rules is replaced by the next candidate, and in the end by <c>Http</c> and the status.</param>
     /// <returns><see langword="true"/> when the exception was mapped.</returns>
-    public static bool TryMap(Exception exception, out SkipReason reason, out string errorCode)
+    public static bool TryMap(Exception exception, out SkipReason reason, out string errorCode) =>
+        TryMapCore(exception, ownCall: false, out reason, out errorCode);
+
+    /// <summary>
+    /// The second entry point of <see cref="TryMap(Exception, out SkipReason, out string)"/>, for a <c>try</c> block that holds QDay's own code around an SDK call and
+    /// not the SDK call alone (the Resource Graph client, and the run cache above it). It is <see cref="TryMap(Exception, out SkipReason, out string)"/> in every respect except one:
+    /// of the kinds of exception that <see cref="IsUnreadableAnswer(Exception)"/> knows, only an <see cref="InvalidDataException"/> is mapped (to <see cref="SkipReason.Error"/> with the
+    /// code <c>UnreadableResponse</c>), which is what the Resource Graph client throws for an answer that it could not read. A <see cref="JsonException"/>, an
+    /// <see cref="InvalidOperationException"/>, an <see cref="ArgumentException"/>, a <see cref="KeyNotFoundException"/>, a <see cref="FormatException"/> and an
+    /// <see cref="InvalidCastException"/> are not mapped there: in such a <c>try</c> block they can be a bug in QDay's own code, and a bug must surface. Like
+    /// <see cref="TryMap(Exception, out SkipReason, out string)"/> it does not know the caller's token: a caller checks it first.
+    /// </summary>
+    /// <param name="exception">The exception to map.</param>
+    /// <param name="reason">The reason, when the method returns <see langword="true"/>.</param>
+    /// <param name="errorCode">The error code, when the method returns <see langword="true"/>. The same rules as for <see cref="TryMap(Exception, out SkipReason, out string)"/>.</param>
+    /// <returns><see langword="true"/> when the exception was mapped.</returns>
+    public static bool TryMapOwnCall(Exception exception, out SkipReason reason, out string errorCode) =>
+        TryMapCore(exception, ownCall: true, out reason, out errorCode);
+
+    /// <summary>
+    /// Finds a <see cref="ScanIntegrityException"/> however it is wrapped: the exception itself, any exception in the <see cref="Exception.InnerException"/> chain of
+    /// the exception or of any exception inside it, and every entry of an <see cref="AggregateException"/> (not only the first one).
+    /// </summary>
+    /// <param name="exception">The exception to search.</param>
+    /// <returns>The first integrity failure that was found, or <see langword="null"/>.</returns>
+    public static ScanIntegrityException? FindIntegrity(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is ScanIntegrityException integrity)
+            {
+                return integrity;
+            }
+
+            if (current is AggregateException aggregate)
+            {
+                foreach (var inner in aggregate.InnerExceptions)
+                {
+                    if (FindIntegrity(inner) is { } found)
+                    {
+                        return found;
+                    }
+                }
+
+                // The first entry is also the InnerException of the aggregate and has just been searched, so the walk ends here (it would otherwise search it twice at every level).
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Returns whether an integrity failure is hidden in the exception: <see cref="FindIntegrity(Exception)"/> finds one and it is not the exception itself. It is the filter
+    /// of the first <c>catch</c> clause of every <c>try</c> that maps an exception, because the filters of the mapping clauses let a wrapper pass by.
+    /// </summary>
+    /// <param name="exception">The exception to look at.</param>
+    /// <returns><see langword="true"/> when the exception wraps an integrity failure.</returns>
+    public static bool IsWrappedIntegrityFailure(Exception exception) =>
+        FindIntegrity(exception) is { } found && !ReferenceEquals(found, exception);
+
+    /// <summary>
+    /// Throws the integrity failure that is hidden in the exception, with its own stack (<see cref="ExceptionDispatchInfo"/>), so that a caller that catches
+    /// <see cref="ReadOnlyGuardException"/> sees it and not the wrapper. When there is none, the exception itself is thrown.
+    /// </summary>
+    /// <param name="exception">The exception that wraps an integrity failure.</param>
+    [DoesNotReturn]
+    public static void ThrowIntegrityFailure(Exception exception) =>
+        ExceptionDispatchInfo.Capture(FindIntegrity(exception) ?? exception).Throw();
+
+    // The one implementation behind TryMap and TryMapOwnCall: every step but the last is shared, so that the two cannot drift apart.
+    private static bool TryMapCore(Exception exception, bool ownCall, out SkipReason reason, out string errorCode)
     {
         ArgumentNullException.ThrowIfNull(exception);
 
@@ -59,7 +134,7 @@ internal static class AzureErrors
         errorCode = string.Empty;
 
         // 1. An integrity failure is never a skip entry. The inner exceptions are searched too: the guard's exception must not be hidden by a wrapper.
-        if (ContainsIntegrityFailure(exception))
+        if (FindIntegrity(exception) is not null)
         {
             return false;
         }
@@ -95,7 +170,7 @@ internal static class AzureErrors
                 return true;
 
             default:
-                if (!IsUnreadableAnswer(exception))
+                if (!IsUnreadable(exception, ownCall))
                 {
                     return false;
                 }
@@ -118,12 +193,15 @@ internal static class AzureErrors
     /// </summary>
     /// <param name="exception">The exception to look at.</param>
     /// <returns><see langword="true"/> when the answer could not be read.</returns>
-    public static bool IsUnreadableAnswer(Exception exception)
+    public static bool IsUnreadableAnswer(Exception exception) => IsUnreadable(exception, ownCall: false);
+
+    // The one implementation behind IsUnreadableAnswer and the last step of TryMap and TryMapOwnCall. For QDay's own call only an InvalidDataException is an unreadable answer.
+    private static bool IsUnreadable(Exception exception, bool ownCall)
     {
         ArgumentNullException.ThrowIfNull(exception);
 
         // The integrity check looks at the whole exception first: a refusal of the guard must never be hidden by the attempt that came after it.
-        if (ContainsIntegrityFailure(exception))
+        if (FindIntegrity(exception) is not null)
         {
             return false;
         }
@@ -131,27 +209,10 @@ internal static class AzureErrors
         return LastAttempt(exception) switch
         {
             ObjectDisposedException => false,
-            JsonException or FormatException or InvalidDataException or InvalidCastException or KeyNotFoundException or ArgumentException or InvalidOperationException => true,
+            InvalidDataException => true,
+            JsonException or FormatException or InvalidCastException or KeyNotFoundException or ArgumentException or InvalidOperationException => !ownCall,
             _ => false,
         };
-    }
-
-    private static bool ContainsIntegrityFailure(Exception exception)
-    {
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is ScanIntegrityException)
-            {
-                return true;
-            }
-
-            if (current is AggregateException aggregate && aggregate.InnerExceptions.Any(ContainsIntegrityFailure))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // The one place that decides what an aggregate stands for: the last exception of its flattened inner exceptions, or the aggregate itself when it is empty.

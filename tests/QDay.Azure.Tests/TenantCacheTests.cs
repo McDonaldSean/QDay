@@ -107,6 +107,112 @@ public class TenantCacheTests
         Assert.Equal(1, TenantRequests(harness));
     }
 
+    private static HttpResponseMessage TenantAnswer() =>
+        FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"value\":[{\"id\":\"/tenants/22222222-2222-2222-2222-222222222222\",\"tenantId\":\"22222222-2222-2222-2222-222222222222\"}]}");
+
+    // A1 (e), the first part of (a) and (b): when the last caller has cancelled while the request is held, the request is cancelled (the handler sees its token cancelled) and forgotten:
+    // the next caller starts a new request and gets the tenant.
+    [Fact]
+    public async Task When_every_caller_has_cancelled_the_request_is_cancelled_and_a_later_caller_starts_a_new_one()
+    {
+        using var harness = new AzureTestHarness();
+        var held = new HeldRequests();
+        var requests = 0;
+        harness.Handler.OverrideAsync(
+            IsTenantList,
+            (_, token) => Interlocked.Increment(ref requests) == 1 ? held.HoldAsync(TenantAnswer, token) : Task.FromResult(TenantAnswer()));
+        var cache = new TenantCache(harness.CreateClients().ArmClient);
+        using var one = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var two = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var first = cache.GetAsync(one.Token);
+        var second = cache.GetAsync(two.Token);
+        await held.Arrived;
+        await one.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        await two.CancelAsync();
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second);
+        Assert.Equal(two.Token, exception.CancellationToken);
+
+        // The request that was in flight was cancelled by the last caller that left.
+        await held.SawCancellation;
+
+        var later = await cache.GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(later);
+        Assert.Equal(2, TenantRequests(harness));
+    }
+
+    // A1 (e), (c): of two callers one cancels. The request goes on, the other caller gets the tenant, and exactly one request was sent.
+    [Fact]
+    public async Task When_one_of_two_callers_cancels_the_request_goes_on_and_the_other_caller_gets_the_tenant()
+    {
+        using var harness = new AzureTestHarness();
+        var held = new HeldRequests();
+        harness.Handler.OverrideAsync(IsTenantList, (_, token) => held.HoldAsync(TenantAnswer, token));
+        var cache = new TenantCache(harness.CreateClients().ArmClient);
+        using var leaving = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var cancelled = cache.GetAsync(leaving.Token);
+        var staying = cache.GetAsync(TestContext.Current.CancellationToken);
+        await held.Arrived;
+        await leaving.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+
+        Assert.False(held.HasSeenCancellation);
+        Assert.False(staying.IsCompleted);
+
+        held.Release();
+        var tenant = await staying;
+        var next = await cache.GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.Same(tenant, next);
+        Assert.Equal(1, TenantRequests(harness));
+    }
+
+    // A1 (e): a failed request is still not kept, and it is also not kept when the request that failed was the one that the last caller cancelled.
+    [Fact]
+    public async Task A_request_that_was_cancelled_because_nobody_waited_does_not_fail_the_next_caller()
+    {
+        using var harness = new AzureTestHarness();
+        var held = new HeldRequests();
+        var requests = 0;
+        harness.Handler.OverrideAsync(
+            IsTenantList,
+            (_, token) => Interlocked.Increment(ref requests) == 1 ? held.HoldAsync(() => CertificateFixtures.ServiceError(HttpStatusCode.InternalServerError, "InternalServerError"), token, honourCancellation: false) : Task.FromResult(TenantAnswer()));
+        var cache = new TenantCache(harness.CreateClients().ArmClient);
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var only = cache.GetAsync(source.Token);
+        await held.Arrived;
+        await source.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => only);
+        await held.SawCancellation;
+
+        // The cancelled request now fails (a transport that did not look at the token). Nobody waits for it, and the next caller does not get its failure.
+        held.Release();
+        var tenant = await cache.GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(tenant);
+        Assert.Equal(2, TenantRequests(harness));
+    }
+
+    // GAP: a request that failed with a cancellation that no caller asked for (a timeout) is not kept: the next caller starts a new request and gets the tenant.
+    [Fact]
+    public async Task A_request_that_failed_with_a_cancellation_nobody_asked_for_is_not_kept()
+    {
+        using var harness = new AzureTestHarness();
+        var requests = 0;
+        harness.Handler.Override(IsTenantList, _ => Interlocked.Increment(ref requests) == 1 ? throw new TaskCanceledException("A timeout.") : TenantAnswer());
+        var cache = new TenantCache(harness.CreateClients().ArmClient);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => cache.GetAsync(TestContext.Current.CancellationToken));
+        var tenant = await cache.GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(tenant);
+        Assert.Equal(2, TenantRequests(harness));
+    }
+
     [Fact]
     public async Task A_cancelled_token_throws_without_a_request()
     {

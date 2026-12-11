@@ -143,7 +143,7 @@ public partial class FixtureSafetyTests
     [Fact]
     public void The_patterns_find_what_they_guard_against()
     {
-        Assert.Matches(GuidPattern(), "/subscriptions/5f0c7e9a-1b2d-4c3e-8f4a-9b8c7d6e5f40/x");
+        Assert.Matches(GuidPattern(), "/subscriptions/00000000-0000-0000-0000-00000000000f/x");
         Assert.Matches(Ipv4Pattern(), "Client address: 198.51.100.7\r\n");
         Assert.DoesNotMatch(Ipv4Pattern(), "\"1.3.6.1.5.5.7.3.1\"");
         Assert.Matches(Ipv6Pattern(), "Client address: 2001:db8:0:0:0:0:0:1\r\n");

@@ -37,6 +37,11 @@ public sealed class AzureScanOptions
     /// An <c>AuthenticationFailedException</c> of the credential shows up in two ways. <c>GetKeyVaultsAsync</c> throws it. <c>GetVulnerableCertificatesAsync</c> reports
     /// a skipped vault (<c>AuthenticationFailed</c>).
     /// </para>
+    /// <para>
+    /// QDay keeps the tokens it receives from the credential in memory for as long as the scanner or provider lives, and reuses them for all its clients of one service:
+    /// the credential is asked for a Key Vault token once, not once per vault, until that token has less than ten minutes left, and likewise for Resource Manager.
+    /// A request that carries claims always goes to the credential, and the token it returns replaces the kept one. The tokens are not written anywhere.
+    /// </para>
     /// </summary>
     public TokenCredential? Credential { get; set; }
 
@@ -90,7 +95,9 @@ public sealed class AzureScanOptions
     public IList<AzureScanTarget> Targets { get; } = [];
 
     /// <summary>
-    /// Gets or sets how many Key Vaults are read at the same time. It must be at least 1. The default is 4.
+    /// Gets or sets how many Key Vaults are read at the same time within one scope. It must be at least 1. The default is 4.
+    /// The scan engine runs several scopes at once too (<c>ScanEngineOptions.MaxConcurrentScopes</c> limits how many), so the product of the two numbers is the upper bound
+    /// of the vaults that are read at the same time.
     /// Only <c>AzureScanProvider</c> uses it; <c>AzureKeyVaultScanner</c> ignores it, but the value is still validated.
     /// </summary>
     public int MaxConcurrentVaults { get; set; } = 4;

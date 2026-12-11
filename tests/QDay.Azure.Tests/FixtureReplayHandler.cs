@@ -50,7 +50,7 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
     private readonly Dictionary<string, Fixture> _challengeByHost;
     private readonly object _gate = new();
     private readonly List<(Fixture Request, Fixture Response)> _aliases = [];
-    private readonly List<(Func<RecordedRequest, bool> Match, Func<RecordedRequest, HttpResponseMessage> Respond)> _overrides = [];
+    private readonly List<(Func<RecordedRequest, bool> Match, Func<RecordedRequest, CancellationToken, Task<HttpResponseMessage>> Respond)> _overrides = [];
     private readonly ConcurrentQueue<RecordedRequest> _requests = new();
     private readonly ConcurrentQueue<RecordedRequest> _unmatched = new();
 
@@ -93,6 +93,19 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
     {
         ArgumentNullException.ThrowIfNull(match);
         ArgumentNullException.ThrowIfNull(respond);
+        OverrideAsync(match, (request, _) => Task.FromResult(respond(request)));
+    }
+
+    /// <summary>
+    /// Like <see cref="Override(Func{RecordedRequest, bool}, Func{RecordedRequest, HttpResponseMessage})"/>, but the answer is built asynchronously and gets the cancellation token of the request, so that
+    /// a test can hold a request in flight without blocking a thread and see whether the token was cancelled. The same rules hold: overrides are checked before the aliases and the fixtures, and the first one that matches wins.
+    /// </summary>
+    /// <param name="match">Decides whether the override answers the request.</param>
+    /// <param name="respond">Builds the response. It may throw, and it may end with a cancellation.</param>
+    public void OverrideAsync(Func<RecordedRequest, bool> match, Func<RecordedRequest, CancellationToken, Task<HttpResponseMessage>> respond)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        ArgumentNullException.ThrowIfNull(respond);
         lock (_gate)
         {
             _overrides.Add((match, respond));
@@ -124,7 +137,7 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var seen = new RecordedRequest(request.Method.Method, url, request.Headers.Authorization is not null || request.Headers.Contains("Authorization"), body, null);
 
-        (Func<RecordedRequest, bool> Match, Func<RecordedRequest, HttpResponseMessage> Respond)[] overrides;
+        (Func<RecordedRequest, bool> Match, Func<RecordedRequest, CancellationToken, Task<HttpResponseMessage>> Respond)[] overrides;
         (Fixture Request, Fixture Response)[] aliases;
         lock (_gate)
         {
@@ -145,7 +158,7 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
             if (match(seen))
             {
                 _requests.Enqueue(seen);
-                return Attach(respond(seen), request);
+                return Attach(await respond(seen, cancellationToken).ConfigureAwait(false), request);
             }
         }
 

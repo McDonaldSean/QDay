@@ -128,6 +128,57 @@ public class ResourceGraphClientTests
         await Assert.ThrowsAsync<InvalidDataException>(() => CreateClient(harness).QueryAsync(ResourceGraphQueries.Vaults, MainSubscription, TestContext.Current.CancellationToken));
     }
 
+    // A1 (f): a service that answers a new skip token for ever. The loop stops after MaxPages pages and returns what it read, marked as truncated. The handler gives a new token to every
+    // request, and ends the answer (no token, not truncated) only after the limit by a margin, so that a loop without the limit ends this test with a failed assertion and not with a hang.
+    [Fact]
+    public async Task A_service_that_gives_a_new_skip_token_for_ever_is_read_for_the_most_pages_and_the_answer_is_truncated()
+    {
+        using var harness = new AzureTestHarness();
+        var requests = 0;
+        harness.Handler.Override(
+            IsGraph,
+            _ =>
+            {
+                var number = Interlocked.Increment(ref requests);
+                return FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, Page("row-" + number, number < ResourceGraphClient.MaxPages + 10 ? "token-" + number : null));
+            });
+
+        var result = await CreateClient(harness, pageSize: 1).QueryAsync(ResourceGraphQueries.Vaults, MainSubscription, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ResourceGraphClient.MaxPages, harness.Handler.Requests.Count(IsGraph));
+        Assert.Equal(ResourceGraphClient.MaxPages, result.Rows.Count);
+        Assert.Equal("row-1", Names(result)[0]);
+        Assert.Equal("row-" + ResourceGraphClient.MaxPages, Names(result)[^1]);
+        Assert.True(result.Truncated);
+    }
+
+    // GAP: the limit is the 1,000 pages that the documentation of the scanner names.
+    [Fact]
+    public void The_most_pages_that_one_query_reads_is_one_thousand()
+    {
+        Assert.Equal(1000, ResourceGraphClient.MaxPages);
+    }
+
+    // The limit does not cut a query that ends by itself: a list of exactly MaxPages pages, the last one without a skip token, is complete.
+    [Fact]
+    public async Task A_query_of_exactly_the_most_pages_that_ends_by_itself_is_not_truncated()
+    {
+        using var harness = new AzureTestHarness();
+        var requests = 0;
+        harness.Handler.Override(
+            IsGraph,
+            _ =>
+            {
+                var number = Interlocked.Increment(ref requests);
+                return FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, Page("row-" + number, number < ResourceGraphClient.MaxPages ? "token-" + number : null));
+            });
+
+        var result = await CreateClient(harness, pageSize: 1).QueryAsync(ResourceGraphQueries.Vaults, MainSubscription, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ResourceGraphClient.MaxPages, result.Rows.Count);
+        Assert.False(result.Truncated);
+    }
+
     [Fact]
     public async Task The_rows_stay_readable_after_the_response_is_gone()
     {

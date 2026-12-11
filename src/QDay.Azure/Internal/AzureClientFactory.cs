@@ -19,7 +19,11 @@ namespace QDay.Azure.Internal;
 /// the Resource Manager client may reach only the Resource Manager host, and the client of a vault may reach only that vault.
 /// Building the clients does no I/O and nothing here needs to be disposed.
 /// <para>
-/// Every client also has a credential of its own, a <see cref="AudienceCheckedCredential"/> around the caller's credential, that hands out a token for
+/// The caller's credential is wrapped once in a <see cref="CachingCredential"/> that all clients share, so that the credential is asked for one token per service and not one per client.
+/// The chain of a client is: the client, then its audience check, then the cache, then the caller's credential.
+/// </para>
+/// <para>
+/// Every client also has a credential of its own, a <see cref="AudienceCheckedCredential"/> that wraps the shared <see cref="CachingCredential"/> (which in turn wraps the caller's credential), that hands out a token for
 /// the scope of its service only: the Resource Manager scope of the cloud for the Resource Manager client, and the Key Vault scope of the cloud for the vault clients.
 /// A vault's challenge can therefore not make the Key Vault client ask the caller's credential for a token for another service. It still decides the tenant and the
 /// claims of the token request, and those are handed to the credential unchanged. A challenge that names a resource that the vault host does not belong to is
@@ -69,16 +73,18 @@ internal sealed class AzureClientFactory
         _certificateDenyAllTransport = new GuardedTransport(_certificateInnerTransport, ReadOnlyGuard.DenyAll(settings.Cloud));
         _certificateOptions.Transport = _certificateDenyAllTransport;
 
-        // One wrapper per kind.
-        _keyVaultCredential = CreateKeyVaultCredential(settings.Credential, settings.Cloud);
-        ArmClient = new ArmClient(CreateResourceManagerCredential(settings.Credential, settings.Cloud), null, armOptions);
+        // One cache for the whole factory, shared by both kinds: the audience check of each client kind stands in front of it, so only a scope that passed the check reaches it.
+        // The clock is the system clock and never a clock of the scoring.
+        var tokens = new CachingCredential(settings.Credential, TimeProvider.System);
+        _keyVaultCredential = CreateKeyVaultCredential(tokens, settings.Cloud);
+        ArmClient = new ArmClient(CreateResourceManagerCredential(tokens, settings.Cloud), null, armOptions);
     }
 
     /// <summary>
     /// Wraps a credential for the Resource Manager client: it hands out a token only for the Resource Manager scope of the cloud, exactly
     /// <c>ArmEnvironment.DefaultScope</c> (the recorded request is <c>https://management.azure.com//.default</c>). The scope of this client is not taken from a response.
     /// </summary>
-    /// <param name="credential">The caller's credential.</param>
+    /// <param name="credential">The credential that the audience check wraps. The factory passes the shared token cache (<see cref="CachingCredential"/>), which wraps the caller's credential.</param>
     /// <param name="cloud">The cloud.</param>
     /// <returns>The wrapper.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
@@ -90,7 +96,7 @@ internal sealed class AzureClientFactory
     /// client asks for, and the two forms allowed here, <c>https://{suffix}/.default</c> and <c>https://{suffix}//.default</c>, are the ones a vault of the cloud's
     /// suffix asks for. The Resource Manager scope is not among them.
     /// </summary>
-    /// <param name="credential">The caller's credential.</param>
+    /// <param name="credential">The credential that the audience check wraps. The factory passes the shared token cache (<see cref="CachingCredential"/>), which wraps the caller's credential.</param>
     /// <param name="cloud">The cloud.</param>
     /// <returns>The wrapper.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>

@@ -66,6 +66,8 @@ Nothing in these files identifies a real subscription.
 | Caller IP address | `203.0.113.10` (reserved for documentation) |
 | Paging tokens | `fixture-skiptoken-kv-N`, `fixture-skiptoken-graph-N` |
 
+Test code may invent further vault names that start with `kv-qday-` and further GUIDs of the `00000000-...` family.
+
 `00000000-0000-0000-0000-00000000dead` is the made-up subscription ID that the recorder asks for
 to get a "not found" response.
 
