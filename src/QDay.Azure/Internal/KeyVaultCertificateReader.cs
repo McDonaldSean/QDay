@@ -69,7 +69,8 @@ internal sealed record VaultReadResult
 /// The first statement of every <c>catch</c> that goes through it is a check of the caller's token, so a caller that cancelled gets an
 /// <see cref="OperationCanceledException"/> whatever known failure came back from the request in flight (also an aggregate that ends in a cancellation, which is what
 /// the SDK throws when its retries run out), and not a skipped entry. An exception that <see cref="AzureErrors.TryMap"/> does not map (a bug, a refusal of the
-/// read-only guard) is thrown as it is, also when the caller cancelled. That is not every bug: <see cref="AzureErrors.TryMap"/> takes an
+/// read-only guard) is thrown as it is, also when the caller cancelled. A refusal of the guard that arrives wrapped in another exception (an integrity failure is found however it is
+/// wrapped, see <see cref="AzureErrors.FindIntegrity(Exception)"/>) is rethrown as itself, with its own stack, and not as the wrapper. That is not every bug: <see cref="AzureErrors.TryMap"/> takes an
 /// <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> for an answer that could not be read. The first statement of every page of the list and of every certificate is a check of the token as
 /// well, so that a transport that does not look at the token is not asked for another page or certificate once the caller has cancelled. A request that was answered
 /// completely after the caller cancelled may still give its result when it was the last one.
@@ -153,6 +154,12 @@ internal sealed class KeyVaultCertificateReader
                     page = pages.Current.Values;
                     nextToken = pages.Current.ContinuationToken;
                 }
+                catch (Exception exception) when (AzureErrors.IsWrappedIntegrityFailure(exception))
+                {
+                    // A refusal of the guard that something wrapped: the caller gets the refusal itself, not the wrapper.
+                    AzureErrors.ThrowIntegrityFailure(exception);
+                    throw;
+                }
                 catch (Exception exception) when (AzureErrors.TryMap(exception, out var reason, out var code))
                 {
                     // A caller that cancelled gets the cancellation, whatever known failure came back (a torn-down connection throws an IOException, for example).
@@ -228,6 +235,12 @@ internal sealed class KeyVaultCertificateReader
             {
                 var response = await client.GetCertificateAsync(name, cancellationToken).ConfigureAwait(false);
                 certificate = response.Value;
+            }
+            catch (Exception exception) when (AzureErrors.IsWrappedIntegrityFailure(exception))
+            {
+                // A refusal of the guard that something wrapped: the caller gets the refusal itself, not the wrapper.
+                AzureErrors.ThrowIntegrityFailure(exception);
+                throw;
             }
             catch (Exception exception) when (AzureErrors.TryMap(exception, out var reason, out var code))
             {

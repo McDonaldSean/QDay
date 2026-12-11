@@ -7,7 +7,8 @@ using Azure.Identity;
 namespace QDay.Azure.Internal;
 
 /// <summary>
-/// Wraps the caller's credential so that one client can ask it for a token of its own service only. The scope of a token request is not decided by QDay:
+/// Wraps a credential so that one client can ask it for a token of its own service only. In the clients of QDay the credential that it wraps is the shared token cache
+/// (<see cref="CachingCredential"/>), which wraps the caller's credential: the chain is the client, this check, the cache, the caller's credential, so only a scope that passed the check reaches the cache. The scope of a token request is not decided by QDay:
 /// a vault's authentication challenge names it, and the SDK checks only that the host of the scope is a parent domain of the vault host, so a challenge can ask for
 /// <c>https://azure.net/.default</c> or for two scopes at once. This wrapper closes that, whatever the SDK does: <see cref="GetToken(TokenRequestContext, CancellationToken)"/>
 /// and <see cref="GetTokenAsync(TokenRequestContext, CancellationToken)"/> throw <see cref="ReadOnlyGuardException"/> unless the request has exactly one scope and that
@@ -42,7 +43,7 @@ internal sealed class AudienceCheckedCredential : TokenCredential
     private readonly string[] _allowedScopes;
 
     /// <summary>Initializes a new instance of the <see cref="AudienceCheckedCredential"/> class.</summary>
-    /// <param name="inner">The caller's credential.</param>
+    /// <param name="inner">The credential that is asked when the scope is allowed: in the clients of QDay the shared token cache, which wraps the caller's credential.</param>
     /// <param name="clientName">Names the client in the message of the exception, for example <c>KeyVaultCertificates</c>. It must be plain text of this program, never text from a response.</param>
     /// <param name="allowedScopes">The scopes the client may ask for. At least one.</param>
     public AudienceCheckedCredential(TokenCredential inner, string clientName, IEnumerable<string> allowedScopes)

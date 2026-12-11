@@ -21,7 +21,7 @@ internal static class CertificateOrdering
     /// <summary>Orders the certificates of one scan: highest score first, then asset name (ordinal).</summary>
     /// <param name="certificates">The certificates.</param>
     /// <returns>A new list with the certificates in order.</returns>
-    public static List<VulnerableCertificate> OrderCertificates(IEnumerable<VulnerableCertificate> certificates)
+    public static List<ScannedCertificate> OrderCertificates(IEnumerable<ScannedCertificate> certificates)
     {
         ArgumentNullException.ThrowIfNull(certificates);
 

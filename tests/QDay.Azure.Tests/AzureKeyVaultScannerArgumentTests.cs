@@ -15,13 +15,13 @@ public class AzureKeyVaultScannerArgumentTests
         {
             Name = "kv-qday-main",
             VaultUri = CertificateFixtures.MainVaultUri,
-            SubscriptionId = "ABCDEF01-ABCD-ABCD-ABCD-ABCDEF012345",
+            SubscriptionId = "00000000-0000-0000-0000-0000000000AB",
         };
 
         var scan = await scanner.GetVulnerableCertificatesAsync(vault, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(12, scan.Certificates.Count);
-        Assert.All(scan.Certificates, certificate => Assert.Equal("/subscriptions/abcdef01-abcd-abcd-abcd-abcdef012345", certificate.Asset.Location.ScopeId));
+        Assert.All(scan.Certificates, certificate => Assert.Equal("/subscriptions/00000000-0000-0000-0000-0000000000ab", certificate.Asset.Location.ScopeId));
     }
 
     [Fact]

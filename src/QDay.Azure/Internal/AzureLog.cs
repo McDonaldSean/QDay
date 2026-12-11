@@ -16,6 +16,9 @@ internal static partial class AzureLog
     [LoggerMessage(EventId = 100, Level = LogLevel.Information, Message = "Discovered {VaultCount} Key Vault(s) in {SubscriptionCount} subscription(s).")]
     public static partial void VaultsDiscovered(ILogger logger, int vaultCount, int subscriptionCount);
 
+    [LoggerMessage(EventId = 101, Level = LogLevel.Information, Message = "Resolved {SubscriptionCount} subscription(s).")]
+    public static partial void SubscriptionsResolved(ILogger logger, int subscriptionCount);
+
     [LoggerMessage(EventId = 110, Level = LogLevel.Warning, Message = "Key Vault {VaultHost} was not read completely: {Reason} ({ErrorCode}).")]
     public static partial void VaultSkipped(ILogger logger, string vaultHost, SkipReason reason, string errorCode);
 
@@ -24,6 +27,12 @@ internal static partial class AzureLog
 
     [LoggerMessage(EventId = 112, Level = LogLevel.Warning, Message = "Resource Graph returned {DroppedCount} row(s) that could not be used and were dropped.")]
     public static partial void RowsDropped(ILogger logger, int droppedCount);
+
+    [LoggerMessage(EventId = 113, Level = LogLevel.Warning, Message = "Resource Manager listed {Count} subscription(s) that could not be used and were dropped.")]
+    public static partial void SubscriptionsDropped(ILogger logger, int count);
+
+    [LoggerMessage(EventId = 114, Level = LogLevel.Warning, Message = "The list of subscriptions could not be read: a {ExceptionType} was thrown while a page was read. The page is taken as an answer that cannot be read.")]
+    public static partial void SubscriptionListUnreadable(ILogger logger, string exceptionType);
 
     [LoggerMessage(EventId = 120, Level = LogLevel.Debug, Message = "Certificate {CertificateName} in Key Vault {VaultHost} was skipped: {Reason} ({ErrorCode}).")]
     public static partial void CertificateSkipped(ILogger logger, string vaultHost, string certificateName, SkipReason reason, string errorCode);

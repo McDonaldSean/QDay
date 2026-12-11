@@ -14,7 +14,7 @@ internal sealed record ResourceGraphRows
     /// <summary>Gets the rows, each a detached JSON object, in the order the service returned them.</summary>
     public required IReadOnlyList<JsonElement> Rows { get; init; }
 
-    /// <summary>Gets a value indicating whether the service may have more rows than were read: a skip token repeated, or the result was truncated without a token to continue.</summary>
+    /// <summary>Gets a value indicating whether the service may have more rows than were read: a skip token repeated, the service truncated the result without a token to continue, or the page limit was reached while the last page still carried a skip token.</summary>
     public required bool Truncated { get; init; }
 }
 
@@ -32,15 +32,26 @@ internal sealed record ResourceGraphRows
 /// with a failure that <see cref="AzureErrors.TryMap"/> knows (a service answer such as 401, 403, 429 or 500, a network failure, a timeout, a failure of the credential, an
 /// answer that could not be read). It does not get the SDK's exception then, and not the fixed <see cref="InvalidDataException"/>. When the caller did not cancel, the
 /// SDK's exception goes to the caller as before. An exception that <see cref="AzureErrors.TryMap"/> does not map and a refusal of the read-only guard are thrown
-/// as they are, also when the caller cancelled. That is not every bug: <see cref="AzureErrors.TryMap"/> takes an <see cref="InvalidOperationException"/> or an
+/// as they are, also when the caller cancelled. A refusal of the guard that arrives wrapped in another exception (the rule of an integrity failure found however it is wrapped, see
+/// <see cref="AzureErrors.FindIntegrity(Exception)"/>) is rethrown as itself, with its own stack, and not as the wrapper. That is not every bug: <see cref="AzureErrors.TryMap"/> takes an <see cref="InvalidOperationException"/> or an
 /// <see cref="ArgumentException"/> for an answer that could not be read. The loop that follows the skip token looks at the token after every answer, before it reads it:
 /// a caller that cancelled gets the cancellation and not a claim about the answer, also when the answer was the last page, and no further page is asked for.
-/// The tenant lookup is shared and goes on without a caller that cancelled: a failure that happens in it after that, a refusal of the guard too, is thrown by the
-/// next call, not by this one.
+/// The tenant lookup is shared and goes on without a caller that cancelled, as long as another caller still waits for it: a failure that happens in it after that, a refusal of the guard
+/// too, is thrown by the next call, not by this one. When the last caller that waited for it has cancelled, the lookup is cancelled and forgotten (see <see cref="SharedWork{T}"/>).
+/// </para>
+/// <para>
+/// The loop that follows the skip token ends after <see cref="MaxPages"/> pages; when the last of them still carries a skip token, the rows read so far are returned marked as truncated.
 /// </para>
 /// </summary>
 internal sealed class ResourceGraphClient
 {
+    /// <summary>
+    /// The most pages that one query reads. The loop ends on its own when the service stops giving a skip token or repeats one, but a service (or a proxy that stands for it) that keeps
+    /// answering a new token would otherwise keep the query, and the credential of the caller, busy for ever. When the limit is reached the rows read so far are returned and the answer is
+    /// marked as truncated, which the callers already report (a skipped entry or an unresolved target with <c>ResultTruncated</c>).
+    /// </summary>
+    internal const int MaxPages = 1000;
+
     private readonly TenantCache _tenants;
     private readonly int? _pageSize;
 
@@ -86,6 +97,7 @@ internal sealed class ResourceGraphClient
         var seenTokens = new HashSet<string>(StringComparer.Ordinal);
         string? token = null;
         var truncated = false;
+        var pages = 0;
 
         while (true)
         {
@@ -126,6 +138,13 @@ internal sealed class ResourceGraphClient
                 truncated = true;
                 break;
             }
+
+            // The service gives a new token every time: stop here with what was read, and say that it may be incomplete.
+            if (++pages >= MaxPages)
+            {
+                truncated = true;
+                break;
+            }
         }
 
         return new ResourceGraphRows { Rows = rows, Truncated = truncated };
@@ -141,6 +160,12 @@ internal sealed class ResourceGraphClient
             var tenant = await _tenants.GetAsync(cancellationToken).ConfigureAwait(false);
             var response = await tenant.GetResourcesAsync(content, cancellationToken).ConfigureAwait(false);
             return response.Value;
+        }
+        catch (Exception exception) when (AzureErrors.IsWrappedIntegrityFailure(exception))
+        {
+            // A refusal of the guard that something wrapped: the caller gets the refusal itself, not the wrapper, also when it cancelled.
+            AzureErrors.ThrowIntegrityFailure(exception);
+            throw;
         }
         catch (Exception exception) when (cancellationToken.IsCancellationRequested && AzureErrors.TryMap(exception, out _, out _))
         {

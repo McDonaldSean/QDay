@@ -4,9 +4,12 @@ Small programs that show how to use the QDay libraries from your own code. They 
 
 ## QDay.Samples.KeyVaultCertificates
 
-Walks the Key Vaults of an Azure subscription and prints the certificates in them that use
-quantum-vulnerable algorithms, highest score first. It never changes a vault, and it never reads
-a secret or a private key: only the public part of each certificate.
+Walks the Key Vaults of an Azure subscription, reads every certificate in them and prints, for
+each vault, how many certificates it read and how many are not quantum-safe. Those it lists with
+the verdict, the algorithm that a quantum computer breaks, and which to migrate first. It is about
+post-quantum readiness only: it does not report certificates that are about to expire. It never
+changes a vault, and it never reads a secret or a private key: only the public part of each
+certificate.
 
 ### Run it
 
@@ -35,12 +38,17 @@ var scanner = new AzureKeyVaultScanner(new DefaultAzureCredential());
 
 await foreach (var vault in scanner.GetKeyVaultsAsync(subscriptionId))
 {
-    var scan = await scanner.GetVulnerableCertificatesAsync(vault);
+    var scan = await scanner.GetCertificatesAsync(vault);
 
-    // scan.Certificates: the certificates of concern, highest score first.
+    // scan.Certificates: every certificate that was read, highest score first. Each one
+    //                    says certificate.IsQuantumSafe and certificate.Safety.
     // scan.Skipped:      what could not be read, with a reason and an error code.
     // scan.IsComplete:   false when anything was skipped, so an empty list is not
-    //                    mistaken for a clean vault.
+    //                    mistaken for an empty vault.
+    foreach (var certificate in scan.Certificates.Where(c => !c.IsQuantumSafe))
+    {
+        Console.WriteLine($"{certificate.Safety} {certificate.Asset.Name} {certificate.Priority} ({certificate.Score})");
+    }
 }
 ```
 
@@ -48,8 +56,12 @@ If you already have a vault URI, from the Azure SDK, from configuration or from 
 code, skip the listing:
 
 ```csharp
-var scan = await scanner.GetVulnerableCertificatesAsync(new Uri("https://<vault-name>.vault.azure.net"));
+var scan = await scanner.GetCertificatesAsync(new Uri("https://<vault-name>.vault.azure.net"));
 ```
+
+`IsQuantumSafe` and `Safety` answer whether a certificate is safe. The priority and the score say
+which certificate to migrate first, not whether one is safe: see `docs/scoring.md`.
+`GetVulnerableCertificatesAsync` is the shortcut for only the certificates that have a finding.
 
 QDay builds its own clients, so that every request goes through its read-only guard. It does not
 accept a client from the caller.
@@ -62,32 +74,40 @@ The names below are made up.
 Subscription 00000000-0000-0000-0000-000000000000
 
   kv-example-main (westus)
-    4 certificates read, 4 of concern
-    Critical  80  root-ca       RSA-4096  expires 2041-12-09  QDAY1001
-    High      65  api-gateway   RSA-2048  expires 2036-12-09  QDAY1001
-    Medium    50  web-frontend  EC-P-256  expires 2027-12-09  QDAY1001
-    Low       20  old-service   RSA-2048  expired 2026-12-10  QDAY1001
+    6 certificates read, 5 not quantum-safe
+    Safety      Certificate    Algorithm  Migrate first
+    Vulnerable  root-ca        RSA-4096   Critical (80)
+    Vulnerable  api-gateway    RSA-2048   High (65)
+    Vulnerable  web-frontend   EC-P-256   Medium (50)
+    Unknown     legacy-device  1.2.3.4.5  Medium (45)
+    Vulnerable  old-service    RSA-2048   Low (20)
 
   kv-example-locked (westus)
     not read: Forbidden (ForbiddenByRbac)
-    0 certificates read, 0 of concern
+    0 certificates read, 0 not quantum-safe
 
   kv-example-partly (westus)
     certificate broken-import not read: Error (UnreadableResponse)
-    2 certificates read, 2 of concern
-    High    65  billing-api  RSA-2048  expires 2036-12-09  QDAY1001
-    Medium  50  report-tool  EC-P-256  expires 2027-12-09  QDAY1001
+    3 certificates read, 2 not quantum-safe
+    Safety      Certificate  Algorithm  Migrate first
+    Vulnerable  billing-api  RSA-2048   High (65)
+    Vulnerable  report-tool  EC-P-256   Medium (50)
 
 Subscription 11111111-1111-1111-1111-111111111111
   no Key Vaults visible: check the subscription ID and your access
 
 3 vaults seen, 1 read completely, 1 read partly, 1 not read.
-6 certificates read, 6 of concern.
+9 certificates read, 7 not quantum-safe.
 ```
 
-The columns are the priority, the score (0 to 100), the certificate name, the algorithm that
-raised the finding (it is not always the algorithm of the public key), when it expires and the
-rule that raised the finding. `docs/scoring.md` explains the score.
+A certificate that is quantum-safe is read and counted but not listed: there is no row for it. The
+columns are the verdict (`Safety`), the certificate name, the algorithm that raised the first
+finding (it is not always the algorithm of the public key; for a certificate without a finding it
+is the first algorithm as unsafe as the verdict), and the priority with the score (0 to 100) that
+say which to migrate first. The sample prints no expiry date: watching for certificates that are
+about to expire is the job of other tools. The score does take the validity period into account,
+because a certificate that stays valid for many years is exposed for longer: `docs/scoring.md`
+explains it.
 
 A line that says `not read` is about the vault when it names no certificate, and about one
 certificate when it starts with `certificate <name>` (or `a certificate`, when the name was not

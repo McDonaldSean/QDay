@@ -12,7 +12,8 @@ namespace QDay.Azure.Tests;
 /// <param name="Level">The level.</param>
 /// <param name="Message">The formatted message.</param>
 /// <param name="HasException">Whether an exception was attached to the line.</param>
-internal sealed record LogEntry(string Category, LogLevel Level, string Message, bool HasException);
+/// <param name="EventId">The numeric ID of the event.</param>
+internal sealed record LogEntry(string Category, LogLevel Level, string Message, bool HasException, int EventId = 0);
 
 /// <summary>A logger factory whose loggers capture the level and the formatted message of every line.</summary>
 internal sealed class ListLoggerFactory : ILoggerFactory
@@ -52,7 +53,7 @@ internal sealed class ListLoggerFactory : ILoggerFactory
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             ArgumentNullException.ThrowIfNull(formatter);
-            _entries.Enqueue(new LogEntry(_category, logLevel, formatter(state, exception), exception is not null));
+            _entries.Enqueue(new LogEntry(_category, logLevel, formatter(state, exception), exception is not null, eventId.Id));
         }
     }
 }

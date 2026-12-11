@@ -18,7 +18,7 @@ public class AzureScanTargetTests
 
     [Theory]
     [InlineData("11111111-1111-1111-1111-111111111111", "11111111-1111-1111-1111-111111111111")]
-    [InlineData("ABCDEF01-2345-6789-ABCD-EF0123456789", "abcdef01-2345-6789-abcd-ef0123456789")]
+    [InlineData("00000000-0000-0000-0000-0000000000AB", "00000000-0000-0000-0000-0000000000ab")]
     [InlineData("00000000-0000-0000-0000-00000000dead", "00000000-0000-0000-0000-00000000dead")]
     public void Subscription_keeps_the_guid_in_lower_case(string given, string expected)
     {

@@ -29,7 +29,18 @@ internal static class GraphJson
             return null;
         }
 
-        var text = value.GetString();
+        return CleanText(value.GetString());
+    }
+
+    /// <summary>
+    /// The text rule of 17.4 for a text that is already a string (for example the display name of a subscription that the Azure SDK read): <see langword="null"/>
+    /// for a <see langword="null"/> or empty string, a string of more than 2,048 characters and a string that holds a control character
+    /// (<see cref="char.IsControl(char)"/>). <see cref="GetString(JsonElement, string)"/> uses this method, so that there is one implementation of the rule.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text, or <see langword="null"/>.</returns>
+    public static string? CleanText(string? text)
+    {
         if (string.IsNullOrEmpty(text) || text.Length > MaxStringLength)
         {
             return null;

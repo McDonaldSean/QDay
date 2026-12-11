@@ -25,11 +25,11 @@ public class CertificateOrderingTests
 
     private static Finding FindingOf(string ruleId, int score) => BaseFinding with { RuleId = ruleId, Score = score };
 
-    private static VulnerableCertificate CertificateOf(string name, params Finding[] findings)
+    private static ScannedCertificate CertificateOf(string name, params Finding[] findings)
     {
         var location = new AssetLocation { ProviderId = "azure", ResourceId = "https://kv-qday-main.vault.azure.net/certificates/" + name, ResourceType = "Microsoft.KeyVault/vaults/certificates" };
         var asset = CertificateInspector.Inspect(CertificateFixtures.Cer("rsa2048-leaf"), location, name);
-        return new VulnerableCertificate { Asset = asset, Findings = findings };
+        return new ScannedCertificate { Asset = asset, Findings = findings };
     }
 
     [Fact]

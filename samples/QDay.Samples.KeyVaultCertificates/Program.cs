@@ -1,8 +1,10 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-// Lists the Key Vaults of an Azure subscription and shows the certificates in them that a quantum computer
-// could break, highest score first. It only reads: it never changes a vault, and it never reads a secret or a key.
+// Lists the Key Vaults of an Azure subscription and reads every certificate in them. For each vault it says how many
+// certificates it read and how many are not quantum-safe, and lists those: the verdict, the algorithm that a quantum
+// computer breaks, and which to migrate first. It is about post-quantum readiness only: it does not report certificates
+// that are about to expire. It only reads: it never changes a vault, and it never reads a secret or a key.
 //
 // Run it from the repository root, after signing in (for example with "az login"):
 //
@@ -25,7 +27,7 @@ if (args is ["--help" or "-h", ..])
 {
     Console.WriteLine("Usage: QDay.Samples.KeyVaultCertificates [subscription-id]");
     Console.WriteLine();
-    Console.WriteLine("Lists the Key Vaults of a subscription and the certificates in them that use quantum-vulnerable algorithms.");
+    Console.WriteLine("Lists the Key Vaults of a subscription and the certificates in them that are not quantum-safe.");
     Console.WriteLine("The subscription is the first argument, else AZURE_SUBSCRIPTION_ID, else every subscription you can see.");
     Console.WriteLine("Sign in first, for example with 'az login'. The sample only reads.");
     return 0;
@@ -46,7 +48,8 @@ var vaultsSeen = 0;
 var vaultsComplete = 0;
 var vaultsPartly = 0;
 var certificatesRead = 0;
-var certificatesOfConcern = 0;
+var certificatesNotSafe = 0;
+string[] header = ["Safety", "Certificate", "Algorithm", "Migrate first"];
 
 try
 {
@@ -79,17 +82,20 @@ try
         var vaultsInSubscription = 0;
 
         // A program that already has a vault URI (from the Azure SDK, configuration or infrastructure code) needs no listing:
-        // it calls scanner.GetVulnerableCertificatesAsync(new Uri("https://<vault-name>.vault.azure.net")).
+        // it calls scanner.GetCertificatesAsync(new Uri("https://<vault-name>.vault.azure.net")). A program that wants only the
+        // certificates that have a finding calls scanner.GetVulnerableCertificatesAsync instead.
         await foreach (var vault in scanner.GetKeyVaultsAsync(subscriptionId, cancellationToken))
         {
-            var scan = await scanner.GetVulnerableCertificatesAsync(vault, cancellationToken: cancellationToken);
+            // Every certificate that was read, not only those with a finding. IsQuantumSafe says whether one is safe; the priority and the score say which to migrate first.
+            var scan = await scanner.GetCertificatesAsync(vault, cancellationToken);
+            var notSafe = scan.Certificates.Where(certificate => !certificate.IsQuantumSafe).ToList();
 
             vaultsSeen++;
             vaultsInSubscription++;
             vaultsComplete += scan.IsComplete ? 1 : 0;
             vaultsPartly += !scan.IsComplete && scan.CertificatesExamined > 0 ? 1 : 0;
             certificatesRead += scan.CertificatesExamined;
-            certificatesOfConcern += scan.Certificates.Count;
+            certificatesNotSafe += notSafe.Count;
 
             Console.WriteLine();
             Console.WriteLine(Text($"  {vault.Name} ({vault.Location})"));
@@ -99,28 +105,31 @@ try
                 Console.WriteLine(Text($"    {Describe(skipped)}not read: {skipped.Reason} ({skipped.ErrorCode})"));
             }
 
-            Console.WriteLine(Text($"    {scan.CertificatesExamined} certificates read, {scan.Certificates.Count} of concern"));
+            Console.WriteLine(Text($"    {scan.CertificatesExamined} certificates read, {notSafe.Count} not quantum-safe"));
 
-            var rows = scan.Certificates.Select(certificate =>
+            if (notSafe.Count > 0)
             {
-                var finding = certificate.Findings[0];
-                var expires = certificate.Asset.Certificate!.NotAfter;
-                var verb = expires < DateTimeOffset.UtcNow ? "expired" : "expires";
-                return new[]
+                var rows = new List<string[]> { header };
+                rows.AddRange(notSafe.Select(certificate =>
                 {
-                    certificate.Priority.ToString(),
-                    certificate.Score.ToString(CultureInfo.InvariantCulture),
-                    certificate.Asset.Name,
-                    finding.Algorithm.Algorithm.Name,
-                    verb + " " + expires.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                    finding.RuleId,
-                };
-            }).ToList();
+                    // The algorithm that raised the first finding, else the first algorithm that is as unsafe as the verdict.
+                    var algorithm = certificate.Findings.Count > 0
+                        ? certificate.Findings[0].Algorithm.Algorithm.Name
+                        : certificate.Asset.Algorithms.FirstOrDefault(use => use.Algorithm.Safety == certificate.Safety)?.Algorithm.Name ?? "unknown";
+                    return new[]
+                    {
+                        certificate.Safety.ToString(),
+                        certificate.Asset.Name,
+                        algorithm,
+                        Text($"{certificate.Priority} ({certificate.Score})"),
+                    };
+                }));
 
-            var widths = Enumerable.Range(0, 6).Select(column => rows.Select(row => row[column].Length).DefaultIfEmpty(0).Max()).ToArray();
-            foreach (var row in rows)
-            {
-                Console.WriteLine("    " + string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd());
+                var widths = Enumerable.Range(0, header.Length).Select(column => rows.Max(row => row[column].Length)).ToArray();
+                foreach (var row in rows)
+                {
+                    Console.WriteLine("    " + string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd());
+                }
             }
         }
 
@@ -132,7 +141,7 @@ try
 
     Console.WriteLine();
     Console.WriteLine(Text($"{vaultsSeen} vaults seen, {vaultsComplete} read completely, {vaultsPartly} read partly, {vaultsSeen - vaultsComplete - vaultsPartly} not read."));
-    Console.WriteLine(Text($"{certificatesRead} certificates read, {certificatesOfConcern} of concern."));
+    Console.WriteLine(Text($"{certificatesRead} certificates read, {certificatesNotSafe} not quantum-safe."));
     return 0;
 }
 catch (AuthenticationFailedException exception)

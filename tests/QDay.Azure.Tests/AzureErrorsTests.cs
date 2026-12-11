@@ -265,7 +265,7 @@ public partial class AzureErrorsTests
     // Rule 2 of 15.6: no GUID-shaped run and no run of 32 hex digits.
     [Theory]
     [InlineData("Object33333333-3333-3333-3333-333333333333")]
-    [InlineData("Oid-AAAAAAAA-bbbb-CCCC-dddd-EEEEEEEEEEEE-end")]
+    [InlineData("Oid-00000000-0000-0000-0000-0000000000aB-end")]
     [InlineData("Tenant_33333333-3333-3333-3333-333333333333")]
     [InlineData("T33333333-3333-3333-3333-333333333333")]
     [InlineData("Oid0123456789abcdef0123456789abcdef")]
@@ -491,6 +491,18 @@ public partial class AzureErrorsTests
             Assert.Equal(SkipReason.Unknown, reason);
             Assert.Empty(code);
         }
+    }
+
+    // A2: the page call of the subscription list turns the NullReferenceException of the SDK into an unreadable answer itself. The shared mapping does not: a NullReferenceException
+    // out of QDay's own code, or of a credential, is a bug, and stays one for both entry points.
+    [Fact]
+    public void A_null_reference_is_a_bug_for_both_entry_points_of_the_mapping()
+    {
+        var bug = TestFailures.NullReference();
+
+        Assert.False(AzureErrors.TryMap(bug, out _, out _));
+        Assert.False(AzureErrors.TryMapOwnCall(bug, out _, out _));
+        Assert.False(AzureErrors.IsUnreadableAnswer(bug));
     }
 
     [Fact]
