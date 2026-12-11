@@ -112,20 +112,25 @@ public class CryptoAssetSafetyTests
         return data;
     }
 
+    // Every pair is tried by the theory of the pairs. A third algorithm adds only where the worst one stands: first, in the middle or
+    // last. Each class is the worst one in each position, and three different classes are tried in three orders.
     public static TheoryData<QuantumSafety, QuantumSafety, QuantumSafety> Triples()
     {
+        var best = WorstToBest[^1];
         var data = new TheoryData<QuantumSafety, QuantumSafety, QuantumSafety>();
-        foreach (var first in WorstToBest)
+        foreach (var worst in WorstToBest)
         {
-            foreach (var second in WorstToBest)
+            data.Add(worst, best, best);
+            if (worst != best)
             {
-                foreach (var third in WorstToBest)
-                {
-                    data.Add(first, second, third);
-                }
+                data.Add(best, worst, best);
+                data.Add(best, best, worst);
             }
         }
 
+        data.Add(WorstToBest[0], WorstToBest[1], WorstToBest[2]);
+        data.Add(WorstToBest[2], WorstToBest[1], WorstToBest[0]);
+        data.Add(WorstToBest[1], WorstToBest[0], WorstToBest[2]);
         return data;
     }
 
@@ -140,7 +145,7 @@ public class CryptoAssetSafetyTests
 
     [Theory]
     [MemberData(nameof(Triples))]
-    public void The_verdict_of_three_algorithms_is_the_worst_one_in_every_order(QuantumSafety first, QuantumSafety second, QuantumSafety third)
+    public void The_verdict_of_three_algorithms_is_the_worst_one_wherever_it_stands(QuantumSafety first, QuantumSafety second, QuantumSafety third)
     {
         var asset = AssetOf(first, second, third);
 

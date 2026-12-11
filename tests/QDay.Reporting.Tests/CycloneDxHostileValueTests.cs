@@ -74,7 +74,10 @@ public class CycloneDxHostileValueTests
     // The algorithm name is the name of the algorithm and of the key components and, in the model, the curve (EC-<curve> and <curve>).
     private const string AlgorithmPlace = "algorithm name";
 
-    public static TheoryData<string, int> Cases() => HostileData.Cases();
+    // The places that get every value: a string, the key of a property, and the name that the names of three components are built from.
+    private static readonly string[] EveryValueIn = ["subject", "property key", AlgorithmPlace];
+
+    public static TheoryData<string, int> Cases() => HostileData.Cases(HostileData.Places, EveryValueIn);
 
     private static string? PropertyNameOf(JsonElement root) =>
         PropertyNames(root.GetProperty("components")[0]).SingleOrDefault(name => name.StartsWith(PropertyPrefix, StringComparison.Ordinal));

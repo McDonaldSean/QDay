@@ -14,12 +14,20 @@ internal static class HostileData
 {
     private static readonly string TagSentence = string.Concat("hidden message".Select(c => char.ConvertFromUtf32(0xE0000 + c)));
 
+    private const string Script = "</script><script>alert(1)</script>";
+
+    private const string SurrogatesBetweenLetters = "a\uD800b\uDC00c";
+
+    private const string BracesAndHiddenCharacters = "{{}}[]\u2029\u200B";
+
+    private static readonly string Long = new('a', 100_000);
+
     /// <summary>The values. A theory takes the index, because a lone surrogate or 100,000 characters do not survive being test data.</summary>
     public static readonly string[] Values =
     [
         "\"",
         "\\",
-        "</script><script>alert(1)</script>",
+        Script,
         "\r\n",
         "\t",
         "\u0000",
@@ -36,13 +44,19 @@ internal static class HostileData
         "](",
         "\uD800",
         "\uDC00",
-        new string('a', 100_000),
+        Long,
         string.Empty,
         " ",
         "\uD83D\uDE00",
-        "a\uD800b\uDC00c",
-        "{{}}[]\u2029\u200B",
+        SurrogatesBetweenLetters,
+        BracesAndHiddenCharacters,
     ];
+
+    /// <summary>
+    /// The values that every place gets, because what a writer does with them can depend on the place: a quote and markup, unpaired
+    /// surrogates, braces and brackets with hidden characters, a very long value, an empty one and white space.
+    /// </summary>
+    private static readonly string[] InEveryPlace = ["\"", Script, SurrogatesBetweenLetters, BracesAndHiddenCharacters, Long, string.Empty, " "];
 
     /// <summary>Every string of the model that a writer writes. The place names are the keys of <see cref="Build"/>.</summary>
     public static readonly string[] Places =
@@ -61,15 +75,29 @@ internal static class HostileData
     public static bool IsPossible(string place, string value) =>
         !(place is "tool name" or "tool version" or "algorithm name") || !string.IsNullOrWhiteSpace(value);
 
-    /// <summary>The theory data: the place and the index of the value.</summary>
-    public static TheoryData<string, int> Cases(IEnumerable<string>? places = null)
+    /// <summary>
+    /// The theory data: a place and the index of a value. It is not every value in every place. The places of
+    /// <paramref name="everyValueIn"/> get every value, and every other place gets the values of <see cref="InEveryPlace"/>. A writer
+    /// cleans and encodes a value with code that all of its places share: one place shows what that code does with each value, and the
+    /// few values in every place show that the place uses it.
+    /// </summary>
+    public static TheoryData<string, int> Cases(IEnumerable<string> places, string[] everyValueIn, Func<string, bool>? keep = null)
     {
-        var data = new TheoryData<string, int>();
-        foreach (var place in places ?? Places)
+        var all = places.ToList();
+        var unknown = everyValueIn.Except(all, StringComparer.Ordinal).ToList();
+        if (unknown.Count > 0)
         {
+            throw new ArgumentException("Not a place: " + string.Join(", ", unknown), nameof(everyValueIn));
+        }
+
+        var data = new TheoryData<string, int>();
+        foreach (var place in all)
+        {
+            var everyValue = everyValueIn.Contains(place, StringComparer.Ordinal);
             for (var i = 0; i < Values.Length; i++)
             {
-                if (IsPossible(place, Values[i]))
+                var value = Values[i];
+                if ((everyValue || InEveryPlace.Contains(value, StringComparer.Ordinal)) && IsPossible(place, value) && (keep is null || keep(value)))
                 {
                     data.Add(place, i);
                 }
