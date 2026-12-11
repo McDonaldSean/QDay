@@ -3,6 +3,7 @@
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <Description>Adds the telemetry of the QDay post-quantum readiness scanner to an OpenTelemetry tracer or meter provider.</Description>
+    <PackageTags>$(PackageTags);opentelemetry</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

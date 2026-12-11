@@ -2,7 +2,8 @@
 
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>Report generation for QDay scan results.</Description>
+    <Description>Writes the result of a QDay post-quantum readiness scan as CycloneDX CBOM, SARIF, Markdown, HTML or CSV.</Description>
+    <PackageTags>$(PackageTags);sarif;cyclonedx</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
