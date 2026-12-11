@@ -51,6 +51,19 @@ public class ArchitectureTests
     }
 
     [Fact]
+    public void Reads_keys_with_the_key_vault_keys_package_and_no_other_key_vault_package()
+    {
+        var dependencies = DeclaredDependencies();
+
+        // The key analyzer uses the Key Vault keys client, next to the certificate client; the package is approved and pinned in Directory.Packages.props.
+        Assert.Contains("Azure.Security.KeyVault.Keys", dependencies);
+        Assert.Contains("Azure.Security.KeyVault.Certificates", dependencies);
+        Assert.Equal(
+            ["Azure.Security.KeyVault.Certificates", "Azure.Security.KeyVault.Keys"],
+            dependencies.Where(d => d.StartsWith("Azure.Security.KeyVault", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void Does_not_depend_on_reporting_or_aws()
     {
         var dependencies = DeclaredDependencies();

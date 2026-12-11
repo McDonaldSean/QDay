@@ -9,7 +9,7 @@ namespace QDay.Azure.Internal;
 
 /// <summary>
 /// The read-only guard: the safety property of the product. <see cref="Check(Request)"/> throws <see cref="ReadOnlyGuardException"/>
-/// unless the request is on a short allowlist of reads (listing and reading Key Vault certificates, listing subscriptions and tenants, and
+/// unless the request is on a short allowlist of reads (listing and reading Key Vault certificates, listing and reading Key Vault keys, listing subscriptions and tenants, and
 /// posting a Resource Graph query). It is default-deny: anything the rules below do not name is refused.
 /// <para>
 /// What it protects against: QDay's own mistakes, behaviour of the SDK clients that nobody expected (for example a client that would read a private
@@ -21,7 +21,8 @@ namespace QDay.Azure.Internal;
 /// </para>
 /// <para>
 /// A guard belongs to one client and allows one host only. <see cref="ForResourceManager"/> allows the Resource Manager host of the environment and its
-/// routes; <see cref="ForVault"/> allows exactly one vault host and the vault routes; <see cref="DenyAll"/> refuses every request. A client can
+/// routes; <see cref="ForCertificateVault"/> allows exactly one vault host and the certificate routes, and <see cref="ForKeyVault"/> allows exactly one vault host and the
+/// key routes (the two route sets share no path); <see cref="DenyAll"/> refuses every request. A client can
 /// therefore not be led to another host, not even to another vault of the same environment, for example by a paging link in a response.
 /// </para>
 /// <para>
@@ -49,7 +50,7 @@ namespace QDay.Azure.Internal;
 /// the user information or a header value.
 /// </para>
 /// <para>
-/// The guard covers the two resource clients (Resource Manager and Key Vault). Credentials acquire tokens through their own channels,
+/// The guard covers the resource clients (Resource Manager, and Key Vault for certificates and for keys). Credentials acquire tokens through their own channels,
 /// which are not QDay's requests and are not seen here; which scope a client may ask the credential for is checked by <see cref="AudienceCheckedCredential"/>.
 /// </para>
 /// </summary>
@@ -67,6 +68,7 @@ internal sealed class ReadOnlyGuard
     private static readonly string[] ApiVersionAndToken = ["api-version", "$skiptoken"];
     private static readonly string[] CertificateListQuery = ["api-version", "includePending", "maxresults", "$skiptoken"];
     private static readonly string[] CertificateVersionsQuery = ["api-version", "maxresults", "$skiptoken"];
+    private static readonly string[] KeyListQuery = ["api-version", "maxresults", "$skiptoken"];
 
     private readonly GuardKind _kind;
     private readonly string _allowedHost;
@@ -80,7 +82,8 @@ internal sealed class ReadOnlyGuard
     private enum GuardKind
     {
         ResourceManager,
-        Vault,
+        CertificateVault,
+        KeyVault,
         DenyAll,
     }
 
@@ -94,13 +97,25 @@ internal sealed class ReadOnlyGuard
         return new ReadOnlyGuard(GuardKind.ResourceManager, environment.ResourceManagerHost);
     }
 
-    /// <summary>Creates the guard of the client of one vault: it allows only exactly that host, with the vault routes. The Resource Manager host and every other vault are refused.</summary>
+    /// <summary>Creates the guard of the certificate client of one vault: it allows only exactly that host, with the certificate routes. The Resource Manager host, every other vault and every key route are refused.</summary>
     /// <param name="environment">The environment the vault host must belong to.</param>
     /// <param name="vaultHost">The host of the vault, as <see cref="Uri.IdnHost"/> gives it.</param>
     /// <returns>The guard.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="environment"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="vaultHost"/> is not a vault host of the environment.</exception>
-    public static ReadOnlyGuard ForVault(ResolvedEnvironment environment, string vaultHost)
+    public static ReadOnlyGuard ForCertificateVault(ResolvedEnvironment environment, string vaultHost) =>
+        ForVault(GuardKind.CertificateVault, environment, vaultHost);
+
+    /// <summary>Creates the guard of the key client of one vault: it allows only exactly that host, with the key routes. The Resource Manager host, every other vault and every certificate route are refused.</summary>
+    /// <param name="environment">The environment the vault host must belong to.</param>
+    /// <param name="vaultHost">The host of the vault, as <see cref="Uri.IdnHost"/> gives it.</param>
+    /// <returns>The guard.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="environment"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="vaultHost"/> is not a vault host of the environment.</exception>
+    public static ReadOnlyGuard ForKeyVault(ResolvedEnvironment environment, string vaultHost) =>
+        ForVault(GuardKind.KeyVault, environment, vaultHost);
+
+    private static ReadOnlyGuard ForVault(GuardKind kind, ResolvedEnvironment environment, string vaultHost)
     {
         ArgumentNullException.ThrowIfNull(environment);
         if (!VaultNames.IsVaultHost(vaultHost, environment))
@@ -108,7 +123,7 @@ internal sealed class ReadOnlyGuard
             throw new ArgumentException("The host is not a Key Vault host of the environment.", nameof(vaultHost));
         }
 
-        return new ReadOnlyGuard(GuardKind.Vault, vaultHost);
+        return new ReadOnlyGuard(kind, vaultHost);
     }
 
     /// <summary>Creates a guard that refuses every request. A client whose options sit under it can build its pipeline but can send nothing.</summary>
@@ -267,7 +282,14 @@ internal sealed class ReadOnlyGuard
                 : "the host is not the Key Vault this client was built for";
         }
 
-        var route = _kind == GuardKind.ResourceManager ? FindResourceManagerRoute(uri.AbsolutePath) : FindVaultRoute(uri.AbsolutePath);
+        // Each kind has its own routes, and a kind that is not named here has none.
+        var route = _kind switch
+        {
+            GuardKind.ResourceManager => FindResourceManagerRoute(uri.AbsolutePath),
+            GuardKind.CertificateVault => FindCertificateRoute(uri.AbsolutePath),
+            GuardKind.KeyVault => FindKeyRoute(uri.AbsolutePath),
+            _ => null,
+        };
         if (route is null)
         {
             return "the path is not on the allowlist for this host";
@@ -326,7 +348,28 @@ internal sealed class ReadOnlyGuard
         return null;
     }
 
-    private static Route? FindVaultRoute(string path)
+    // The routes of a key client, and only what the SDK sends. Both forms were captured from KeyClient (Azure.Security.KeyVault.Keys 4.11.0): GetPropertiesOfKeysAsync asks for
+    // /keys/ (with a slash), and the paging links that the service gives are /keys (without one); GetKeyAsync(name) without a version asks for /keys/{name}/ (an empty version after
+    // the slash). A key with a version, its versions, its rotation policy and every operation under a key are not on the list.
+    private static Route? FindKeyRoute(string path)
+    {
+        const string Keys = "/keys";
+
+        if (string.Equals(path, Keys, StringComparison.Ordinal) || string.Equals(path, Keys + "/", StringComparison.Ordinal))
+        {
+            return new Route("GET", KeyListQuery);
+        }
+
+        if (!path.StartsWith(Keys + "/", StringComparison.Ordinal) || !path.EndsWith('/'))
+        {
+            return null;
+        }
+
+        // The name sits between the two slashes and holds no slash itself, so nothing can follow it.
+        return VaultNames.IsValidCertificateName(path.AsSpan(Keys.Length + 1, path.Length - Keys.Length - 2)) ? new Route("GET", ApiVersionOnly) : null;
+    }
+
+    private static Route? FindCertificateRoute(string path)
     {
         const string Certificates = "/certificates";
 

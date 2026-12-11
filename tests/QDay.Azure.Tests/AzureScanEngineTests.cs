@@ -32,6 +32,10 @@ public class AzureScanEngineTests
 
     private static bool IsMainList(RecordedRequest request) => CertificateFixtures.IsListOf(request, CertificateFixtures.MainHost);
 
+    private static CryptoAsset[] CertificatesOf(ScanResult result) => [.. result.Assets.Where(asset => asset.Kind == CryptoAssetKind.Certificate)];
+
+    private static CryptoAsset[] KeysOf(ScanResult result) => [.. result.Assets.Where(asset => asset.Kind == CryptoAssetKind.Key)];
+
     [Fact]
     public async Task A_full_scan_of_the_fixture_subscription_reads_the_main_vault_and_skips_the_four_that_refuse()
     {
@@ -42,23 +46,32 @@ public class AzureScanEngineTests
 
         Assert.Equal(ScanStatus.Partial, result.Status);
         Assert.Empty(result.UnresolvedTargets);
-        Assert.Equal(12, result.Assets.Count);
-        Assert.Equal(CertificateFixtures.MainNames().Order(StringComparer.Ordinal), result.Assets.Select(asset => asset.Name).Order(StringComparer.Ordinal));
+        // The twelve certificates and the seven standalone keys; the twelve keys of the certificates are not reported.
+        Assert.Equal(19, result.Assets.Count);
+        Assert.Equal(CertificateFixtures.MainNames().Order(StringComparer.Ordinal), CertificatesOf(result).Select(asset => asset.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(KeyFixtures.StandaloneNames().Order(StringComparer.Ordinal), KeysOf(result).Select(asset => asset.Name).Order(StringComparer.Ordinal));
         Assert.All(result.Assets, asset => Assert.Equal("/subscriptions/" + Subscription, asset.Location.ScopeId));
 
         // Every asset has at least one finding.
         Assert.Equal(result.Assets.Select(asset => asset.Id).Order(StringComparer.Ordinal), result.Findings.Select(finding => finding.AssetId).Distinct().Order(StringComparer.Ordinal));
 
-        // One scope (the subscription), one analyzer: one vault examined, four skipped.
-        var outcome = Assert.Single(result.Scopes);
-        Assert.Equal(("subscription", "/subscriptions/" + Subscription, "azure.keyvault.certificates", ScopeStatus.Partial), (outcome.Scope.Kind, outcome.Scope.Id, outcome.AnalyzerId, outcome.Status));
-        Assert.Equal((1, 4, 12), (outcome.ResourcesExamined, outcome.ResourcesSkipped, outcome.AssetsFound));
+        // One scope (the subscription), two analyzers, in the order of the provider: each examined one vault and skipped four.
+        Assert.Equal(2, result.Scopes.Count);
+        var certificates = result.Scopes[0];
+        var keys = result.Scopes[1];
+        Assert.Equal(("subscription", "/subscriptions/" + Subscription, "azure.keyvault.certificates", ScopeStatus.Partial), (certificates.Scope.Kind, certificates.Scope.Id, certificates.AnalyzerId, certificates.Status));
+        Assert.Equal((1, 4, 12), (certificates.ResourcesExamined, certificates.ResourcesSkipped, certificates.AssetsFound));
+        Assert.Equal(("subscription", "/subscriptions/" + Subscription, "azure.keyvault.keys", ScopeStatus.Partial), (keys.Scope.Kind, keys.Scope.Id, keys.AnalyzerId, keys.Status));
+        Assert.Equal((1, 4, 7), (keys.ResourcesExamined, keys.ResourcesSkipped, keys.AssetsFound));
 
-        Assert.Equal(4, result.Skipped.Count);
+        // Each analyzer reports each vault that refused, once, and the type of the entry says which of the two could not be read.
+        Assert.Equal(8, result.Skipped.Count);
         foreach (var (name, reason, code) in Refusals)
         {
-            var skipped = Assert.Single(result.Skipped, item => item.ResourceId == ArmIdOf(name));
-            Assert.Equal(("Microsoft.KeyVault/vaults", reason, code, "azure"), (skipped.ResourceType, skipped.Reason, skipped.ErrorCode, skipped.ProviderName));
+            var skipped = Assert.Single(result.Skipped, item => item.ResourceId == ArmIdOf(name) && item.ResourceType == "Microsoft.KeyVault/vaults");
+            Assert.Equal((reason, code, "azure"), (skipped.Reason, skipped.ErrorCode, skipped.ProviderName));
+            var skippedKeys = Assert.Single(result.Skipped, item => item.ResourceId == ArmIdOf(name) && item.ResourceType == "Microsoft.KeyVault/vaults/keys");
+            Assert.Equal((reason, code, "azure"), (skippedKeys.Reason, skippedKeys.ErrorCode, skippedKeys.ProviderName));
         }
     }
 
@@ -73,17 +86,29 @@ public class AzureScanEngineTests
         var vault = (await scanner.GetKeyVaultsAsync(Subscription, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken)).Single(item => item.Name == "kv-qday-main");
         var scan = await scanner.GetVulnerableCertificatesAsync(vault, cancellationToken: TestContext.Current.CancellationToken);
 
+        var certificates = CertificatesOf(result).OrderBy(asset => asset.Id, StringComparer.Ordinal).ToArray();
         var expected = scan.Certificates.Select(certificate => certificate.Asset).OrderBy(asset => asset.Id, StringComparer.Ordinal).ToArray();
         Assert.Equal(12, expected.Length);
-        Assert.Equal(expected.Length, result.Assets.Count);
+        Assert.Equal(expected.Length, certificates.Length);
         for (var i = 0; i < expected.Length; i++)
         {
-            Assert.Equivalent(expected[i], result.Assets[i], strict: true);
+            Assert.Equivalent(expected[i], certificates[i], strict: true);
+        }
+
+        // The keys of the engine scan are the keys of the facade, too.
+        var keyScan = await scanner.GetKeysAsync(vault, TestContext.Current.CancellationToken);
+        var expectedKeys = keyScan.Keys.Select(key => key.Asset).OrderBy(asset => asset.Id, StringComparer.Ordinal).ToArray();
+        var keys = KeysOf(result).OrderBy(asset => asset.Id, StringComparer.Ordinal).ToArray();
+        Assert.Equal(7, expectedKeys.Length);
+        Assert.Equal(expectedKeys.Length, keys.Length);
+        for (var i = 0; i < expectedKeys.Length; i++)
+        {
+            Assert.Equivalent(expectedKeys[i], keys[i], strict: true);
         }
     }
 
     [Fact]
-    public async Task A_direct_vault_target_gives_the_twelve_assets_and_sends_no_request_to_the_resource_manager()
+    public async Task A_direct_vault_target_gives_the_twelve_certificates_and_the_seven_keys_and_sends_no_request_to_the_resource_manager()
     {
         using var harness = new AzureTestHarness();
         var provider = harness.CreateProvider(configureOptions: options => options.Targets.Add(AzureScanTarget.KeyVault(CertificateFixtures.MainVaultUri)));
@@ -91,10 +116,13 @@ public class AzureScanEngineTests
         var result = await harness.RunAsync(provider, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(ScanStatus.Complete, result.Status);
-        Assert.Equal(12, result.Assets.Count);
-        var outcome = Assert.Single(result.Scopes);
-        Assert.Equal(("vault", "https://kv-qday-main.vault.azure.net", ScopeStatus.Completed), (outcome.Scope.Kind, outcome.Scope.Id, outcome.Status));
-        Assert.Equal((1, 0, 12), (outcome.ResourcesExamined, outcome.ResourcesSkipped, outcome.AssetsFound));
+        Assert.Equal(19, result.Assets.Count);
+        Assert.Equal(12, CertificatesOf(result).Length);
+        Assert.Equal(7, KeysOf(result).Length);
+        Assert.Equal(2, result.Scopes.Count);
+        Assert.All(result.Scopes, outcome => Assert.Equal(("vault", "https://kv-qday-main.vault.azure.net", ScopeStatus.Completed), (outcome.Scope.Kind, outcome.Scope.Id, outcome.Status)));
+        Assert.Equal(("azure.keyvault.certificates", 1, 0, 12), (result.Scopes[0].AnalyzerId, result.Scopes[0].ResourcesExamined, result.Scopes[0].ResourcesSkipped, result.Scopes[0].AssetsFound));
+        Assert.Equal(("azure.keyvault.keys", 1, 0, 7), (result.Scopes[1].AnalyzerId, result.Scopes[1].ResourcesExamined, result.Scopes[1].ResourcesSkipped, result.Scopes[1].AssetsFound));
 
         // The scope of a vault target is the vault: that is the scope ID of its assets.
         Assert.All(result.Assets, asset => Assert.Equal("https://kv-qday-main.vault.azure.net", asset.Location.ScopeId));
@@ -113,21 +141,30 @@ public class AzureScanEngineTests
 
         var result = await harness.RunAsync(provider, cancellationToken: TestContext.Current.CancellationToken);
 
-        // Twelve assets and not twenty-four, and the certificate list of the main vault was asked for once. (The authenticated requests are counted: the first request of a vault
-        // without a token depends on the tests that ran before, see the remarks of the replay handler.)
-        Assert.Equal(12, result.Assets.Count);
+        // Nineteen assets and not thirty-eight, and the certificate list and the key list of the main vault were each asked for once. (The authenticated requests are counted: the first
+        // request of a vault without a token depends on the tests that ran before, see the remarks of the replay handler.)
+        Assert.Equal(19, result.Assets.Count);
         Assert.Single(harness.Handler.Requests, request => request.Authenticated && IsMainList(request));
+        Assert.Single(harness.Handler.Requests, request => request.Authenticated && KeyFixtures.IsListOf(request, CertificateFixtures.MainHost));
         foreach (var name in CertificateFixtures.MainNames())
         {
             Assert.Single(harness.Handler.Requests, request => request.Authenticated && CertificateFixtures.IsGetOf(request, name));
         }
 
-        // Two scopes: the vault (read completely) and the subscription (four vaults that refuse; the main vault is not among the vaults it reads).
-        Assert.Equal(2, result.Scopes.Count);
-        var vaultScope = Assert.Single(result.Scopes, item => item.Scope.Kind == "vault");
-        var subscriptionScope = Assert.Single(result.Scopes, item => item.Scope.Kind == "subscription");
-        Assert.Equal((1, 0, 12), (vaultScope.ResourcesExamined, vaultScope.ResourcesSkipped, vaultScope.AssetsFound));
-        Assert.Equal((0, 4, 0), (subscriptionScope.ResourcesExamined, subscriptionScope.ResourcesSkipped, subscriptionScope.AssetsFound));
+        foreach (var name in KeyFixtures.StandaloneNames())
+        {
+            Assert.Single(harness.Handler.Requests, request => request.Authenticated && KeyFixtures.IsGetOf(request, name));
+        }
+
+        // Four scopes (the vault and the subscription, each for the two analyzers): the vault is read completely and the subscription has four vaults that refuse (the main vault is not among the vaults it reads).
+        Assert.Equal(4, result.Scopes.Count);
+        foreach (var (analyzerId, assets) in new[] { ("azure.keyvault.certificates", 12), ("azure.keyvault.keys", 7) })
+        {
+            var vaultScope = Assert.Single(result.Scopes, item => item.Scope.Kind == "vault" && item.AnalyzerId == analyzerId);
+            var subscriptionScope = Assert.Single(result.Scopes, item => item.Scope.Kind == "subscription" && item.AnalyzerId == analyzerId);
+            Assert.Equal((1, 0, assets), (vaultScope.ResourcesExamined, vaultScope.ResourcesSkipped, vaultScope.AssetsFound));
+            Assert.Equal((0, 4, 0), (subscriptionScope.ResourcesExamined, subscriptionScope.ResourcesSkipped, subscriptionScope.AssetsFound));
+        }
     }
 
     [Fact]
@@ -140,8 +177,13 @@ public class AzureScanEngineTests
 
         Assert.Equal(ScanStatus.NothingScanned, result.Status);
         Assert.Empty(result.Assets);
-        var skipped = Assert.Single(result.Skipped);
-        Assert.Equal(("https://kv-qday-missing.vault.azure.net", "Microsoft.KeyVault/vaults", SkipReason.Unreachable, "NameResolutionError"), (skipped.ResourceId, skipped.ResourceType, skipped.Reason, skipped.ErrorCode));
+
+        // Each analyzer reports the vault once, with its own resource type.
+        Assert.Equal(2, result.Skipped.Count);
+        var skipped = Assert.Single(result.Skipped, item => item.ResourceType == "Microsoft.KeyVault/vaults");
+        Assert.Equal(("https://kv-qday-missing.vault.azure.net", SkipReason.Unreachable, "NameResolutionError"), (skipped.ResourceId, skipped.Reason, skipped.ErrorCode));
+        var skippedKeys = Assert.Single(result.Skipped, item => item.ResourceType == "Microsoft.KeyVault/vaults/keys");
+        Assert.Equal(("https://kv-qday-missing.vault.azure.net", SkipReason.Unreachable, "NameResolutionError"), (skippedKeys.ResourceId, skippedKeys.Reason, skippedKeys.ErrorCode));
     }
 
     [Fact]
@@ -155,10 +197,15 @@ public class AzureScanEngineTests
 
         Assert.Equal(ScanStatus.NothingScanned, result.Status);
         Assert.Empty(result.Assets);
-        var skipped = Assert.Single(result.Skipped);
-        Assert.Equal(("/subscriptions/" + Subscription, "Microsoft.KeyVault/vaults", SkipReason.Forbidden, "AuthorizationFailed"), (skipped.ResourceId, skipped.ResourceType, skipped.Reason, skipped.ErrorCode));
-        var outcome = Assert.Single(result.Scopes);
-        Assert.Equal((0, 1, ScopeStatus.Partial), (outcome.ResourcesExamined, outcome.ResourcesSkipped, outcome.Status));
+
+        // Each analyzer reports the scope once, with its own resource type, and each of the two outcomes is partial.
+        Assert.Equal(2, result.Skipped.Count);
+        var skipped = Assert.Single(result.Skipped, item => item.ResourceType == "Microsoft.KeyVault/vaults");
+        Assert.Equal(("/subscriptions/" + Subscription, SkipReason.Forbidden, "AuthorizationFailed"), (skipped.ResourceId, skipped.Reason, skipped.ErrorCode));
+        var skippedKeys = Assert.Single(result.Skipped, item => item.ResourceType == "Microsoft.KeyVault/vaults/keys");
+        Assert.Equal(("/subscriptions/" + Subscription, SkipReason.Forbidden, "AuthorizationFailed"), (skippedKeys.ResourceId, skippedKeys.Reason, skippedKeys.ErrorCode));
+        Assert.Equal(2, result.Scopes.Count);
+        Assert.All(result.Scopes, outcome => Assert.Equal((0, 1, ScopeStatus.Partial), (outcome.ResourcesExamined, outcome.ResourcesSkipped, outcome.Status)));
         Assert.DoesNotContain(harness.Handler.Requests, request => request.Url.IdnHost.EndsWith(".vault.azure.net", StringComparison.Ordinal));
     }
 
@@ -171,14 +218,19 @@ public class AzureScanEngineTests
 
         var result = await harness.RunAsync(provider, cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(12, result.Assets.Count);
-        var skipped = Assert.Single(result.Skipped);
-        Assert.Equal(("/subscriptions/" + Subscription + "/resourceGroups/rg-qday-sandbox/providers/Microsoft.KeyVault/vaults/kv-qday-nouri", "Microsoft.KeyVault/vaults", SkipReason.Unsupported, "InvalidVaultUri"), (skipped.ResourceId, skipped.ResourceType, skipped.Reason, skipped.ErrorCode));
+        Assert.Equal(19, result.Assets.Count);
+        const string NoUriId = "/subscriptions/" + Subscription + "/resourceGroups/rg-qday-sandbox/providers/Microsoft.KeyVault/vaults/kv-qday-nouri";
+        Assert.Equal(2, result.Skipped.Count);
+        var skipped = Assert.Single(result.Skipped, item => item.ResourceType == "Microsoft.KeyVault/vaults");
+        Assert.Equal((NoUriId, SkipReason.Unsupported, "InvalidVaultUri"), (skipped.ResourceId, skipped.Reason, skipped.ErrorCode));
+        var skippedKeys = Assert.Single(result.Skipped, item => item.ResourceType == "Microsoft.KeyVault/vaults/keys");
+        Assert.Equal((NoUriId, SkipReason.Unsupported, "InvalidVaultUri"), (skippedKeys.ResourceId, skippedKeys.Reason, skippedKeys.ErrorCode));
         Assert.DoesNotContain(harness.Handler.Requests, request => request.Url.IdnHost.Contains("nouri", StringComparison.Ordinal));
 
         // The vault that was read completely is examined; the row that was not contacted is not.
-        var outcome = Assert.Single(result.Scopes);
-        Assert.Equal((1, 1, 12), (outcome.ResourcesExamined, outcome.ResourcesSkipped, outcome.AssetsFound));
+        Assert.Equal(2, result.Scopes.Count);
+        Assert.Equal(("azure.keyvault.certificates", 1, 1, 12), (result.Scopes[0].AnalyzerId, result.Scopes[0].ResourcesExamined, result.Scopes[0].ResourcesSkipped, result.Scopes[0].AssetsFound));
+        Assert.Equal(("azure.keyvault.keys", 1, 1, 7), (result.Scopes[1].AnalyzerId, result.Scopes[1].ResourcesExamined, result.Scopes[1].ResourcesSkipped, result.Scopes[1].AssetsFound));
     }
 
     // A hostile service: the certificate list of the main vault links to another host. The guard refuses the request for that link, and the whole scan stops.
@@ -223,7 +275,13 @@ public class AzureScanEngineTests
         Assert.NotEmpty(harness.Handler.Requests);
         Assert.All(harness.Handler.Requests, request => Assert.True(request.Method == "GET" || IsGraph(request), $"{request.Method} {request.Url.AbsolutePath} is not read-only."));
         Assert.All(harness.Handler.Requests.Where(IsManagementHost), request => Assert.True(request.Method == "GET" || IsGraph(request)));
-        Assert.DoesNotContain(harness.Handler.Requests, request => request.Url.AbsolutePath.Contains("/secrets", StringComparison.Ordinal) || request.Url.AbsolutePath.Contains("/keys", StringComparison.Ordinal));
+        Assert.DoesNotContain(harness.Handler.Requests, request => request.Url.AbsolutePath.Contains("/secrets", StringComparison.Ordinal));
+
+        // The keys of the vault were read, and only through the two key routes: the list, and the current version of a standalone key. Never a version, an operation or a key of a certificate.
+        Assert.Contains(harness.Handler.Requests, request => request.Authenticated && KeyFixtures.IsListOf(request, CertificateFixtures.MainHost));
+        Assert.All(
+            harness.Handler.Requests.Where(KeyFixtures.IsKeyRequest),
+            request => Assert.True(KeyFixtures.IsListOf(request, request.Url.IdnHost) || KeyFixtures.StandaloneNames().Any(name => request.Url.AbsolutePath == "/keys/" + name + "/"), request.Url.AbsolutePath));
         Assert.Equal(["https://management.azure.com//.default", "https://vault.azure.net/.default"], harness.Credential.Scopes);
     }
 
@@ -242,7 +300,7 @@ public class AzureScanEngineTests
         var result = await harness.RunAsync(provider, loggerFactory: logs, cancellationToken: TestContext.Current.CancellationToken);
 
         var codes = result.Skipped.Select(skipped => skipped.ErrorCode ?? string.Empty).Concat(result.UnresolvedTargets.Select(target => target.ErrorCode ?? string.Empty)).ToArray();
-        Assert.Equal(6, codes.Length);
+        Assert.Equal(10, codes.Length);
         Assert.All(codes, code =>
         {
             Assert.DoesNotMatch(CertificateFixtures.Guid(), code);
@@ -341,8 +399,10 @@ public class AzureScanEngineTests
         Assert.All(results, result =>
         {
             Assert.Equal(ScanStatus.Partial, result.Status);
-            Assert.Equal(12, result.Assets.Count);
+            Assert.Equal(19, result.Assets.Count);
         });
+
+        // Both analyzers of a run take the vaults from the cache of the run: one query each, not one for each analyzer.
         Assert.Equal(2, harness.Handler.Requests.Count(IsVaultQuery));
     }
 
@@ -359,6 +419,6 @@ public class AzureScanEngineTests
         var second = await harness.RunAsync(provider, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Empty(first.Assets);
-        Assert.Equal(12, second.Assets.Count);
+        Assert.Equal(19, second.Assets.Count);
     }
 }

@@ -33,7 +33,13 @@ internal sealed class FixtureNotFoundException : Exception
 /// <c>authenticated</c> flag equals whether the request has an <c>Authorization</c> header. Resource Graph POSTs also compare the JSON body.
 /// The order is: the challenge rule (a request without <c>Authorization</c> to a vault that has a <c>*-challenge</c> fixture gets that fixture),
 /// then overrides, then aliases, then the fixtures. A fixture that records a failure (no HTTP response, such as a name that does not resolve)
-/// matches whether or not the request is authenticated, because name resolution fails before any token is involved.
+/// matches whether or not the request is authenticated, because name resolution fails before any token is involved; and because such a failure belongs to the host,
+/// a request to that host that matches no other fixture (for example the key list of a vault whose certificate list was recorded) gets the same failure.
+/// <para>
+/// A vault has one challenge fixture for each kind of request: the challenge of the certificates (<c>/certificates</c>) and of the keys (<c>/keys</c>). The challenge rule picks the one of the first path segment of the request
+/// and falls back to the certificate one. The Key Vault key client asks for the key list as <c>/keys/</c> and for one key as <c>/keys/{name}/</c> (with a trailing slash), where the fixtures were recorded without it: a trailing slash on a path under
+/// <c>/keys</c> is not part of the match.
+/// </para>
 /// </summary>
 /// <remarks>
 /// The Key Vault client sends its first request to a vault without <c>Authorization</c>, and it remembers the challenge it gets for the rest of
@@ -44,10 +50,12 @@ internal sealed class FixtureNotFoundException : Exception
 internal sealed class FixtureReplayHandler : HttpMessageHandler
 {
     private const string ChallengeSuffix = "-challenge";
+    private const string CertificatesSegment = "certificates";
 
     private readonly Fixture[] _fixtures;
     private readonly Dictionary<string, Fixture> _byName;
-    private readonly Dictionary<string, Fixture> _challengeByHost;
+    private readonly Dictionary<(string Host, string Kind), Fixture> _challenges;
+    private readonly Dictionary<string, Fixture> _failureByHost;
     private readonly object _gate = new();
     private readonly List<(Fixture Request, Fixture Response)> _aliases = [];
     private readonly List<(Func<RecordedRequest, bool> Match, Func<RecordedRequest, CancellationToken, Task<HttpResponseMessage>> Respond)> _overrides = [];
@@ -58,9 +66,13 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
     {
         _fixtures = [.. AzureFixtures.All().Select(f => Fixture.Parse(f.Name, f.Text))];
         _byName = _fixtures.ToDictionary(f => f.Name, StringComparer.Ordinal);
-        _challengeByHost = _fixtures
+        _challenges = _fixtures
             .Where(f => f.Name.EndsWith(ChallengeSuffix, StringComparison.Ordinal) && !f.Authenticated && f.Status is not null)
-            .ToDictionary(f => f.Url.IdnHost, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(f => (f.Url.IdnHost.ToLowerInvariant(), FirstSegment(f.Url)));
+        _failureByHost = _fixtures
+            .Where(f => f.Failure is not null)
+            .GroupBy(f => f.Url.IdnHost, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Gets every request seen, in the order they arrived.</summary>
@@ -148,7 +160,7 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
         // The challenge comes first. The Key Vault client sends its first request to a vault without Authorization and remembers the
         // challenge for the rest of the process, so whether a test sees that request depends on the tests that ran before it. An override
         // that answered it would make the test depend on that order.
-        if (!seen.Authenticated && _challengeByHost.TryGetValue(url.IdnHost, out var challenge))
+        if (!seen.Authenticated && FindChallenge(url) is { } challenge)
         {
             return Serve(challenge, seen, request);
         }
@@ -176,10 +188,31 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
             return Serve(fixture, seen, request);
         }
 
+        if (_failureByHost.TryGetValue(url.IdnHost, out var failure))
+        {
+            return Serve(failure, seen, request);
+        }
+
         _requests.Enqueue(seen);
         _unmatched.Enqueue(seen);
         throw new FixtureNotFoundException(
             $"No fixture matches {seen.Method} {seen.Url} (authenticated: {seen.Authenticated}). Record the sandbox again with eng/sandbox/Save-QDaySandboxResponses.ps1 and sanitize it with eng/sandbox/ConvertTo-QDayFixtures.ps1.");
+    }
+
+    // The challenge of a vault for the kind of request (keys or certificates); the certificate one when the vault has none for the kind.
+    private Fixture? FindChallenge(Uri url)
+    {
+        var host = url.IdnHost.ToLowerInvariant();
+        return _challenges.TryGetValue((host, FirstSegment(url)), out var challenge) ? challenge
+            : _challenges.TryGetValue((host, CertificatesSegment), out var fallback) ? fallback
+            : null;
+    }
+
+    private static string FirstSegment(Uri uri)
+    {
+        var path = uri.AbsolutePath.TrimStart('/');
+        var slash = path.IndexOf('/', StringComparison.Ordinal);
+        return (slash < 0 ? path : path[..slash]).ToLowerInvariant();
     }
 
     private static HttpResponseMessage Attach(HttpResponseMessage response, HttpRequestMessage request)
@@ -250,7 +283,14 @@ internal sealed class FixtureReplayHandler : HttpMessageHandler
             builder.Append(':').Append(uri.Port.ToString(CultureInfo.InvariantCulture));
         }
 
-        builder.Append(uri.AbsolutePath).Append('?');
+        // The SDK asks for a key list as /keys/ and for a key as /keys/{name}/; the fixtures were recorded without the trailing slash.
+        var path = uri.AbsolutePath;
+        if (path.StartsWith("/keys/", StringComparison.Ordinal) && path.EndsWith('/'))
+        {
+            path = path[..^1];
+        }
+
+        builder.Append(path).Append('?');
 
         var pairs = new List<string>();
         var query = uri.Query.TrimStart('?');

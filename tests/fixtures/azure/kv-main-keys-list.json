@@ -1,0 +1,359 @@
+{
+  "name": "kv-main-keys-list",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/keys?api-version=2026-04-01",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "value": [
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/ec-p256-leaf",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877976,
+            "updated": 1796877976,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/ec-p384-issued",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877990,
+            "updated": 1796877990,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/ec-p384-leaf",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877978,
+            "updated": 1796877978,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/ec-p521-leaf",
+          "attributes": {
+            "enabled": true,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877981,
+            "updated": 1796877981,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/key-ec-p256-sign",
+          "attributes": {
+            "enabled": true,
+            "created": 1796958667,
+            "updated": 1796958667,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "exportable": false,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          }
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/key-ec-p256k-sign",
+          "attributes": {
+            "enabled": true,
+            "created": 1796958673,
+            "updated": 1796958673,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "exportable": false,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          }
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/key-ec-p521-sign",
+          "attributes": {
+            "enabled": true,
+            "created": 1796958669,
+            "updated": 1796958669,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "exportable": false,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          }
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/key-rsa2048-disabled",
+          "attributes": {
+            "enabled": false,
+            "key_size": 2048,
+            "created": 1796958675,
+            "updated": 1796958675,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "exportable": false,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          }
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/key-rsa2048-wrap",
+          "attributes": {
+            "enabled": true,
+            "key_size": 2048,
+            "created": 1796958659,
+            "updated": 1796958659,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "exportable": false,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          }
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/key-rsa3072-sign",
+          "attributes": {
+            "enabled": true,
+            "key_size": 3072,
+            "created": 1796958661,
+            "updated": 1796958661,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "exportable": false,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          }
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/key-rsa4096-all",
+          "attributes": {
+            "enabled": true,
+            "key_size": 4096,
+            "created": 1796958663,
+            "updated": 1796958663,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "exportable": false,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          }
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/rsa2048-disabled",
+          "attributes": {
+            "enabled": false,
+            "key_size": 2048,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877995,
+            "updated": 1796877997,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/rsa2048-expired",
+          "attributes": {
+            "enabled": true,
+            "key_size": 2048,
+            "nbf": 1765324800,
+            "exp": 1796879063,
+            "created": 1796878162,
+            "updated": 1796878162,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/rsa2048-leaf",
+          "attributes": {
+            "enabled": true,
+            "key_size": 2048,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877967,
+            "updated": 1796877967,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/rsa2048-long",
+          "attributes": {
+            "enabled": true,
+            "key_size": 2048,
+            "nbf": 1796774400,
+            "exp": 2112393600,
+            "created": 1796877984,
+            "updated": 1796877984,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/rsa2048-rotated",
+          "attributes": {
+            "enabled": true,
+            "key_size": 2048,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796878002,
+            "updated": 1796878002,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/rsa3072-leaf",
+          "attributes": {
+            "enabled": true,
+            "key_size": 3072,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877970,
+            "updated": 1796877970,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/rsa4096-leaf",
+          "attributes": {
+            "enabled": true,
+            "key_size": 4096,
+            "nbf": 1796774400,
+            "exp": 1828310400,
+            "created": 1796877973,
+            "updated": 1796877973,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        },
+        {
+          "kid": "https://kv-qday-main.vault.azure.net/keys/rsa4096-root-ca",
+          "attributes": {
+            "enabled": true,
+            "key_size": 4096,
+            "nbf": 1796774400,
+            "exp": 2270160000,
+            "created": 1796877987,
+            "updated": 1796877987,
+            "recoveryLevel": "Recoverable+Purgeable",
+            "recoverableDays": 90,
+            "hsmPlatform": "0"
+          },
+          "tags": {
+            "purpose": "qday-sandbox",
+            "createdBy": "qday-sandbox-script"
+          },
+          "managed": true
+        }
+      ],
+      "nextLink": null
+    }
+  }
+}

@@ -770,7 +770,10 @@ public class KeyVaultCertificateAnalyzerTests
         using var harness = new AzureTestHarness();
         var provider = harness.CreateProvider();
 
-        var analyzer = Assert.Single(provider.Analyzers);
+        // The certificate analyzer comes first; the key analyzer follows it.
+        Assert.Equal(2, provider.Analyzers.Count);
+        var analyzer = Assert.IsType<KeyVaultCertificateAnalyzer>(provider.Analyzers[0]);
+        Assert.IsType<KeyVaultKeyAnalyzer>(provider.Analyzers[1]);
         var descriptor = analyzer.Descriptor;
 
         Assert.Equal(("azure.keyvault.certificates", "Key Vault certificates"), (descriptor.Id, descriptor.DisplayName));

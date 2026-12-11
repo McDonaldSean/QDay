@@ -5,7 +5,7 @@ using QDay.Core.Model;
 
 namespace QDay.Azure.Internal;
 
-/// <summary>The two orderings of a Key Vault scan result, in one place so that they can be tested with data in which the order matters.</summary>
+/// <summary>The orderings of a Key Vault scan result (certificates and keys), in one place so that they can be tested with data in which the order matters.</summary>
 internal static class CertificateOrdering
 {
     /// <summary>Orders the findings of one certificate: highest score first, then rule ID (ordinal).</summary>
@@ -26,5 +26,14 @@ internal static class CertificateOrdering
         ArgumentNullException.ThrowIfNull(certificates);
 
         return [.. certificates.OrderByDescending(certificate => certificate.Score).ThenBy(certificate => certificate.Asset.Name, StringComparer.Ordinal)];
+    }
+
+    /// <summary>Orders the keys of one scan: highest score first, then asset name (ordinal), as the certificates are.</summary>
+    /// <param name="keys">The keys.</param>
+    /// <returns>A new list with the keys in order.</returns>
+    public static List<ScannedKey> OrderKeys(IEnumerable<ScannedKey> keys)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        return [.. keys.OrderByDescending(key => key.Score).ThenBy(key => key.Asset.Name, StringComparer.Ordinal)];
     }
 }

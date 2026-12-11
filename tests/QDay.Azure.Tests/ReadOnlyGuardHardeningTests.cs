@@ -160,10 +160,10 @@ public class ReadOnlyGuardHardeningTests
     };
 
     private static ReadOnlyGuard GuardOf(string kind) =>
-        kind == "rm" ? ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public) : ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, MainHost);
+        kind == "rm" ? ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public) : ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.Public, MainHost);
 
     private static ReadOnlyGuard OtherGuardOf(string kind) =>
-        kind == "rm" ? ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, MainHost) : ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public);
+        kind == "rm" ? ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.Public, MainHost) : ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public);
 
     private static void AssertRefused(ReadOnlyGuard guard, string method, string url, params string[] headers)
     {
@@ -200,7 +200,7 @@ public class ReadOnlyGuardHardeningTests
         var resolved = TestEnvironments.Resolved(environment);
         var guard = kind == "rm"
             ? ReadOnlyGuard.ForResourceManager(resolved)
-            : ReadOnlyGuard.ForVault(resolved, "kv-qday-main." + resolved.VaultSuffix);
+            : ReadOnlyGuard.ForCertificateVault(resolved, "kv-qday-main." + resolved.VaultSuffix);
 
         foreach (var other in TestEnvironments.BuiltInNames.Where(other => other != environment).Select(TestEnvironments.Resolved))
         {
@@ -231,7 +231,7 @@ public class ReadOnlyGuardHardeningTests
     [InlineData("a-kv-qday-main.vault.azure.net")]
     public void A_vault_guard_refuses_another_vault_of_the_same_cloud(string otherHost)
     {
-        var guard = ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, MainHost);
+        var guard = ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.Public, MainHost);
 
         var exception = Assert.Throws<ReadOnlyGuardException>(() => guard.Check("GET", new Uri($"https://{otherHost}/certificates?{VaultVersion}"), []));
 
@@ -247,8 +247,8 @@ public class ReadOnlyGuardHardeningTests
         var (method, url) = TestRequests.OfFixture(fixtureName);
         var uri = new Uri(url);
 
-        // The guard that belongs to the host allows it ...
-        TestGuards.For(ResolvedEnvironment.Public, uri).Check(method, uri, []);
+        // The guard that belongs to the host and the client allows it ...
+        TestGuards.For(ResolvedEnvironment.Public, uri, TestGuards.ClientOf(fixtureName)).Check(method, uri, []);
 
         // ... and DenyAll refuses it.
         var denyAll = ReadOnlyGuard.DenyAll(ResolvedEnvironment.Public);
@@ -280,24 +280,24 @@ public class ReadOnlyGuardHardeningTests
     [InlineData("")]
     public void ForVault_refuses_a_host_that_is_not_a_vault_host_of_the_environment(string host)
     {
-        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, host));
+        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.Public, host));
     }
 
     [Fact]
     public void ForVault_accepts_a_vault_host_of_each_environment_only_under_that_environment()
     {
-        _ = ReadOnlyGuard.ForVault(ResolvedEnvironment.UsGovernment, "kv-qday-main.vault.usgovcloudapi.net");
-        _ = ReadOnlyGuard.ForVault(ResolvedEnvironment.China, "kv-qday-main.vault.azure.cn");
+        _ = ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.UsGovernment, "kv-qday-main.vault.usgovcloudapi.net");
+        _ = ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.China, "kv-qday-main.vault.azure.cn");
 
-        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, "kv-qday-main.vault.usgovcloudapi.net"));
-        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(ResolvedEnvironment.China, MainHost));
+        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.Public, "kv-qday-main.vault.usgovcloudapi.net"));
+        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.China, MainHost));
     }
 
     [Fact]
     public void Every_factory_refuses_an_environment_that_is_not_there()
     {
         Assert.Throws<ArgumentNullException>(() => ReadOnlyGuard.ForResourceManager(null!));
-        Assert.Throws<ArgumentNullException>(() => ReadOnlyGuard.ForVault(null!, MainHost));
+        Assert.Throws<ArgumentNullException>(() => ReadOnlyGuard.ForCertificateVault(null!, MainHost));
         Assert.Throws<ArgumentNullException>(() => ReadOnlyGuard.DenyAll(null!));
     }
 
@@ -394,8 +394,8 @@ public class ReadOnlyGuardHardeningTests
 
             foreach (var (method, url) in urls)
             {
-                var uri = new Uri(url);
-                var guard = TestGuards.For(ResolvedEnvironment.Public, uri);
+                var uri = new Uri(TestRequests.AsSent(url));
+                var guard = TestGuards.For(ResolvedEnvironment.Public, uri, TestGuards.ClientOf(name));
                 if (uri.Query.Contains("skiptoken", StringComparison.OrdinalIgnoreCase))
                 {
                     examined.Add(name + ": " + url);

@@ -225,9 +225,16 @@ public class ReadOnlyGuardTests
     public void Allows_the_request_of_every_fixture(string fixtureName)
     {
         var (method, url) = TestRequests.OfFixture(fixtureName);
-        var guard = TestGuards.For(ResolvedEnvironment.Public, new Uri(url));
+        var client = TestGuards.ClientOf(fixtureName);
 
-        guard.Check(TestRequests.Create(method, url));
+        TestGuards.For(ResolvedEnvironment.Public, new Uri(url), client).Check(TestRequests.Create(method, url));
+
+        // A vault request belongs to one client: the guard of the other vault client refuses it, with nothing sent.
+        if (new Uri(url).IdnHost.EndsWith(".vault.azure.net", StringComparison.Ordinal))
+        {
+            var other = TestGuards.For(ResolvedEnvironment.Public, new Uri(url), TestGuards.Other(client));
+            Assert.Throws<ReadOnlyGuardException>(() => other.Check(TestRequests.Create(method, url)));
+        }
     }
 
     [Theory]
@@ -239,7 +246,7 @@ public class ReadOnlyGuardTests
         var withPort = new UriBuilder(uri) { Port = 443 }.Uri;
         Assert.Contains(":443", withPort.OriginalString, StringComparison.Ordinal);
 
-        var guard = TestGuards.For(ResolvedEnvironment.Public, uri);
+        var guard = TestGuards.For(ResolvedEnvironment.Public, uri, TestGuards.ClientOf(fixtureName));
 
         guard.Check(method, withPort, []);
         guard.Check(TestRequests.Create(method, withPort.OriginalString));

@@ -44,9 +44,13 @@ run them again, so the fixtures stay what Azure really returned.
 | `kv-main-*` | A vault that can be read: the certificate list (in one page and in pages of five), every certificate, its versions, a certificate that does not exist and an unknown API version. |
 | `kv-rbac-*`, `kv-policy-*`, `kv-firewall-*`, `kv-private-*` | Four vaults that refuse access: no role (`ForbiddenByRbac`), no access policy (`AccessDenied`), a firewall (`ForbiddenByFirewall`), and public network access disabled for a caller that has a role (`ForbiddenByConnection`). |
 | `kv-missing-host` | A vault name that does not resolve. |
+| `kv-main-keys-challenge`, `kv-main-keys-list`, `kv-main-keys-list-page*` | The key list of the readable vault, without a token, in one page and in pages of three. A key that backs a certificate has `"managed": true`. |
+| `kv-main-keys-get-<name>` | One key (the public part): every standalone test key (`key-rsa2048-wrap`, `key-rsa3072-sign`, `key-rsa4096-all`, `key-ec-p256-sign`, `key-ec-p521-sign`, `key-ec-p256k-sign`, `key-rsa2048-disabled`) and one key that backs a certificate (`rsa2048-leaf`). |
+| `kv-main-keys-get-missing`, `kv-main-keys-bad-api-version` | A key that does not exist and an unknown API version on the key list. |
+| `kv-rbac-keys-*`, `kv-policy-keys-*`, `kv-firewall-keys-*`, `kv-private-keys-*` | The key list of the four vaults that refuse access, without (`*-challenge`) and with a token (`*-list`). |
 
-The certificates are throwaway test certificates under the reserved name `qday-sandbox.example`.
-`eng/sandbox/README.md` lists them.
+The certificates are throwaway test certificates under the reserved name `qday-sandbox.example`,
+and the keys are throwaway test keys. `eng/sandbox/README.md` lists them.
 
 ## Fake values
 
@@ -61,10 +65,15 @@ Nothing in these files identifies a real subscription.
 | Any other GUID | `00000000-0000-0000-0000-00000000000N` |
 | Vault names | `kv-qday-main`, `kv-qday-rbac`, `kv-qday-policy`, `kv-qday-firewall`, `kv-qday-private`, `kv-qday-missing` |
 | Resource group names | `rg-qday-main`, `rg-qday-sandbox` |
-| Certificate version IDs | `0000000000000000000000000000000N` |
+| Certificate and key version IDs (also in a key's `kid`) | `0000000000000000000000000000000N` |
+| RSA modulus `n` of a key | The modulus of an RSA key of the same size, generated locally |
+| `x` and `y` of an EC key | The public point of a key of the same curve, generated locally. Random bytes of the same length where the platform cannot create the curve. |
 | Subscription and tenant names, tenant domain | `QDay Fixture Subscription`, `QDay Fixture Tenant`, `qdayfixture.onmicrosoft.com` |
 | Caller IP address | `203.0.113.10` (reserved for documentation) |
 | Paging tokens | `fixture-skiptoken-kv-N`, `fixture-skiptoken-graph-N` |
+
+The key values are generated afresh each time the conversion runs, so they change from run to run.
+The exponent `e` of an RSA key (`AQAB`) and every other field of a key stay as recorded.
 
 Test code may invent further vault names that start with `kv-qday-` and further GUIDs of the `00000000-...` family.
 

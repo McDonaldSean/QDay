@@ -505,7 +505,8 @@ public class KeyVaultCertificateReaderTests
         _ = await ReadAsync(harness, VaultOf("kv-qday-rbac"), logs.CreateLogger("test"));
 
         var warning = Assert.Single(logs.Entries, entry => entry.Level == LogLevel.Warning);
-        Assert.Equal("Key Vault kv-qday-rbac.vault.azure.net was not read completely: Forbidden (ForbiddenByRbac).", warning.Message);
+        Assert.Equal("The certificates of Key Vault kv-qday-rbac.vault.azure.net were not read completely: Forbidden (ForbiddenByRbac).", warning.Message);
+        Assert.Equal(110, warning.EventId);
         Assert.False(warning.HasException);
         Assert.All(logs.Entries, entry =>
         {

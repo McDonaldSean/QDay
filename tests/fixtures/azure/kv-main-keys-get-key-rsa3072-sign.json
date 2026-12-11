@@ -1,0 +1,40 @@
+{
+  "name": "kv-main-keys-get-key-rsa3072-sign",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/keys/key-rsa3072-sign?api-version=2026-04-01",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "key": {
+        "kid": "https://kv-qday-main.vault.azure.net/keys/key-rsa3072-sign/00000000000000000000000000000013",
+        "kty": "RSA",
+        "key_ops": [
+          "sign",
+          "verify"
+        ],
+        "n": "satKVuiwzc79-b3btzHL_OzR_26CK_63jhQBVo4unM9VtBaeKN-_csjt8UAGZ9kRtYwYdjJx99g5g0Ujxrv_SLZhAcIjhCQMj3jHrJD4ZMYI5_gfSizAo2jWgRKD3pXeU02TDICNmQWvQgO-rMQ_it5vDaNqBD9c2x5aWYo3Zv7IBpdMC3HKkDetlC2trGKJdzVeFd326lm7wjCxng4JkocqaRxs8rP05Gwnv46dgFps1NNDSSGh1T4ODdX550nS82Jm63m04F1BH4y6KsNwGOlkdmB7YeCAEV-5Nz52SK_sD8bKyfPyY_N864NnMN78RREZg5Ip7JTx0O1Y3MYKQYV9edAiut0StMf5V0jT_7kl-sndBziVoAI0DKVPyoItUXlbz7l16iBjgQsX_d5biOAFNpjw0kih2ImRqz6wOuvxnHtRqwdWFtpyeXzfk9Z32yUKkleYa_mt3Q1QVHDKrmMEq5vX4JcQD6VMmiP8OnyOsY2aWiFfYuf_PR1TyONF",
+        "e": "AQAB"
+      },
+      "attributes": {
+        "enabled": true,
+        "key_size": 3072,
+        "created": 1796958661,
+        "updated": 1796958661,
+        "recoveryLevel": "Recoverable+Purgeable",
+        "recoverableDays": 90,
+        "exportable": false,
+        "hsmPlatform": "0"
+      },
+      "tags": {
+        "purpose": "qday-sandbox",
+        "createdBy": "qday-sandbox-script"
+      }
+    }
+  }
+}

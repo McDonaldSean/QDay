@@ -139,7 +139,7 @@ public class HelpTests
     {
         var scan = Assert.Single(QDayCommandLine.Create(new TestEnvironment().Environment).Subcommands, command => command.Name == "scan");
 
-        Assert.Contains("certificates in Key Vaults", scan.Description, StringComparison.Ordinal);
+        Assert.Contains("certificates and keys in Key Vaults", scan.Description, StringComparison.Ordinal);
         Assert.Contains("Exit codes: 0 complete, 1 a finding reached --fail-on, 2 incomplete, 3 could not run, 130 cancelled.", scan.Description, StringComparison.Ordinal);
         Assert.DoesNotContain('\n', scan.Description!);
     }

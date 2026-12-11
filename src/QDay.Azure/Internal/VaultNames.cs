@@ -56,7 +56,7 @@ internal static class VaultNames
 
     /// <summary>
     /// Checks the shape of a certificate name: 1 to 127 characters, each an ASCII letter or digit or a hyphen. This is the one implementation of the
-    /// pattern <c>^[0-9A-Za-z-]{1,127}$</c>: the read-only guard uses it for the path of a request and the certificate reader uses it for every name a
+    /// pattern <c>^[0-9A-Za-z-]{1,127}$</c>, which is also the rule for the name of a key: the read-only guard uses it for the path of a request and the certificate reader and the key reader use it for every name a
     /// vault lists. It does not look at the reserved names <c>issuers</c> and <c>contacts</c>; both callers check those separately.
     /// </summary>
     /// <param name="name">The name to check.</param>

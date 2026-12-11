@@ -19,7 +19,7 @@ internal static partial class AzureLog
     [LoggerMessage(EventId = 101, Level = LogLevel.Information, Message = "Resolved {SubscriptionCount} subscription(s).")]
     public static partial void SubscriptionsResolved(ILogger logger, int subscriptionCount);
 
-    [LoggerMessage(EventId = 110, Level = LogLevel.Warning, Message = "Key Vault {VaultHost} was not read completely: {Reason} ({ErrorCode}).")]
+    [LoggerMessage(EventId = 110, Level = LogLevel.Warning, Message = "The certificates of Key Vault {VaultHost} were not read completely: {Reason} ({ErrorCode}).")]
     public static partial void VaultSkipped(ILogger logger, string vaultHost, SkipReason reason, string errorCode);
 
     [LoggerMessage(EventId = 111, Level = LogLevel.Warning, Message = "Key Vault {VaultHost} has public network access disabled, so it will still be refused from this network after a role is granted.")]
@@ -36,4 +36,10 @@ internal static partial class AzureLog
 
     [LoggerMessage(EventId = 120, Level = LogLevel.Debug, Message = "Certificate {CertificateName} in Key Vault {VaultHost} was skipped: {Reason} ({ErrorCode}).")]
     public static partial void CertificateSkipped(ILogger logger, string vaultHost, string certificateName, SkipReason reason, string errorCode);
+
+    [LoggerMessage(EventId = 121, Level = LogLevel.Debug, Message = "Key {KeyName} in Key Vault {VaultHost} was skipped: {Reason} ({ErrorCode}).")]
+    public static partial void KeySkipped(ILogger logger, string vaultHost, string keyName, SkipReason reason, string errorCode);
+
+    [LoggerMessage(EventId = 122, Level = LogLevel.Warning, Message = "The keys of Key Vault {VaultHost} were not read completely: {Reason} ({ErrorCode}).")]
+    public static partial void KeyVaultSkipped(ILogger logger, string vaultHost, SkipReason reason, string errorCode);
 }

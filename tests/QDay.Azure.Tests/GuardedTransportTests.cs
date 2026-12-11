@@ -44,7 +44,7 @@ public class GuardedTransportTests
     [Fact]
     public async Task A_refused_request_throws_the_guard_exception_unchanged_and_is_not_retried()
     {
-        var (pipeline, inner, attempts, handler) = Build(ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, "kv-qday-main.vault.azure.net"));
+        var (pipeline, inner, attempts, handler) = Build(ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.Public, "kv-qday-main.vault.azure.net"));
         using var message = CreateMessage(pipeline, "DELETE", "https://kv-qday-main.vault.azure.net/certificates/x?api-version=2026-04-01", authenticated: true);
 
         var exception = await Assert.ThrowsAsync<ReadOnlyGuardException>(async () => await pipeline.SendAsync(message, TestContext.Current.CancellationToken));

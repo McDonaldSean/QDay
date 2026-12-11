@@ -4,6 +4,7 @@
 using Azure.Core;
 using Azure.ResourceManager;
 using Azure.Security.KeyVault.Certificates;
+using Azure.Security.KeyVault.Keys;
 
 using QDay.Azure.Internal;
 
@@ -141,7 +142,7 @@ public class EnvironmentCallbackTests
     }
 
     [Fact]
-    public void The_certificate_options_are_not_checked_for_an_environment()
+    public void The_certificate_options_and_the_key_options_are_not_checked_for_an_environment()
     {
         var seen = new List<Type>();
         var options = new AzureScanOptions
@@ -152,6 +153,6 @@ public class EnvironmentCallbackTests
 
         _ = new AzureKeyVaultScanner(options);
 
-        Assert.Equal([typeof(ArmClientOptions), typeof(CertificateClientOptions)], seen);
+        Assert.Equal([typeof(ArmClientOptions), typeof(CertificateClientOptions), typeof(KeyClientOptions)], seen);
     }
 }
