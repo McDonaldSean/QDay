@@ -26,6 +26,7 @@ internal sealed class FakeCredential : TokenCredential
     private AccessToken Issue(TokenRequestContext requestContext)
     {
         _requests.Enqueue(requestContext);
-        return new AccessToken("fake-token-for-tests", DateTimeOffset.UtcNow.AddHours(1));
+        // The Azure SDK compares the expiry of a token with the clock of the machine, not with a clock a test can set, so the token is timed by the clock of the machine.
+        return new AccessToken("fake-token-for-tests", TimeProvider.System.GetUtcNow().AddHours(1));
     }
 }

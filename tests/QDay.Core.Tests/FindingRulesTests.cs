@@ -193,7 +193,7 @@ public class FindingRulesTests
             FindingRules.HybridCertificateAlgorithm, FindingRules.VulnerableAlgorithm, FindingRules.WeakenedAlgorithm,
             FindingRules.UnrecognisedAlgorithm, FindingRules.HybridAlgorithm,
         };
-        var evaluator = new FindingEvaluator(timeProvider: new FixedTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero)));
+        var evaluator = new FindingEvaluator(timeProvider: new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero)));
 
         for (var i = 0; i < assets.Length; i++)
         {

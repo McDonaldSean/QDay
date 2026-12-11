@@ -1,0 +1,11 @@
+// A class that needs the time is given a TimeProvider, so that a test can set the clock with FakeTimeProvider.
+// These members read the clock of the machine directly, and the build refuses them (RS0030).
+// Each line is the documentation ID of a member or type, then a semicolon and what to use instead.
+P:System.DateTime.Now;Take a TimeProvider and call GetLocalNow().
+P:System.DateTime.UtcNow;Take a TimeProvider and call GetUtcNow().
+P:System.DateTime.Today;Take a TimeProvider and call GetLocalNow().
+P:System.DateTimeOffset.Now;Take a TimeProvider and call GetLocalNow().
+P:System.DateTimeOffset.UtcNow;Take a TimeProvider and call GetUtcNow().
+P:System.Environment.TickCount;Take a TimeProvider and call GetTimestamp() and GetElapsedTime().
+P:System.Environment.TickCount64;Take a TimeProvider and call GetTimestamp() and GetElapsedTime().
+T:System.Diagnostics.Stopwatch;Take a TimeProvider and call GetTimestamp() and GetElapsedTime().

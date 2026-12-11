@@ -20,7 +20,7 @@ public class CertificateOrderingTests
     {
         var location = new AssetLocation { ProviderId = "azure", ResourceId = "https://kv-qday-main.vault.azure.net/certificates/rsa2048-leaf", ResourceType = "Microsoft.KeyVault/vaults/certificates" };
         var asset = CertificateInspector.Inspect(CertificateFixtures.Cer("rsa2048-leaf"), location, "rsa2048-leaf");
-        return new FindingEvaluator(timeProvider: FixedTimeProvider.Start2027).Evaluate(asset)[0];
+        return new FindingEvaluator(timeProvider: TestClocks.At2027()).Evaluate(asset)[0];
     }
 
     private static Finding FindingOf(string ruleId, int score) => BaseFinding with { RuleId = ruleId, Score = score };

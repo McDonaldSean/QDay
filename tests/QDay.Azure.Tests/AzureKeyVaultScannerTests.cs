@@ -397,7 +397,7 @@ public class AzureKeyVaultScannerTests
         using var harness = new AzureTestHarness();
         var options = harness.CreateOptions();
         options.ProviderName = "first";
-        var scanner = new AzureKeyVaultScanner(options, new FindingEvaluator(timeProvider: FixedTimeProvider.Start2027));
+        var scanner = new AzureKeyVaultScanner(options, new FindingEvaluator(timeProvider: TestClocks.At2027()));
         options.ProviderName = "second";
         options.ArmEnvironment = ArmEnvironment.AzureChina;
 

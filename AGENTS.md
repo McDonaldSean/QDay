@@ -96,6 +96,9 @@ All four must pass with zero warnings before a change is committed.
   methods for dependency injection: they live in the project's own `DependencyInjection`
   namespace, and callers add a `using` for it.
 - No `using` directive that the file does not need (IDE0005 is an error).
+- Code that needs the time is given a `TimeProvider`. It never reads the clock of the machine
+  itself: `BannedSymbols.txt` lists `DateTime.UtcNow`, `DateTimeOffset.Now`, `Stopwatch` and the
+  like, and using one is an error (RS0030). Tests set the clock with `FakeTimeProvider`.
 - Every public member of `QDay.Core`, `QDay.Azure`, `QDay.Reporting` and
   `QDay.OpenTelemetry` has XML documentation (CS1591 is an error there).
 - Library code awaits with `ConfigureAwait(false)` (CA2007 is an error in those four

@@ -67,7 +67,7 @@ public class FindingEvaluatorTests
     };
 
     private static FindingEvaluator Evaluator(ScoringWeights? weights = null) =>
-        new(weights, new FixedTimeProvider(Now));
+        new(weights, new FakeTimeProvider(Now));
 
     private static Finding Single(IReadOnlyList<Finding> findings) => Assert.Single(findings);
 

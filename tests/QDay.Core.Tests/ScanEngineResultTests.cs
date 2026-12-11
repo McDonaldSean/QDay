@@ -72,7 +72,7 @@ public class ScanEngineResultTests
                 Make2("b", "s2", "s1", "vault", ["an-2", "an-1"]),
                 Make2("a", "s2", "s1", "vault", ["an-2", "an-1"]),
             ],
-            new ScanEngineOptions { MaxConcurrentScopes = 3, TimeProvider = new FixedTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)) });
+            new ScanEngineOptions { MaxConcurrentScopes = 3, TimeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)) });
     }
 
     [Fact]
@@ -169,9 +169,9 @@ public class ScanEngineResultTests
         var expired = CertificateInspector.Inspect(certificate.Certificate, new AssetLocation { ProviderId = "p", ResourceId = "cert-1", ResourceType = "fake/cert" });
         var provider = Fakes.Provider("p", (c, _) => Fakes.Examine(c, expired));
 
-        var past = await new ScanEngine([provider], new ScanEngineOptions { TimeProvider = new FixedTimeProvider(new DateTimeOffset(2020, 6, 1, 0, 0, 0, TimeSpan.Zero)) })
+        var past = await new ScanEngine([provider], new ScanEngineOptions { TimeProvider = new FakeTimeProvider(new DateTimeOffset(2020, 6, 1, 0, 0, 0, TimeSpan.Zero)) })
             .RunAsync(cancellationToken: TestContext.Current.CancellationToken);
-        var future = await new ScanEngine([provider], new ScanEngineOptions { TimeProvider = new FixedTimeProvider(new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero)) })
+        var future = await new ScanEngine([provider], new ScanEngineOptions { TimeProvider = new FakeTimeProvider(new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero)) })
             .RunAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(Assert.Single(past.Findings).Score - 30, Assert.Single(future.Findings).Score);

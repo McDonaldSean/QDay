@@ -21,4 +21,9 @@
     <Copyright>Copyright (c) Sean McDonald</Copyright>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The clock reads that the build refuses in favour of TimeProvider. The analyzer that reads this list is in Directory.Packages.props. -->
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+
 </Project>
