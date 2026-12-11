@@ -34,19 +34,11 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
   </ItemGroup>
 
-  <ItemGroup Label="Aspire">
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
-  </ItemGroup>
-
-  <ItemGroup Label="Hosting and Extensions">
+  <ItemGroup Label="Extensions">
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
-    <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="10.11.1" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">

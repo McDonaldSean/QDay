@@ -80,8 +80,6 @@ All four must pass with zero warnings before a change is committed.
 - `src/QDay.OpenTelemetry`: `AddQDayInstrumentation` for an OpenTelemetry tracer or meter
   provider builder.
 - `src/QDay.Cli`: the `qday` command (System.CommandLine, Native AOT).
-- `src/QDay.Worker`: hosted service that runs the same engine on a schedule.
-- `src/QDay.ServiceDefaults`, `src/QDay.AppHost`: Aspire local orchestration.
 - `samples/`: small runnable programs that show the library API, described in
   `samples/README.md`.
 - `tests/`: one xUnit v3 project per source project.
