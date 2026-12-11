@@ -13,8 +13,12 @@ Deletes the resource group and waits for it, then purges the soft-deleted vaults
 eng/sandbox/.sandbox.local.json. Uses only the Azure CLI.
 
 When the sandbox used an existing vault as its main vault (New-QDaySandbox.ps1 -MainVaultName), that
-vault is never deleted or changed. Only the certificates in it that carry both sandbox tags
-(purpose=qday-sandbox and createdBy=qday-sandbox-script) are deleted and purged.
+vault is never deleted or changed. Only the certificates and the standalone test keys in it that
+carry both sandbox tags (purpose=qday-sandbox and createdBy=qday-sandbox-script) are deleted and
+purged. A key that backs a certificate (listed with "managed") goes away with its certificate and is
+never deleted here. Deleting keys needs a role such as Key Vault Crypto Officer; without it the keys
+are reported and left, and the script goes on. In a vault the scripts created, the keys go away with
+the vault.
 
 .PARAMETER ResourceGroupName
 Resource group to delete. Default qday-sandbox.
@@ -24,7 +28,7 @@ The existing vault that holds the test certificates. When omitted, the name stor
 eng/sandbox/.sandbox.local.json is used, if any.
 
 .PARAMETER KeepSoftDeleted
-Skip the purge. Deleted vaults and certificates stay soft-deleted until their retention ends, and
+Skip the purge. Deleted vaults, certificates and keys stay soft-deleted until their retention ends, and
 their names stay reserved until then.
 
 .EXAMPLE
@@ -117,10 +121,11 @@ function Test-SandboxTags {
 }
 
 function Get-ItemName {
-    # Name of a certificate list entry; falls back to the last segment of its id.
+    # Name of a certificate or key list entry; falls back to the last segment of its id (kid for a key).
     param($Item)
     $name = [string](Get-Prop $Item 'name')
     if (-not $name) { $name = ([string](Get-Prop $Item 'id')).TrimEnd('/').Split('/')[-1] }
+    if (-not $name) { $name = ([string](Get-Prop $Item 'kid')).TrimEnd('/').Split('/')[-1] }
     return $name
 }
 
@@ -163,6 +168,7 @@ if ($existingMainVault) {
     $listing = Invoke-Az -Arguments @('keyvault', 'certificate', 'list', '--vault-name', $existingMainVault)
     $ours = @(@($listing.Data) | Where-Object { Test-SandboxTags (Get-Prop $_ 'tags') } | ForEach-Object { Get-ItemName $_ } | Where-Object { $_ })
     $deletedNow = [System.Collections.Generic.List[string]]::new()
+    $certificateNames = [System.Collections.Generic.List[string]]::new()
 
     foreach ($name in $ours) {
         $deleted = Invoke-AzWrite -Description "delete certificate $name from vault $existingMainVault" -Arguments @(
@@ -202,6 +208,65 @@ if ($existingMainVault) {
 
             if ($purged) { $removed.Add("purged certificate $name") }
             else { Write-Warning "Could not purge certificate $name from vault ${existingMainVault}. It stays soft-deleted until the vault's retention ends." }
+        }
+        foreach ($name in $toPurge) { $certificateNames.Add($name) }
+    }
+
+    # Standalone test keys in the same vault: both sandbox tags and not managed. A key that backs a
+    # certificate went away with its certificate above and is never deleted here, nor is a key that
+    # bears the name of a certificate. The default listing leaves managed keys out; the check is kept anyway.
+    foreach ($name in $ours) { $certificateNames.Add($name) }
+    $keyListing = Invoke-Az -Arguments @('keyvault', 'key', 'list', '--vault-name', $existingMainVault) -AllowFailure
+    if ($keyListing.ExitCode -ne 0) {
+        Write-Warning "Could not list keys in vault $existingMainVault, so no test keys were removed. The signed-in identity needs a role such as Key Vault Crypto Officer there."
+    }
+    else {
+        $ourKeys = @(@($keyListing.Data) |
+                Where-Object { (Test-SandboxTags (Get-Prop $_ 'tags')) -and ((Get-Prop $_ 'managed') -ne $true) } |
+                ForEach-Object { Get-ItemName $_ } |
+                Where-Object { $_ -and -not $certificateNames.Contains($_) })
+        $deletedKeysNow = [System.Collections.Generic.List[string]]::new()
+
+        foreach ($name in $ourKeys) {
+            $deleted = Invoke-AzWrite -Description "delete key $name from vault $existingMainVault" -Arguments @(
+                'keyvault', 'key', 'delete', '--vault-name', $existingMainVault, '--name', $name)
+            if ($null -ne $deleted) {
+                $deletedKeysNow.Add($name)
+                $removed.Add("key $name from vault $existingMainVault")
+            }
+        }
+        if ($ourKeys.Count -eq 0) { Write-Host "No sandbox keys found in vault $existingMainVault." }
+
+        if ($KeepSoftDeleted) {
+            Write-Host "Skipping key purge (-KeepSoftDeleted). The key names stay reserved in $existingMainVault until its retention ends."
+        }
+        elseif ($WhatIfPreference) {
+            foreach ($name in $ourKeys) { Write-Host "What if: would purge soft-deleted key $name from vault $existingMainVault" }
+        }
+        else {
+            # Purge what was just deleted, plus sandbox keys left soft-deleted by an earlier run.
+            $keysToPurge = [System.Collections.Generic.List[string]]::new()
+            foreach ($name in $deletedKeysNow) { $keysToPurge.Add($name) }
+            $softDeletedKeys = Invoke-Az -Arguments @('keyvault', 'key', 'list-deleted', '--vault-name', $existingMainVault) -AllowFailure
+            foreach ($item in @($softDeletedKeys.Data)) {
+                $name = Get-ItemName $item
+                if ($name -and (Test-SandboxTags (Get-Prop $item 'tags')) -and ((Get-Prop $item 'managed') -ne $true) -and
+                    -not $certificateNames.Contains($name) -and -not $keysToPurge.Contains($name)) { $keysToPurge.Add($name) }
+            }
+
+            foreach ($name in $keysToPurge) {
+                # A purge is refused while the delete is still in progress, so retry for a while.
+                $deadline = [DateTime]::UtcNow.AddSeconds(120)
+                $purged = $false
+                do {
+                    $attempt = Invoke-Az -Arguments @('keyvault', 'key', 'purge', '--vault-name', $existingMainVault, '--name', $name) -AllowFailure
+                    if ($attempt.ExitCode -eq 0) { $purged = $true; break }
+                    Start-Sleep -Seconds 5
+                } while ([DateTime]::UtcNow -lt $deadline)
+
+                if ($purged) { $removed.Add("purged key $name") }
+                else { Write-Warning "Could not purge key $name from vault ${existingMainVault}. It stays soft-deleted until the vault's retention ends." }
+            }
         }
     }
 }

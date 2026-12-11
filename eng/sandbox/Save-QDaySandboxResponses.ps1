@@ -8,12 +8,14 @@ Records raw Azure responses from the QDay sandbox into a git-ignored folder.
 .DESCRIPTION
 Sends the same kinds of request the scanner sends and saves each response as one JSON file:
 Resource Manager (subscriptions, tenants), Resource Graph queries (by subscription and by
-management group), and the Key Vault certificate endpoints of the sandbox vaults, including the
-vaults that refuse access.
+management group), the Key Vault certificate endpoints of the sandbox vaults, including the
+vaults that refuse access, and the Key Vault key endpoints (GET /keys and GET /keys/{name}) of the
+main vault and of the vaults that refuse access. The key exchanges are recorded last, so the file
+numbers of the other exchanges do not change.
 
 Read-only: every request is a GET, except the Resource Graph query, which is a POST that only reads.
-It never calls a /secrets or /keys endpoint. Access tokens stay in memory: no request header is
-written to disk or printed.
+It never calls a /secrets endpoint and never writes to /keys (no create, sign, wrap or any other
+operation). Access tokens stay in memory: no request header is written to disk or printed.
 
 The output is RAW. It contains real subscription, tenant and object IDs, vault names and the client
 IP address. Keep it in the git-ignored recordings/ folder and run ConvertTo-QDayFixtures.ps1 to
@@ -223,6 +225,56 @@ foreach ($kind in 'rbac', 'policy', 'firewall', 'private') {
 
 # A vault name that does not exist: there is no HTTP response, only a failed connection.
 [void](Save-Exchange -Name 'kv-missing-host' -Method GET -Url "https://kvqday$($state.suffix)zz.vault.azure.net/certificates?api-version=$v&includePending=false" -Token $vaultToken)
+
+# ---- Key Vault keys ---------------------------------------------------------------------------
+# After everything else, so the numbers in the file names of the exchanges above stay as they were.
+[void](Save-Exchange -Name 'kv-main-keys-challenge' -Method GET -Url "$main/keys?api-version=$v")
+$keyList = Save-Exchange -Name 'kv-main-keys-list' -Method GET -Url "$main/keys?api-version=$v" -Token $vaultToken
+
+# Paging: three per page, follow nextLink to the end.
+$keyItems = [System.Collections.Generic.List[object]]::new()
+$next = "$main/keys?api-version=$v&maxresults=3"; $page = 0
+while ($next -and $page -lt 20) {
+    $page++
+    $result = Save-Exchange -Name "kv-main-keys-list-page$page" -Method GET -Url $next -Token $vaultToken
+    $pageItems = Get-OptionalProperty $result.Json 'value'
+    if ($null -ne $pageItems) { foreach ($item in @($pageItems)) { $keyItems.Add($item) } }
+    $next = [string](Get-OptionalProperty $result.Json 'nextLink')
+}
+if ($keyItems.Count -eq 0) {
+    $listedKeys = Get-OptionalProperty $keyList.Json 'value'
+    if ($null -ne $listedKeys) { foreach ($item in @($listedKeys)) { $keyItems.Add($item) } }
+}
+
+# Every key that does not back a certificate, and one that does (rsa2048-leaf when it is there).
+$standaloneKeys = [System.Collections.Generic.List[string]]::new()
+$managedKeys = [System.Collections.Generic.List[string]]::new()
+foreach ($item in $keyItems) {
+    $keyName = ([string](Get-OptionalProperty $item 'kid')).TrimEnd('/').Split('/')[-1]
+    if (-not $keyName) { continue }
+    if ((Get-OptionalProperty $item 'managed') -eq $true) {
+        if (-not $managedKeys.Contains($keyName)) { $managedKeys.Add($keyName) }
+    }
+    elseif (-not $standaloneKeys.Contains($keyName)) { $standaloneKeys.Add($keyName) }
+}
+$managedKey = if ($managedKeys.Contains('rsa2048-leaf')) { 'rsa2048-leaf' } elseif ($managedKeys.Count -gt 0) { $managedKeys[0] } else { $null }
+
+foreach ($keyName in $standaloneKeys) {
+    [void](Save-Exchange -Name "kv-main-keys-get-$keyName" -Method GET -Url "$main/keys/${keyName}?api-version=$v" -Token $vaultToken)
+}
+if ($managedKey) {
+    [void](Save-Exchange -Name "kv-main-keys-get-$managedKey" -Method GET -Url "$main/keys/${managedKey}?api-version=$v" -Token $vaultToken)
+}
+[void](Save-Exchange -Name 'kv-main-keys-get-missing' -Method GET -Url "$main/keys/qday-does-not-exist?api-version=$v" -Token $vaultToken)
+[void](Save-Exchange -Name 'kv-main-keys-bad-api-version' -Method GET -Url "$main/keys?api-version=1900-01-01" -Token $vaultToken)
+
+foreach ($kind in 'rbac', 'policy', 'firewall', 'private') {
+    $vault = Get-OptionalProperty $state.vaults $kind
+    if ($null -eq $vault) { continue }
+    $base = ([string]$vault.uri).TrimEnd('/')
+    [void](Save-Exchange -Name "kv-$kind-keys-challenge" -Method GET -Url "$base/keys?api-version=$v")
+    [void](Save-Exchange -Name "kv-$kind-keys-list" -Method GET -Url "$base/keys?api-version=$v" -Token $vaultToken)
+}
 
 $armToken = $null; $vaultToken = $null
 foreach ($entry in $script:index) {
