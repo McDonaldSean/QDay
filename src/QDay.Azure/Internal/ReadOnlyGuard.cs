@@ -38,7 +38,8 @@ namespace QDay.Azure.Internal;
 /// would turn a GET into something else, and an explicit <c>Host</c> header would address another virtual host than the one that was checked.
 /// So are the headers that some front ends read to select another target than the URI names: <c>X-Original-URL</c>, <c>X-Rewrite-URL</c>,
 /// <c>X-Forwarded-Host</c>, <c>X-Original-Host</c>, <c>X-Host</c> and <c>Forwarded</c>. The header rule is a list of refused names, not an allowlist,
-/// because an allowlist would refuse the tracing headers the SDK adds.
+/// because an allowlist would refuse the tracing headers the SDK adds. A request with a body is refused unless it is the one POST on the allowlist, the
+/// Resource Graph query: none of the reads has a body, and the SDK clients never send one with a GET.
 /// </para>
 /// <para>
 /// The guard fails closed, and a refusal is always a <see cref="ReadOnlyGuardException"/>. When examining a request throws anything, the request is refused with a
@@ -158,7 +159,7 @@ internal sealed class ReadOnlyGuard
             throw new ReadOnlyGuardException($"The read-only guard refused a {Printable(method)} request: its URI could not be built.");
         }
 
-        Check(method, uri, request.Headers.Select(static header => header.Name));
+        Check(method, uri, request.Headers.Select(static header => header.Name), request.Content is not null);
     }
 
     /// <summary>
@@ -169,9 +170,10 @@ internal sealed class ReadOnlyGuard
     /// <param name="method">The HTTP method, compared ordinally.</param>
     /// <param name="uri">The URI that goes on the wire.</param>
     /// <param name="headerNames">The names of the headers the request carries.</param>
+    /// <param name="hasBody">Whether the request carries a body. Only the one POST on the allowlist, the Resource Graph query, may carry one.</param>
     /// <exception cref="ArgumentNullException"><paramref name="uri"/> or <paramref name="headerNames"/> is <see langword="null"/>.</exception>
     /// <exception cref="ReadOnlyGuardException">The request is not on the allowlist, or it could not be examined.</exception>
-    public void Check(string? method, Uri uri, IEnumerable<string> headerNames)
+    public void Check(string? method, Uri uri, IEnumerable<string> headerNames, bool hasBody = false)
     {
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(headerNames);
@@ -179,7 +181,7 @@ internal sealed class ReadOnlyGuard
         string? violation;
         try
         {
-            violation = FindViolation(method, uri, headerNames);
+            violation = FindViolation(method, uri, headerNames, hasBody);
         }
         catch (Exception ex) when (ex is not ReadOnlyGuardException)
         {
@@ -237,7 +239,7 @@ internal sealed class ReadOnlyGuard
         return builder.ToString();
     }
 
-    private string? FindViolation(string? method, Uri uri, IEnumerable<string> headerNames)
+    private string? FindViolation(string? method, Uri uri, IEnumerable<string> headerNames, bool hasBody)
     {
         if (_kind == GuardKind.DenyAll)
         {
@@ -298,6 +300,12 @@ internal sealed class ReadOnlyGuard
         if (!string.Equals(method, route.Method, StringComparison.Ordinal))
         {
             return $"the method is not allowed on this path (only {route.Method})";
+        }
+
+        // Every read on the allowlist is a GET, and none of them has a body. The one POST, the Resource Graph query, is the only request that carries one.
+        if (hasBody && !string.Equals(route.Method, "POST", StringComparison.Ordinal))
+        {
+            return "a request on this path must not carry a body";
         }
 
         foreach (var name in headerNames)

@@ -69,6 +69,24 @@ public class GuardedTransportTests
     }
 
     [Fact]
+    public async Task A_read_with_a_body_is_refused_on_both_paths_and_never_reaches_the_inner_transport()
+    {
+        var (pipeline, inner, attempts, handler) = Build(ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public));
+        using var first = CreateMessage(pipeline, "GET", Subscriptions, authenticated: true);
+        first.Request.Content = RequestContent.Create("{}"u8.ToArray());
+        using var second = CreateMessage(pipeline, "GET", Subscriptions, authenticated: true);
+        second.Request.Content = RequestContent.Create("{}"u8.ToArray());
+
+        var refusal = await Assert.ThrowsAsync<ReadOnlyGuardException>(async () => await pipeline.SendAsync(first, TestContext.Current.CancellationToken));
+        Assert.Throws<ReadOnlyGuardException>(() => pipeline.Send(second, TestContext.Current.CancellationToken));
+
+        Assert.Contains("must not carry a body", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(2, attempts.Count);
+        Assert.Equal(0, inner.ProcessCalls);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
     public async Task An_allowed_request_passes_to_the_inner_transport()
     {
         var (pipeline, inner, attempts, handler) = Build(ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public));
