@@ -1,0 +1,159 @@
+# QDay
+
+Find what breaks on Q-Day.
+
+QDay is an open-source scanner that shows a team where it still depends on cryptography a
+quantum computer will break, and which of it to migrate first.
+
+## Why
+
+Q-Day is the day a quantum computer is able to break RSA and elliptic-curve cryptography. The
+certificates and keys that depend on those algorithms then stop protecting anything. Data that
+is recorded today can be decrypted on that day, so the risk starts before the day arrives.
+
+Getting ready begins with an inventory: which certificates and keys are affected, where they
+are, and which ones matter most. Most teams do not have that list. QDay builds it.
+
+For each certificate and key it finds, QDay answers two questions:
+
+1. **Is it quantum-safe?** Yes or no, with the reason.
+2. **What do I migrate first?** A score and a priority that rank what is not safe.
+
+## Status
+
+QDay is early and has no release yet. There is no NuGet package and no download: you build it
+from source.
+
+What it scans today:
+
+| Cloud | What | Found |
+| --- | --- | --- |
+| Azure | Key Vault certificates | The public key and the signature algorithm of each certificate |
+| Azure | Key Vault keys | The key type, its size or curve, and what the key is allowed to do |
+
+Not scanned yet: other Azure services, certificates stored as Key Vault secrets, TLS settings,
+and other clouds. AWS is planned.
+
+## It only reads
+
+QDay never changes a resource. It does not read secrets and it does not read private keys.
+Every request it sends goes through a guard that allows a fixed list of reads and refuses
+everything else. `qday permissions` prints the exact permissions a scan needs.
+
+## Run a scan
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and the Azure CLI.
+
+```
+az login
+dotnet run --project src/QDay.Cli -- scan --subscription <subscription-id>
+```
+
+Example output. The names are made up.
+
+```
+Scan status: Complete
+Quantum-safe: 0 of 4 assets
+Scopes: 1   Findings: 4
+Migrate first: critical 1, high 1, medium 2, low 0, info 0
+
+Not quantum-safe, in the order to migrate (4 of 4 findings):
+  Safety      Asset          Algorithm  Migrate first  Rule      Resource
+  Vulnerable  root-ca        RSA-4096   critical (80)  QDAY1001  https://kv-example.vault.azure.net/certificates/root-ca
+  Vulnerable  data-wrap-key  RSA-2048   high (70)      QDAY2001  https://kv-example.vault.azure.net/keys/data-wrap-key
+  Vulnerable  web-frontend   EC-P-256   medium (50)    QDAY1001  https://kv-example.vault.azure.net/certificates/web-frontend
+  Vulnerable  signing-key    EC-P-384   medium (50)    QDAY2001  https://kv-example.vault.azure.net/keys/signing-key
+```
+
+Useful options:
+
+| Option | What it does |
+| --- | --- |
+| `--subscription <id>` | Scan a subscription. Can be given more than once. |
+| `--management-group <id>` | Scan the subscriptions of a management group. |
+| `--vault <uri>` | Scan one Key Vault. |
+| `--output cbom,sarif,md,html,csv` | Write report files: a CycloneDX CBOM, SARIF, Markdown, HTML or CSV. |
+| `--out <directory>` | Where the report files go. |
+| `--fail-on <priority>` | Exit with code 1 when a finding has this priority or a higher one. |
+
+`dotnet run --project src/QDay.Cli -- scan --help` lists every option.
+
+Exit codes: `0` the scan is complete, `1` a finding reached `--fail-on`, `2` the scan is
+incomplete, `3` the scan could not run, `130` it was cancelled. A vault that the account is not
+allowed to read makes a scan incomplete, and the output says which vault and why, so that an
+empty list is never taken for a safe vault.
+
+## Use the library
+
+The same scan from your own code. This is the sample in
+[`samples/QDay.Samples.KeyVaultCertificates`](samples/README.md), without its argument check:
+
+```csharp
+using Azure.Identity;
+
+using QDay.Azure;
+
+var scanner = new AzureKeyVaultScanner(new DefaultAzureCredential());
+
+await foreach (var vault in scanner.GetKeyVaultsAsync(subscriptionId))
+{
+    Console.WriteLine(vault.Name);
+
+    var certificates = await scanner.GetCertificatesAsync(vault);
+    foreach (var certificate in certificates.Certificates.Where(certificate => !certificate.IsQuantumSafe))
+    {
+        Console.WriteLine($"  certificate {certificate.Asset.Name}: {certificate.Safety}");
+    }
+
+    var keys = await scanner.GetKeysAsync(vault);
+    foreach (var key in keys.Keys.Where(key => !key.IsQuantumSafe))
+    {
+        Console.WriteLine($"  key {key.Asset.Name}: {key.Safety}");
+    }
+
+    // A vault that could not be read completely says so, so that an empty list is not taken for a safe vault.
+    if (!certificates.IsComplete || !keys.IsComplete)
+    {
+        Console.WriteLine("  not everything in this vault could be read");
+    }
+}
+```
+
+What you get back:
+
+- `IsQuantumSafe` is the yes-or-no answer. It is true only when every algorithm of the
+  certificate or key is safe.
+- `Safety` is the reason: `Vulnerable`, `Unknown`, `Weakened`, `Transitional` or `Safe`. An
+  algorithm QDay does not recognise is `Unknown`, and it is never called safe.
+- `Findings`, `Score` and `Priority` say what to migrate first.
+  [docs/scoring.md](docs/scoring.md) explains how they are worked out.
+
+Also there when you need it:
+
+- Dependency injection: `services.AddQDay().AddAzure()`. Each configuration callback has an
+  overload that also receives the `IServiceProvider`.
+- OpenTelemetry: the optional `QDay.OpenTelemetry` project adds `AddQDayInstrumentation()` for
+  a tracer or meter provider. The other libraries do not depend on OpenTelemetry.
+
+## The projects
+
+| Project | What it is |
+| --- | --- |
+| `QDay.Core` | The model, the algorithm classification, the scoring and the scan engine. No cloud SDK. |
+| `QDay.Azure` | The Azure provider: Key Vault certificates and keys. |
+| `QDay.Reporting` | The report writers: CycloneDX CBOM, SARIF, Markdown, HTML and CSV. |
+| `QDay.OpenTelemetry` | Optional: connects the telemetry of a scan to OpenTelemetry. |
+| `QDay.Cli` | The `qday` command. |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and send a change. Agents that
+work in this repository start with [AGENTS.md](AGENTS.md).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+QDay is an independent open-source project. It is not affiliated with, endorsed by, or
+sponsored by Microsoft Corporation or Amazon Web Services, Inc. Product names such as Azure and
+AWS are trademarks of their respective owners and are used only to describe compatibility.
