@@ -21,6 +21,30 @@ attack produce no finding. Each algorithm is placed in one of these classes:
 - **Safe**: post-quantum algorithms, and symmetric algorithms with enough margin
   (AES-192, AES-256, ChaCha20).
 
+## Safe or not, and what the priority adds
+
+QDay answers two different questions. The first is whether an asset is safe against a quantum
+computer. The second is which asset to migrate first.
+
+The first answer is the asset's `Safety`, and `IsQuantumSafe` is the yes-or-no form of it. It
+is the worst class among all the algorithms of the asset, whatever each one does for it. A
+certificate has two: its public key and the signature on it. From worst to best the order is
+Vulnerable, Unknown, Weakened, Transitional, Safe. `IsQuantumSafe` is true only when the answer
+is Safe.
+
+- One weak algorithm is enough. A certificate with a post-quantum key that is signed with a
+  classical algorithm such as RSA is not safe, because its signature is Vulnerable.
+- An algorithm QDay does not recognise is never called safe. Unknown ranks directly under
+  Vulnerable, because an algorithm that is not recognised may be vulnerable.
+- A hybrid stays Transitional. It is not called safe, so that a program can accept it on
+  purpose by testing for Safe or Transitional.
+- An asset with no algorithms is Unknown: nothing is known about it, so it is not called safe.
+
+The score and the priority answer the second question. They rank what is not safe, so that you
+can decide what to migrate first. They are not a measure of safety: a Low priority does not
+make an asset nearly safe, and an asset that is safe has no finding, so there is nothing to
+rank.
+
 ## The two exposure types
 
 Every finding has an exposure: what an attacker with a quantum computer could do.
