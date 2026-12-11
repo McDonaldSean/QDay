@@ -53,9 +53,9 @@ public class ReadOnlyGuardFailClosedTests
     // The guard that belongs to a name, and a request that it allows.
     private static ReadOnlyGuard GuardOf(string kind) => kind switch
     {
-        "resource-manager" => ReadOnlyGuard.ForResourceManager(AzureCloud.Public),
-        "vault" => TestGuards.MainVault(AzureCloud.Public),
-        _ => ReadOnlyGuard.DenyAll(AzureCloud.Public),
+        "resource-manager" => ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public),
+        "vault" => TestGuards.MainVault(ResolvedEnvironment.Public),
+        _ => ReadOnlyGuard.DenyAll(ResolvedEnvironment.Public),
     };
 
     private static void AssertAscii(string message) => Assert.All(message, c => Assert.InRange(c, ' ', '~'));
@@ -152,7 +152,7 @@ public class ReadOnlyGuardFailClosedTests
     public async Task A_request_whose_examination_throws_is_refused_by_both_methods_and_the_inner_transport_is_not_called(RequestFault fault, Exception thrown, string expectedMessage)
     {
         var inner = new CountingTransport();
-        var transport = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(AzureCloud.Public));
+        var transport = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public));
         using var message = new HttpMessage(new FaultyRequest(fault, thrown), new ResponseClassifier());
 
         var sync = Assert.Throws<ReadOnlyGuardException>(() => transport.Process(message));
@@ -181,7 +181,7 @@ public class ReadOnlyGuardFailClosedTests
     public async Task A_failure_of_the_inner_transport_comes_out_unchanged_by_both_methods(Exception failure)
     {
         var inner = new CountingTransport { Failure = failure };
-        var transport = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(AzureCloud.Public));
+        var transport = new GuardedTransport(inner, ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public));
         using var message = new HttpMessage(TestRequests.Create("GET", Subscriptions), new ResponseClassifier());
 
         var sync = Record.Exception(() => transport.Process(message));

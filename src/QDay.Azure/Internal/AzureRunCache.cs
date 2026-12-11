@@ -50,7 +50,7 @@ internal sealed class AzureRunCache
         ArgumentNullException.ThrowIfNull(clients);
         ArgumentNullException.ThrowIfNull(logger);
 
-        Cloud = clients.Settings.Cloud;
+        Environment = clients.Settings.Environment;
         ResourceGraph = new ResourceGraphClient(new TenantCache(clients.ArmClient), clients.Settings.ResourceGraphPageSize);
         _logger = logger;
     }
@@ -58,7 +58,7 @@ internal sealed class AzureRunCache
     /// <summary>Gets the Resource Graph client of the run. It shares the tenant lookup of the run.</summary>
     public ResourceGraphClient ResourceGraph { get; }
 
-    private AzureCloud Cloud { get; }
+    private ResolvedEnvironment Environment { get; }
 
     /// <summary>Returns the cache of a run, creating it the first time it is asked for. Every context of the run sees the same one.</summary>
     /// <param name="runState">The state of the run.</param>
@@ -202,7 +202,7 @@ internal sealed class AzureRunCache
         var dropped = 0;
         foreach (var row in rows.Rows)
         {
-            if (VaultRecord.TryRead(row, Cloud, out var record))
+            if (VaultRecord.TryRead(row, Environment, out var record))
             {
                 vaults.Add(record);
             }

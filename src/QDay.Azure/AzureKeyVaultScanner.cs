@@ -55,7 +55,8 @@ public sealed class AzureKeyVaultScanner
     /// <param name="options">The options, or <see langword="null"/> for the defaults, which sign in with <c>DefaultAzureCredential</c> in the public cloud. They are copied.</param>
     /// <param name="evaluator">Scores the certificates, or <see langword="null"/> for the default weights and the system clock.</param>
     /// <param name="loggerFactory">Creates the logger, or <see langword="null"/> for no logging. Nothing from a service error message is ever logged.</param>
-    /// <exception cref="ArgumentException">The options are not valid.</exception>
+    /// <exception cref="ArgumentException">The options are not valid, for example an <see cref="AzureScanOptions.ArmEnvironment"/> that is not a built-in one and comes without a <see cref="AzureScanOptions.KeyVaultDnsSuffix"/> or without a <see cref="AzureScanOptions.Credential"/>.</exception>
+    /// <exception cref="InvalidOperationException">The <see cref="AzureScanOptions.ConfigureClientOptions"/> callback left a client option in a state that is not allowed, for example another <c>ArmClientOptions.Environment</c>.</exception>
     public AzureKeyVaultScanner(AzureScanOptions? options = null, FindingEvaluator? evaluator = null, ILoggerFactory? loggerFactory = null)
     {
         _settings = AzureSettings.Create(options ?? new AzureScanOptions());
@@ -108,7 +109,7 @@ public sealed class AzureKeyVaultScanner
     /// <returns>What was found. See <see cref="KeyVaultCertificateScan"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="vault"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minimumPriority"/> is not a defined value.</exception>
-    /// <exception cref="ArgumentException">The vault URI is not a Key Vault URI of the cloud of this scanner.</exception>
+    /// <exception cref="ArgumentException">The vault URI is not a Key Vault URI of the environment of this scanner.</exception>
     /// <exception cref="InvalidOperationException">The client options that the <see cref="AzureScanOptions.ConfigureClientOptions"/> callback received were changed afterwards to a state that is not allowed (for example the <c>Authorization</c> header is now logged).</exception>
     /// <remarks>
     /// <para>
@@ -148,7 +149,7 @@ public sealed class AzureKeyVaultScanner
     /// <param name="cancellationToken">Cancels the reading.</param>
     /// <returns>What was found. A failure of the service, the network or the credential is in <see cref="KeyVaultCertificateScan.Skipped"/>, not an exception.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="vaultUri"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="vaultUri"/> is not a Key Vault URI of the cloud of this scanner.</exception>
+    /// <exception cref="ArgumentException"><paramref name="vaultUri"/> is not a Key Vault URI of the environment of this scanner.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minimumPriority"/> is not a defined value.</exception>
     /// <exception cref="InvalidOperationException">The client options that the <see cref="AzureScanOptions.ConfigureClientOptions"/> callback received were changed afterwards to a state that is not allowed.</exception>
     /// <remarks>An answer that cannot be read is a skipped entry too; see the other overload.</remarks>
@@ -166,7 +167,7 @@ public sealed class AzureKeyVaultScanner
     /// so that the certificates without a finding come last. <see cref="KeyVaultCertificateScan.CertificatesExamined"/> equals the number of certificates in that list.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="vault"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The vault URI is not a Key Vault URI of the cloud of this scanner.</exception>
+    /// <exception cref="ArgumentException">The vault URI is not a Key Vault URI of the environment of this scanner.</exception>
     /// <exception cref="InvalidOperationException">The client options that the <see cref="AzureScanOptions.ConfigureClientOptions"/> callback received were changed afterwards to a state that is not allowed (for example the <c>Authorization</c> header is now logged).</exception>
     /// <remarks>
     /// <para>
@@ -192,7 +193,7 @@ public sealed class AzureKeyVaultScanner
     /// <param name="cancellationToken">Cancels the reading.</param>
     /// <returns>What was read. A failure of the service, the network or the credential is in <see cref="KeyVaultCertificateScan.Skipped"/>, not an exception.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="vaultUri"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="vaultUri"/> is not a Key Vault URI of the cloud of this scanner.</exception>
+    /// <exception cref="ArgumentException"><paramref name="vaultUri"/> is not a Key Vault URI of the environment of this scanner.</exception>
     /// <exception cref="InvalidOperationException">The client options that the <see cref="AzureScanOptions.ConfigureClientOptions"/> callback received were changed afterwards to a state that is not allowed.</exception>
     /// <remarks>An answer that cannot be read is a skipped entry too; see <see cref="GetCertificatesAsync(AzureKeyVault, CancellationToken)"/> and the remarks of <see cref="GetVulnerableCertificatesAsync(AzureKeyVault, FindingPriority, CancellationToken)"/>.</remarks>
     public Task<KeyVaultCertificateScan> GetCertificatesAsync(Uri vaultUri, CancellationToken cancellationToken = default) =>
@@ -214,7 +215,7 @@ public sealed class AzureKeyVaultScanner
         var dropped = 0;
         foreach (var row in result.Rows)
         {
-            if (VaultRecord.TryRead(row, _settings.Cloud, out var record))
+            if (VaultRecord.TryRead(row, _settings.Environment, out var record))
             {
                 vaults.Add(record);
             }
@@ -264,10 +265,10 @@ public sealed class AzureKeyVaultScanner
         }
 
         string host = string.Empty;
-        if (vault.VaultUri is not null && !VaultNames.TryParseVaultUri(vault.VaultUri, _settings.Cloud, out host))
+        if (vault.VaultUri is not null && !VaultNames.TryParseVaultUri(vault.VaultUri, _settings.Environment, out host))
         {
             throw new ArgumentException(
-                "The vault URI is not the URI of a Key Vault of the cloud this scanner is set up for. It must be https on the default port, with no user information, path, query or fragment.",
+                "The vault URI is not the URI of a Key Vault of the environment this scanner is set up for. It must be https on the default port, with no user information, path, query or fragment.",
                 nameof(vault));
         }
 

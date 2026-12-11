@@ -27,7 +27,7 @@ public class ReadOnlyGuardTargetHeaderTests
     }
 
     private static ReadOnlyGuard GuardOf(string kind) =>
-        kind == "rm" ? ReadOnlyGuard.ForResourceManager(AzureCloud.Public) : ReadOnlyGuard.ForVault(AzureCloud.Public, MainHost);
+        kind == "rm" ? ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public) : ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, MainHost);
 
     private static string UrlOf(string kind) =>
         kind == "rm" ? "https://management.azure.com/subscriptions?api-version=2022-12-01" : "https://" + MainHost + "/certificates?api-version=2026-04-01";

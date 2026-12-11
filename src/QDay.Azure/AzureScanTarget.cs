@@ -65,8 +65,11 @@ public sealed record AzureScanTarget
 
     /// <summary>Creates a target for one Key Vault, which is read directly without looking it up first.</summary>
     /// <param name="vaultUri">
-    /// The vault URI: <c>https</c>, the default port, no user information, no path beyond <c>/</c>, no query and no fragment, and a host of the form
-    /// <c>{name}.vault.azure.net</c>, <c>{name}.vault.usgovcloudapi.net</c> or <c>{name}.vault.azure.cn</c> with a valid vault name.
+    /// The vault URI: absolute, <c>https</c>, the default port, no user information, no path beyond <c>/</c>, no query and no fragment, only ASCII characters, and a host
+    /// (taken in lower case) whose first label is a valid vault name followed by at least one more label. A vault name is 3 to 24 characters of <c>a</c>-<c>z</c>, <c>0</c>-<c>9</c> and <c>-</c>, starts with a letter,
+    /// ends with a letter or a digit and has no two hyphens in a row; each following label is 1 to 63 characters of <c>a</c>-<c>z</c>, <c>0</c>-<c>9</c> and <c>-</c> that neither starts nor ends with <c>-</c>, and the labels are separated by single dots, with no trailing dot. This method cannot know
+    /// the DNS suffix of the environment that will be scanned, so it checks the shape only: whether the host is <c>{name}</c> followed by the suffix of the configured
+    /// environment is decided when the scanner or provider is created, which throws an <see cref="ArgumentException"/> for a target of another suffix.
     /// </param>
     /// <returns>The target. Its <see cref="Id"/> is <c>https://{host}</c> in lower case, without a trailing slash.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="vaultUri"/> is <see langword="null"/>.</exception>
@@ -75,10 +78,10 @@ public sealed record AzureScanTarget
     {
         ArgumentNullException.ThrowIfNull(vaultUri);
 
-        if (!VaultNames.TryParseVaultUri(vaultUri, out var host, out _))
+        if (!VaultNames.TryParseVaultUriShape(vaultUri, out var host))
         {
             throw new ArgumentException(
-                "The URI is not the URI of a Key Vault. It must be https on the default port, with no user information, path, query or fragment, and a host of the form {name}.vault.azure.net (or the US Government or China suffix).",
+                "The URI is not the URI of a Key Vault. It must be absolute https on the default port, with no user information, path, query or fragment, only ASCII characters, and a host of a valid vault name followed by a DNS suffix, such as {name}.vault.azure.net.",
                 nameof(vaultUri));
         }
 

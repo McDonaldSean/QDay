@@ -80,7 +80,7 @@ public class GraphRowTests
     [Fact]
     public void The_five_recorded_vaults_are_read_in_order_with_every_value()
     {
-        var vaults = VaultRecord.ReadAll(FixtureJson.Rows("graph-vaults-all"), AzureCloud.Public, out var dropped);
+        var vaults = VaultRecord.ReadAll(FixtureJson.Rows("graph-vaults-all"), ResolvedEnvironment.Public, out var dropped);
 
         Assert.Equal(0, dropped);
         Assert.Equal(["kv-qday-main", "kv-qday-firewall", "kv-qday-private", "kv-qday-policy", "kv-qday-rbac"], vaults.Select(v => v.Name));
@@ -114,11 +114,11 @@ public class GraphRowTests
     }
 
     [Theory]
-    [InlineData(AzureCloud.UsGovernment)]
-    [InlineData(AzureCloud.China)]
-    public void A_vault_uri_of_another_cloud_becomes_null_and_the_row_is_kept(AzureCloud cloud)
+    [InlineData(TestEnvironments.UsGovernment)]
+    [InlineData(TestEnvironments.China)]
+    public void A_vault_uri_of_another_environment_becomes_null_and_the_row_is_kept(string environment)
     {
-        var vaults = VaultRecord.ReadAll(FixtureJson.Rows("graph-vaults-all"), cloud, out var dropped);
+        var vaults = VaultRecord.ReadAll(FixtureJson.Rows("graph-vaults-all"), TestEnvironments.Resolved(environment), out var dropped);
 
         Assert.Equal(0, dropped);
         Assert.Equal(5, vaults.Count);
@@ -145,7 +145,7 @@ public class GraphRowTests
     {
         var row = FixtureJson.Parse($$"""{"id":"/subscriptions/{{Sub}}/x","subscriptionId":"{{Sub}}","vaultUri":"{{vaultUri}}"}""");
 
-        Assert.True(VaultRecord.TryRead(row, AzureCloud.Public, out var vault));
+        Assert.True(VaultRecord.TryRead(row, ResolvedEnvironment.Public, out var vault));
 
         Assert.Equal(expected, vault.VaultUri?.AbsoluteUri);
     }
@@ -155,7 +155,7 @@ public class GraphRowTests
     {
         var row = FixtureJson.Parse($$"""{"id":"/subscriptions/{{Sub}}/x","subscriptionId":"{{Sub}}"}""");
 
-        Assert.True(VaultRecord.TryRead(row, AzureCloud.Public, out var vault));
+        Assert.True(VaultRecord.TryRead(row, ResolvedEnvironment.Public, out var vault));
         Assert.Null(vault.VaultUri);
         Assert.Null(vault.RbacAuthorization);
         Assert.Null(vault.TenantId);
@@ -171,7 +171,7 @@ public class GraphRowTests
         var upper = Sub.Replace('1', 'A');
         var row = FixtureJson.Parse($$"""{"id":"/subscriptions/{{upper}}/x","subscriptionId":"{{upper}}"}""");
 
-        Assert.True(VaultRecord.TryRead(row, AzureCloud.Public, out var vault));
+        Assert.True(VaultRecord.TryRead(row, ResolvedEnvironment.Public, out var vault));
 
         Assert.Equal(Sub.Replace('1', 'a'), vault.SubscriptionId);
     }
@@ -181,7 +181,7 @@ public class GraphRowTests
     {
         var row = FixtureJson.Parse($$"""{"id":"/subscriptions/{{Sub}}/resourceGroups/g/providers/Microsoft.KeyVault/vaults/kv-from-id","subscriptionId":"{{Sub}}"}""");
 
-        Assert.True(VaultRecord.TryRead(row, AzureCloud.Public, out var vault));
+        Assert.True(VaultRecord.TryRead(row, ResolvedEnvironment.Public, out var vault));
         Assert.Equal("kv-from-id", vault.Name);
     }
 
@@ -204,7 +204,7 @@ public class GraphRowTests
             ]
             """);
 
-        var vaults = VaultRecord.ReadAll(rows, AzureCloud.Public, out var dropped);
+        var vaults = VaultRecord.ReadAll(rows, ResolvedEnvironment.Public, out var dropped);
 
         Assert.Equal(["/a", "/f"], vaults.Select(v => v.Id));
         Assert.Equal(9, dropped);
@@ -217,7 +217,7 @@ public class GraphRowTests
     [InlineData("5")]
     public void A_result_that_is_not_an_array_gives_no_rows(string json)
     {
-        Assert.Empty(VaultRecord.ReadAll(FixtureJson.Parse(json), AzureCloud.Public, out var vaultsDropped));
+        Assert.Empty(VaultRecord.ReadAll(FixtureJson.Parse(json), ResolvedEnvironment.Public, out var vaultsDropped));
         Assert.Empty(SubscriptionRecord.ReadAll(FixtureJson.Parse(json), out var subscriptionsDropped));
         Assert.Equal(0, vaultsDropped);
         Assert.Equal(0, subscriptionsDropped);

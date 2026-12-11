@@ -5,6 +5,7 @@ using System.Net;
 
 using Azure;
 using Azure.Core;
+using Azure.ResourceManager;
 
 using Microsoft.Extensions.Logging;
 
@@ -399,7 +400,7 @@ public class AzureKeyVaultScannerTests
         options.ProviderName = "first";
         var scanner = new AzureKeyVaultScanner(options, new FindingEvaluator(timeProvider: FixedTimeProvider.Start2027));
         options.ProviderName = "second";
-        options.Cloud = AzureCloud.China;
+        options.ArmEnvironment = ArmEnvironment.AzureChina;
 
         var scan = await scanner.GetVulnerableCertificatesAsync(new Uri("https://kv-qday-rbac.vault.azure.net/"), cancellationToken: TestContext.Current.CancellationToken);
 

@@ -160,10 +160,10 @@ public class ReadOnlyGuardHardeningTests
     };
 
     private static ReadOnlyGuard GuardOf(string kind) =>
-        kind == "rm" ? ReadOnlyGuard.ForResourceManager(AzureCloud.Public) : ReadOnlyGuard.ForVault(AzureCloud.Public, MainHost);
+        kind == "rm" ? ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public) : ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, MainHost);
 
     private static ReadOnlyGuard OtherGuardOf(string kind) =>
-        kind == "rm" ? ReadOnlyGuard.ForVault(AzureCloud.Public, MainHost) : ReadOnlyGuard.ForResourceManager(AzureCloud.Public);
+        kind == "rm" ? ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, MainHost) : ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public);
 
     private static void AssertRefused(ReadOnlyGuard guard, string method, string url, params string[] headers)
     {
@@ -181,7 +181,7 @@ public class ReadOnlyGuardHardeningTests
     [Fact]
     public void The_resource_manager_guard_refuses_a_vault()
     {
-        var guard = ReadOnlyGuard.ForResourceManager(AzureCloud.Public);
+        var guard = ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public);
 
         var exception = Assert.Throws<ReadOnlyGuardException>(() => guard.Check("GET", new Uri($"{Vault}/certificates?{VaultVersion}"), []));
 
@@ -189,22 +189,23 @@ public class ReadOnlyGuardHardeningTests
     }
 
     [Theory]
-    [InlineData("rm", AzureCloud.Public)]
-    [InlineData("rm", AzureCloud.UsGovernment)]
-    [InlineData("rm", AzureCloud.China)]
-    [InlineData("vault", AzureCloud.Public)]
-    [InlineData("vault", AzureCloud.UsGovernment)]
-    [InlineData("vault", AzureCloud.China)]
-    public void A_guard_refuses_the_resource_manager_host_of_another_cloud_and_a_vault_host_of_another_cloud(string kind, AzureCloud cloud)
+    [InlineData("rm", TestEnvironments.Public)]
+    [InlineData("rm", TestEnvironments.UsGovernment)]
+    [InlineData("rm", TestEnvironments.China)]
+    [InlineData("vault", TestEnvironments.Public)]
+    [InlineData("vault", TestEnvironments.UsGovernment)]
+    [InlineData("vault", TestEnvironments.China)]
+    public void A_guard_refuses_the_resource_manager_host_of_another_environment_and_a_vault_host_of_another_environment(string kind, string environment)
     {
+        var resolved = TestEnvironments.Resolved(environment);
         var guard = kind == "rm"
-            ? ReadOnlyGuard.ForResourceManager(cloud)
-            : ReadOnlyGuard.ForVault(cloud, "kv-qday-main." + AzureEndpoints.GetVaultSuffix(cloud));
+            ? ReadOnlyGuard.ForResourceManager(resolved)
+            : ReadOnlyGuard.ForVault(resolved, "kv-qday-main." + resolved.VaultSuffix);
 
-        foreach (var other in AzureEndpoints.Clouds.Where(other => other != cloud))
+        foreach (var other in TestEnvironments.BuiltInNames.Where(other => other != environment).Select(TestEnvironments.Resolved))
         {
-            var armHost = AzureEndpoints.GetResourceManagerHost(other);
-            var vaultHost = "kv-qday-main." + AzureEndpoints.GetVaultSuffix(other);
+            var armHost = other.ResourceManagerHost;
+            var vaultHost = "kv-qday-main." + other.VaultSuffix;
             AssertRefused(guard, "GET", $"https://{armHost}/subscriptions?{ArmVersion}");
             AssertRefused(guard, "GET", $"https://{vaultHost}/certificates?{VaultVersion}");
         }
@@ -230,7 +231,7 @@ public class ReadOnlyGuardHardeningTests
     [InlineData("a-kv-qday-main.vault.azure.net")]
     public void A_vault_guard_refuses_another_vault_of_the_same_cloud(string otherHost)
     {
-        var guard = ReadOnlyGuard.ForVault(AzureCloud.Public, MainHost);
+        var guard = ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, MainHost);
 
         var exception = Assert.Throws<ReadOnlyGuardException>(() => guard.Check("GET", new Uri($"https://{otherHost}/certificates?{VaultVersion}"), []));
 
@@ -247,10 +248,10 @@ public class ReadOnlyGuardHardeningTests
         var uri = new Uri(url);
 
         // The guard that belongs to the host allows it ...
-        TestGuards.For(AzureCloud.Public, uri).Check(method, uri, []);
+        TestGuards.For(ResolvedEnvironment.Public, uri).Check(method, uri, []);
 
         // ... and DenyAll refuses it.
-        var denyAll = ReadOnlyGuard.DenyAll(AzureCloud.Public);
+        var denyAll = ReadOnlyGuard.DenyAll(ResolvedEnvironment.Public);
         var exception = Assert.Throws<ReadOnlyGuardException>(() => denyAll.Check(method, uri, []));
         Assert.Throws<ReadOnlyGuardException>(() => denyAll.Check(TestRequests.Create(method, url)));
         Assert.Contains("not allowed to send any request", exception.Message, StringComparison.Ordinal);
@@ -261,7 +262,7 @@ public class ReadOnlyGuardHardeningTests
     [InlineData("DELETE", "https://evil.example/")]
     public void DenyAll_refuses_what_any_guard_refuses_too(string method, string url)
     {
-        var denyAll = ReadOnlyGuard.DenyAll(AzureCloud.Public);
+        var denyAll = ReadOnlyGuard.DenyAll(ResolvedEnvironment.Public);
 
         Assert.Throws<ReadOnlyGuardException>(() => denyAll.Check(method, new Uri(url, UriKind.RelativeOrAbsolute), []));
     }
@@ -277,27 +278,27 @@ public class ReadOnlyGuardHardeningTests
     [InlineData("a.kv-qday-main.vault.azure.net")]
     [InlineData("kv--main.vault.azure.net")]
     [InlineData("")]
-    public void ForVault_refuses_a_host_that_is_not_a_vault_host_of_the_cloud(string host)
+    public void ForVault_refuses_a_host_that_is_not_a_vault_host_of_the_environment(string host)
     {
-        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(AzureCloud.Public, host));
+        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, host));
     }
 
     [Fact]
-    public void ForVault_accepts_a_vault_host_of_each_cloud_only_under_that_cloud()
+    public void ForVault_accepts_a_vault_host_of_each_environment_only_under_that_environment()
     {
-        _ = ReadOnlyGuard.ForVault(AzureCloud.UsGovernment, "kv-qday-main.vault.usgovcloudapi.net");
-        _ = ReadOnlyGuard.ForVault(AzureCloud.China, "kv-qday-main.vault.azure.cn");
+        _ = ReadOnlyGuard.ForVault(ResolvedEnvironment.UsGovernment, "kv-qday-main.vault.usgovcloudapi.net");
+        _ = ReadOnlyGuard.ForVault(ResolvedEnvironment.China, "kv-qday-main.vault.azure.cn");
 
-        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(AzureCloud.Public, "kv-qday-main.vault.usgovcloudapi.net"));
-        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(AzureCloud.China, MainHost));
+        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, "kv-qday-main.vault.usgovcloudapi.net"));
+        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(ResolvedEnvironment.China, MainHost));
     }
 
     [Fact]
-    public void Every_factory_refuses_a_cloud_that_is_not_defined()
+    public void Every_factory_refuses_an_environment_that_is_not_there()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => ReadOnlyGuard.ForResourceManager((AzureCloud)99));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ReadOnlyGuard.ForVault((AzureCloud)99, MainHost));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ReadOnlyGuard.DenyAll((AzureCloud)99));
+        Assert.Throws<ArgumentNullException>(() => ReadOnlyGuard.ForResourceManager(null!));
+        Assert.Throws<ArgumentNullException>(() => ReadOnlyGuard.ForVault(null!, MainHost));
+        Assert.Throws<ArgumentNullException>(() => ReadOnlyGuard.DenyAll(null!));
     }
 
     // 2. The Host header.
@@ -394,7 +395,7 @@ public class ReadOnlyGuardHardeningTests
             foreach (var (method, url) in urls)
             {
                 var uri = new Uri(url);
-                var guard = TestGuards.For(AzureCloud.Public, uri);
+                var guard = TestGuards.For(ResolvedEnvironment.Public, uri);
                 if (uri.Query.Contains("skiptoken", StringComparison.OrdinalIgnoreCase))
                 {
                     examined.Add(name + ": " + url);
@@ -456,7 +457,7 @@ public class ReadOnlyGuardHardeningTests
         // is what goes on the wire, and that form must be refused.
         var uri = new Uri(url);
 
-        foreach (var guard in TestGuards.ForRefusal(AzureCloud.Public, uri))
+        foreach (var guard in TestGuards.ForRefusal(ResolvedEnvironment.Public, uri))
         {
             AssertRefusedWithRequest(guard, method, uri);
         }
@@ -480,14 +481,14 @@ public class ReadOnlyGuardHardeningTests
             // The string does not parse as a URI at all, or it parses to something that is refused; in neither case does it get through.
             if (Uri.TryCreate("https://" + host + path + "?" + VaultVersion, UriKind.Absolute, out var parsed))
             {
-                foreach (var guard in TestGuards.ForRefusal(AzureCloud.Public, parsed))
+                foreach (var guard in TestGuards.ForRefusal(ResolvedEnvironment.Public, parsed))
                 {
                     Assert.Throws<ReadOnlyGuardException>(() => guard.Check("GET", parsed, []));
                 }
             }
 
-            Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(AzureCloud.Public).Check(request));
-            Assert.Throws<ReadOnlyGuardException>(() => ReadOnlyGuard.ForResourceManager(AzureCloud.Public).Check(request));
+            Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(ResolvedEnvironment.Public).Check(request));
+            Assert.Throws<ReadOnlyGuardException>(() => ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public).Check(request));
         }
     }
 
@@ -508,8 +509,8 @@ public class ReadOnlyGuardHardeningTests
         var uri = new Uri(url);
 
         Assert.Equal(uri.IdnHost, uri.IdnHost.ToLowerInvariant());
-        TestGuards.For(AzureCloud.Public, uri).Check(method, uri, []);
-        TestGuards.For(AzureCloud.Public, uri).Check(TestRequests.Create(method, url));
+        TestGuards.For(ResolvedEnvironment.Public, uri).Check(method, uri, []);
+        TestGuards.For(ResolvedEnvironment.Public, uri).Check(TestRequests.Create(method, url));
     }
 
     public static TheoryData<string> AllUrls()

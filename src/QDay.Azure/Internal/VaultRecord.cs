@@ -27,7 +27,7 @@ internal sealed record VaultRecord
     /// <summary>Gets the tenant ID, if the row has one.</summary>
     public string? TenantId { get; init; }
 
-    /// <summary>Gets the vault URI (<c>https://{host}/</c>), or <see langword="null"/> unless the row's <c>vaultUri</c> is a valid vault URI of the configured cloud.</summary>
+    /// <summary>Gets the vault URI (<c>https://{host}/</c>), or <see langword="null"/> unless the row's <c>vaultUri</c> is a valid vault URI of the configured environment.</summary>
     public Uri? VaultUri { get; init; }
 
     /// <summary>Gets whether the vault authorizes with Azure RBAC (<see langword="true"/>) or access policies (<see langword="false"/>), when known.</summary>
@@ -41,10 +41,10 @@ internal sealed record VaultRecord
 
     /// <summary>Reads one row. A row without <c>id</c> or without a GUID <c>subscriptionId</c> is dropped.</summary>
     /// <param name="row">The row, a JSON object.</param>
-    /// <param name="cloud">The configured cloud, which the vault URI must belong to.</param>
+    /// <param name="environment">The configured environment, which the vault URI must belong to.</param>
     /// <param name="record">The vault, or <see langword="null"/> when the row is dropped.</param>
     /// <returns><see langword="true"/> when the row was read.</returns>
-    public static bool TryRead(JsonElement row, AzureCloud cloud, [NotNullWhen(true)] out VaultRecord? record)
+    public static bool TryRead(JsonElement row, ResolvedEnvironment environment, [NotNullWhen(true)] out VaultRecord? record)
     {
         record = null;
 
@@ -62,7 +62,7 @@ internal sealed record VaultRecord
             ResourceGroup = GraphJson.GetString(row, "resourceGroup"),
             SubscriptionId = subscriptionId,
             TenantId = GraphJson.GetString(row, "tenantId"),
-            VaultUri = ReadVaultUri(GraphJson.GetString(row, "vaultUri"), cloud),
+            VaultUri = ReadVaultUri(GraphJson.GetString(row, "vaultUri"), environment),
             RbacAuthorization = GraphJson.GetBoolean(row, "enableRbacAuthorization"),
             PublicNetworkAccess = GraphJson.GetString(row, "publicNetworkAccess"),
             NetworkDefaultAction = GraphJson.GetString(row, "networkDefaultAction"),
@@ -72,10 +72,10 @@ internal sealed record VaultRecord
 
     /// <summary>Reads every row of a result that is a JSON array, in order, and counts the rows that were dropped.</summary>
     /// <param name="rows">The <c>data</c> of the result, a JSON array. Anything else gives no rows.</param>
-    /// <param name="cloud">The configured cloud.</param>
+    /// <param name="environment">The configured environment.</param>
     /// <param name="dropped">The number of rows that were dropped.</param>
     /// <returns>The vaults.</returns>
-    public static IReadOnlyList<VaultRecord> ReadAll(JsonElement rows, AzureCloud cloud, out int dropped)
+    public static IReadOnlyList<VaultRecord> ReadAll(JsonElement rows, ResolvedEnvironment environment, out int dropped)
     {
         var records = new List<VaultRecord>();
         dropped = 0;
@@ -86,7 +86,7 @@ internal sealed record VaultRecord
 
         foreach (var row in rows.EnumerateArray())
         {
-            if (TryRead(row, cloud, out var record))
+            if (TryRead(row, environment, out var record))
             {
                 records.Add(record);
             }
@@ -99,10 +99,10 @@ internal sealed record VaultRecord
         return records;
     }
 
-    private static Uri? ReadVaultUri(string? text, AzureCloud cloud) =>
+    private static Uri? ReadVaultUri(string? text, ResolvedEnvironment environment) =>
         text is not null
         && Uri.TryCreate(text, UriKind.Absolute, out var uri)
-        && VaultNames.TryParseVaultUri(uri, cloud, out var host)
+        && VaultNames.TryParseVaultUri(uri, environment, out var host)
             ? new Uri("https://" + host + "/")
             : null;
 

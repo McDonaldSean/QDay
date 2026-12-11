@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Azure.Core;
+using Azure.ResourceManager;
 
 using Microsoft.Extensions.Logging;
 
@@ -36,12 +37,12 @@ internal sealed class AzureTestHarness : IDisposable
     /// <summary>
     /// Creates options that use the fake credential and the replay handler and that do not retry.
     /// </summary>
-    /// <param name="cloud">The cloud.</param>
+    /// <param name="environment">The environment; the public cloud when null. A custom environment also needs <c>KeyVaultDnsSuffix</c>, which a callback of <c>configureOptions</c> sets.</param>
     /// <param name="configure">An optional callback that runs after the harness has set the retries to none, for example to add a policy.</param>
     /// <returns>The options.</returns>
-    public AzureScanOptions CreateOptions(AzureCloud cloud = AzureCloud.Public, Action<AzureClientKind, ClientOptions>? configure = null) => new()
+    public AzureScanOptions CreateOptions(ArmEnvironment? environment = null, Action<AzureClientKind, ClientOptions>? configure = null) => new()
     {
-        Cloud = cloud,
+        ArmEnvironment = environment ?? ArmEnvironment.AzurePublicCloud,
         Credential = Credential,
         HttpClient = _httpClient,
         ConfigureClientOptions = (kind, options) =>
@@ -54,35 +55,35 @@ internal sealed class AzureTestHarness : IDisposable
     /// <summary>
     /// Creates a scanner that uses the fake credential and the replay handler, does not retry, and scores with a clock fixed at 2027-01-01T00:00:00Z.
     /// </summary>
-    /// <param name="cloud">The cloud.</param>
+    /// <param name="environment">The environment; the public cloud when null. A custom environment also needs <c>KeyVaultDnsSuffix</c>, which a callback of <c>configureOptions</c> sets.</param>
     /// <param name="configure">An optional callback for the client options, which runs after the harness has set the retries to none.</param>
     /// <param name="clock">The clock the scores use; 2027-01-01T00:00:00Z when null.</param>
     /// <param name="loggerFactory">An optional logger factory, to capture the log lines.</param>
     /// <param name="configureOptions">An optional callback that changes the options, for example the Resource Graph page size.</param>
     /// <returns>The scanner.</returns>
     public AzureKeyVaultScanner CreateScanner(
-        AzureCloud cloud = AzureCloud.Public,
+        ArmEnvironment? environment = null,
         Action<AzureClientKind, ClientOptions>? configure = null,
         TimeProvider? clock = null,
         ILoggerFactory? loggerFactory = null,
         Action<AzureScanOptions>? configureOptions = null)
     {
-        var options = CreateOptions(cloud, configure);
+        var options = CreateOptions(environment, configure);
         configureOptions?.Invoke(options);
         return new AzureKeyVaultScanner(options, new FindingEvaluator(timeProvider: clock ?? FixedTimeProvider.Start2027), loggerFactory);
     }
 
     /// <summary>Creates a provider that uses the fake credential and the replay handler and does not retry.</summary>
-    /// <param name="cloud">The cloud.</param>
+    /// <param name="environment">The environment; the public cloud when null. A custom environment also needs <c>KeyVaultDnsSuffix</c>, which a callback of <c>configureOptions</c> sets.</param>
     /// <param name="configure">An optional callback for the client options, which runs after the harness has set the retries to none.</param>
     /// <param name="configureOptions">An optional callback that changes the options, for example the targets.</param>
     /// <returns>The provider.</returns>
     public AzureScanProvider CreateProvider(
-        AzureCloud cloud = AzureCloud.Public,
+        ArmEnvironment? environment = null,
         Action<AzureClientKind, ClientOptions>? configure = null,
         Action<AzureScanOptions>? configureOptions = null)
     {
-        var options = CreateOptions(cloud, configure);
+        var options = CreateOptions(environment, configure);
         configureOptions?.Invoke(options);
         return new AzureScanProvider(options);
     }

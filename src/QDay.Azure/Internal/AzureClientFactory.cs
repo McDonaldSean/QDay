@@ -24,7 +24,7 @@ namespace QDay.Azure.Internal;
 /// </para>
 /// <para>
 /// Every client also has a credential of its own, a <see cref="AudienceCheckedCredential"/> that wraps the shared <see cref="CachingCredential"/> (which in turn wraps the caller's credential), that hands out a token for
-/// the scope of its service only: the Resource Manager scope of the cloud for the Resource Manager client, and the Key Vault scope of the cloud for the vault clients.
+/// the scope of its service only: the Resource Manager scope of the environment for the Resource Manager client, and the Key Vault scopes of the environment for the vault clients.
 /// A vault's challenge can therefore not make the Key Vault client ask the caller's credential for a token for another service. It still decides the tenant and the
 /// claims of the token request, and those are handed to the credential unchanged. A challenge that names a resource that the vault host does not belong to is
 /// refused by the Key Vault client itself, before the credential is asked; see <see cref="AudienceCheckedCredential"/>. An exception of the caller's credential that
@@ -59,9 +59,9 @@ internal sealed class AzureClientFactory
 
         Settings = settings;
 
-        var armOptions = new ArmClientOptions { Environment = AzureEndpoints.GetArmEnvironment(settings.Cloud) };
+        var armOptions = new ArmClientOptions { Environment = settings.Environment.ArmEnvironment };
         Prepare(armOptions, AzureClientKind.ResourceManager, settings);
-        armOptions.Transport = new GuardedTransport(armOptions.Transport, ReadOnlyGuard.ForResourceManager(settings.Cloud));
+        armOptions.Transport = new GuardedTransport(armOptions.Transport, ReadOnlyGuard.ForResourceManager(settings.Environment));
 
         // The service version is pinned on purpose: it is the one the recorded fixtures were made with.
         _certificateOptions = new CertificateClientOptions(CertificateClientOptions.ServiceVersion.V2026_04_01);
@@ -70,43 +70,43 @@ internal sealed class AzureClientFactory
         // The transport that is in place now (the caller's, or the HttpClient's, or the SDK's default) is the one every vault client sends through.
         // Between two calls of CreateCertificateClient the options carry a transport that refuses everything.
         _certificateInnerTransport = _certificateOptions.Transport;
-        _certificateDenyAllTransport = new GuardedTransport(_certificateInnerTransport, ReadOnlyGuard.DenyAll(settings.Cloud));
+        _certificateDenyAllTransport = new GuardedTransport(_certificateInnerTransport, ReadOnlyGuard.DenyAll(settings.Environment));
         _certificateOptions.Transport = _certificateDenyAllTransport;
 
         // One cache for the whole factory, shared by both kinds: the audience check of each client kind stands in front of it, so only a scope that passed the check reaches it.
         // The clock is the system clock and never a clock of the scoring.
         var tokens = new CachingCredential(settings.Credential, TimeProvider.System);
-        _keyVaultCredential = CreateKeyVaultCredential(tokens, settings.Cloud);
-        ArmClient = new ArmClient(CreateResourceManagerCredential(tokens, settings.Cloud), null, armOptions);
+        _keyVaultCredential = CreateKeyVaultCredential(tokens, settings.Environment);
+        ArmClient = new ArmClient(CreateResourceManagerCredential(tokens, settings.Environment), null, armOptions);
     }
 
     /// <summary>
-    /// Wraps a credential for the Resource Manager client: it hands out a token only for the Resource Manager scope of the cloud, exactly
-    /// <c>ArmEnvironment.DefaultScope</c> (the recorded request is <c>https://management.azure.com//.default</c>). The scope of this client is not taken from a response.
+    /// Wraps a credential for the Resource Manager client: it hands out a token only for the Resource Manager scope of the environment, exactly
+    /// <c>DefaultScope</c> of its <c>ArmEnvironment</c> (in the public cloud the recorded request is <c>https://management.azure.com//.default</c>). The scope of this client is not taken from a response.
     /// </summary>
     /// <param name="credential">The credential that the audience check wraps. The factory passes the shared token cache (<see cref="CachingCredential"/>), which wraps the caller's credential.</param>
-    /// <param name="cloud">The cloud.</param>
+    /// <param name="environment">The environment.</param>
     /// <returns>The wrapper.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
-    internal static AudienceCheckedCredential CreateResourceManagerCredential(TokenCredential credential, AzureCloud cloud) =>
-        new(credential, nameof(AzureClientKind.ResourceManager), [AzureEndpoints.GetArmEnvironment(cloud).DefaultScope]);
+    /// <exception cref="ArgumentNullException"><paramref name="environment"/> is <see langword="null"/>.</exception>
+    internal static AudienceCheckedCredential CreateResourceManagerCredential(TokenCredential credential, ResolvedEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        return new AudienceCheckedCredential(credential, nameof(AzureClientKind.ResourceManager), [environment.ResourceManagerScope]);
+    }
 
     /// <summary>
-    /// Wraps a credential for the Key Vault clients: it hands out a token only for the Key Vault scope of the cloud. A vault's challenge decides the scope that the
-    /// client asks for, and the two forms allowed here, <c>https://{suffix}/.default</c> and <c>https://{suffix}//.default</c>, are the ones a vault of the cloud's
+    /// Wraps a credential for the Key Vault clients: it hands out a token only for the Key Vault scopes of the environment. A vault's challenge decides the scope that the
+    /// client asks for, and the two forms allowed here, <c>https://{suffix}/.default</c> and <c>https://{suffix}//.default</c>, are the ones a vault of the environment's
     /// suffix asks for. The Resource Manager scope is not among them.
     /// </summary>
     /// <param name="credential">The credential that the audience check wraps. The factory passes the shared token cache (<see cref="CachingCredential"/>), which wraps the caller's credential.</param>
-    /// <param name="cloud">The cloud.</param>
+    /// <param name="environment">The environment.</param>
     /// <returns>The wrapper.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
-    internal static AudienceCheckedCredential CreateKeyVaultCredential(TokenCredential credential, AzureCloud cloud)
+    /// <exception cref="ArgumentNullException"><paramref name="environment"/> is <see langword="null"/>.</exception>
+    internal static AudienceCheckedCredential CreateKeyVaultCredential(TokenCredential credential, ResolvedEnvironment environment)
     {
-        var vaultSuffix = AzureEndpoints.GetVaultSuffix(cloud);
-        return new AudienceCheckedCredential(
-            credential,
-            nameof(AzureClientKind.KeyVaultCertificates),
-            ["https://" + vaultSuffix + "/.default", "https://" + vaultSuffix + "//.default"]);
+        ArgumentNullException.ThrowIfNull(environment);
+        return new AudienceCheckedCredential(credential, nameof(AzureClientKind.KeyVaultCertificates), environment.KeyVaultScopes);
     }
 
     /// <summary>Gets the settings the clients were built from. <see cref="AzureSettings.Credential"/> is still the caller's own credential.</summary>
@@ -120,25 +120,25 @@ internal sealed class AzureClientFactory
     /// factory was built, wrapped in the guard of the vault. All vault clients are built from the same options object, so the work is done under a lock,
     /// the forbidden settings are checked again, and whatever transport was set on the options in the meantime is overwritten and ignored.
     /// </summary>
-    /// <param name="vaultUri">The vault URI. It must be a vault URI of the configured cloud.</param>
+    /// <param name="vaultUri">The vault URI. It must be a vault URI of the configured environment.</param>
     /// <returns>The client.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="vaultUri"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="vaultUri"/> is not a Key Vault URI of the configured cloud.</exception>
+    /// <exception cref="ArgumentException"><paramref name="vaultUri"/> is not a Key Vault URI of the configured environment.</exception>
     /// <exception cref="InvalidOperationException">The client options that the <c>ConfigureClientOptions</c> callback received were changed afterwards to a state that is not allowed.</exception>
     public CertificateClient CreateCertificateClient(Uri vaultUri)
     {
         ArgumentNullException.ThrowIfNull(vaultUri);
 
-        if (!VaultNames.TryParseVaultUri(vaultUri, Settings.Cloud, out var host))
+        if (!VaultNames.TryParseVaultUri(vaultUri, Settings.Environment, out var host))
         {
-            throw new ArgumentException("The URI is not a Key Vault URI of the configured cloud.", nameof(vaultUri));
+            throw new ArgumentException("The URI is not a Key Vault URI of the configured environment.", nameof(vaultUri));
         }
 
         lock (_gate)
         {
-            CheckPostConditions(_certificateOptions, AzureClientKind.KeyVaultCertificates, changedLater: true);
+            CheckPostConditions(_certificateOptions, AzureClientKind.KeyVaultCertificates, Settings.Environment, changedLater: true);
 
-            _certificateOptions.Transport = new GuardedTransport(_certificateInnerTransport, ReadOnlyGuard.ForVault(Settings.Cloud, host));
+            _certificateOptions.Transport = new GuardedTransport(_certificateInnerTransport, ReadOnlyGuard.ForVault(Settings.Environment, host));
             try
             {
                 // The client builds its pipeline now and keeps the transport of its own vault.
@@ -164,11 +164,18 @@ internal sealed class AzureClientFactory
 
         settings.ConfigureClientOptions?.Invoke(kind, options);
 
-        CheckPostConditions(options, kind, changedLater: false);
+        CheckPostConditions(options, kind, settings.Environment, changedLater: false);
     }
 
-    private static void CheckPostConditions(ClientOptions options, AzureClientKind kind, bool changedLater)
+    private static void CheckPostConditions(ClientOptions options, AzureClientKind kind, ResolvedEnvironment environment, bool changedLater)
     {
+        // The environment decides the Resource Manager host and scope that the guard and the credential wrapper were built from: the client must not be built with another one.
+        if (options is ArmClientOptions armOptions && !environment.IsSameAs(armOptions.Environment))
+        {
+            throw new InvalidOperationException(
+                "ConfigureClientOptions changed ArmClientOptions.Environment. The environment is set by AzureScanOptions.ArmEnvironment, which decides the host that the read-only guard allows and the scope that the credential may be asked for: set it there and leave ArmClientOptions.Environment as it is.");
+        }
+
         foreach (var name in options.Diagnostics.LoggedHeaderNames)
         {
             CheckLoggedHeaderName(name, kind, changedLater);
