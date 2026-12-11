@@ -4,7 +4,6 @@
     <Project Path="src/QDay.Azure/QDay.Azure.csproj" />
     <Project Path="src/QDay.Cli/QDay.Cli.csproj" />
     <Project Path="src/QDay.Core/QDay.Core.csproj" />
-    <Project Path="src/QDay.MockAzure/QDay.MockAzure.csproj" />
     <Project Path="src/QDay.OpenTelemetry/QDay.OpenTelemetry.csproj" />
     <Project Path="src/QDay.Reporting/QDay.Reporting.csproj" />
     <Project Path="src/QDay.ServiceDefaults/QDay.ServiceDefaults.csproj" />
@@ -17,7 +16,6 @@
     <Project Path="tests/QDay.Azure.Tests/QDay.Azure.Tests.csproj" />
     <Project Path="tests/QDay.Cli.Tests/QDay.Cli.Tests.csproj" />
     <Project Path="tests/QDay.Core.Tests/QDay.Core.Tests.csproj" />
-    <Project Path="tests/QDay.MockAzure.Tests/QDay.MockAzure.Tests.csproj" />
     <Project Path="tests/QDay.OpenTelemetry.Tests/QDay.OpenTelemetry.Tests.csproj" />
     <Project Path="tests/QDay.Reporting.Tests/QDay.Reporting.Tests.csproj" />
   </Folder>

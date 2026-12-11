@@ -45,8 +45,6 @@ to migrate first. Owner: Sean McDonald.
 - GitHub Actions and any other workflow automation, Dependabot config, the CLA bot.
 - Packaging: NuGet packages, the dotnet tool, container images, release binaries.
 - The `deploy/` folder.
-- `QDay.MockAzure` beyond its placeholder: it comes later, with the Aspire milestone, as a
-  replay of the recorded fixtures.
 - `dotnet publish` and `dotnet pack` must not be run (a local Native AOT publish check is
   still waiting for his OK).
 - Pushing. All work stays local: commit on a branch, never push.
@@ -85,8 +83,6 @@ All four must pass with zero warnings before a change is committed.
 - `src/QDay.Cli`: the `qday` command (System.CommandLine, Native AOT).
 - `src/QDay.Worker`: hosted service that runs the same engine on a schedule.
 - `src/QDay.ServiceDefaults`, `src/QDay.AppHost`: Aspire local orchestration.
-- `src/QDay.MockAzure`: mock server replaying recorded ARM, Resource Graph and Key Vault
-  responses.
 - `samples/`: small runnable programs that show the library API, described in
   `samples/README.md`.
 - `tests/`: one xUnit v3 project per source project, plus shared fixtures.

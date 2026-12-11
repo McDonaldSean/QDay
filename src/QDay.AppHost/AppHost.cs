@@ -3,9 +3,6 @@
 
 var builder = DistributedApplication.CreateBuilder(args);
 
-var mock = builder.AddDotnetProject("mockazure", "../QDay.MockAzure/QDay.MockAzure.csproj");
-
-builder.AddDotnetProject("worker", "../QDay.Worker/QDay.Worker.csproj")
-    .WaitFor(mock);
+builder.AddDotnetProject("worker", "../QDay.Worker/QDay.Worker.csproj");
 
 builder.Build().Run();
