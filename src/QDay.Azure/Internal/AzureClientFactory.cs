@@ -69,7 +69,7 @@ internal sealed class AzureClientFactory
         Prepare(armOptions, AzureClientKind.ResourceManager, settings);
         armOptions.Transport = new GuardedTransport(armOptions.Transport, ReadOnlyGuard.ForResourceManager(settings.Environment));
 
-        // The service version is pinned on purpose: it is the one the recorded fixtures were made with.
+        // The service version is pinned on purpose: it is the one the scanner was checked against on the live sandbox.
         _certificateOptions = new CertificateClientOptions(CertificateClientOptions.ServiceVersion.V2026_04_01);
         Prepare(_certificateOptions, AzureClientKind.KeyVaultCertificates, settings);
 

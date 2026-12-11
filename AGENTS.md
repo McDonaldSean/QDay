@@ -28,9 +28,8 @@ to migrate first. Owner: Sean McDonald.
   and Native-AOT-compatible: System.Text.Json source generators only, no reflection-based
   serialization or discovery.
 - Ask before adding any NuGet package that is not already in `Directory.Packages.props`.
-- Automated tests never call live Azure. They replay recorded, sanitized responses under
-  `tests/fixtures`. Live validation is a separate, manual step against the sandbox (see
-  "Live validation sandbox").
+- Automated tests never call live Azure. Live validation is a separate, manual step against
+  the sandbox (see "Live validation sandbox").
 - Nothing from a real subscription is committed: no subscription, tenant or object IDs, no
   real resource or host names, no tokens, keys or raw recordings.
 - The CLI ships as one self-contained Native AOT executable and signs in with the Azure CLI
@@ -57,8 +56,8 @@ to migrate first. Owner: Sean McDonald.
 - Cheapest SKUs only. Ask Sean before creating anything billed by the hour or with a fixed
   fee (App Service plans, Application Gateways and similar).
 - Remove the sandbox when a validation session is finished.
-- Raw recordings go to a git-ignored `recordings/` folder and are sanitized before any of
-  it becomes a fixture.
+- Anything saved from a live run stays out of the repository. A `recordings/` folder is
+  git-ignored at any depth.
 
 ## Commands
 
@@ -85,7 +84,7 @@ All four must pass with zero warnings before a change is committed.
 - `src/QDay.ServiceDefaults`, `src/QDay.AppHost`: Aspire local orchestration.
 - `samples/`: small runnable programs that show the library API, described in
   `samples/README.md`.
-- `tests/`: one xUnit v3 project per source project, plus shared fixtures.
+- `tests/`: one xUnit v3 project per source project.
 - `eng/sandbox`: scripts that create and remove the Azure validation sandbox.
 - `docs/`: user-facing documentation, including `docs/scoring.md`.
 

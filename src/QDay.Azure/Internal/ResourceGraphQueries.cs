@@ -4,8 +4,7 @@
 namespace QDay.Azure.Internal;
 
 /// <summary>
-/// The two Resource Graph queries the scanner sends. They are equal, character for character, to the query of the recorded fixtures
-/// <c>graph-vaults-all</c> and <c>graph-subscriptions</c>; a test compares them. Change a query here and in the fixtures together.
+/// The two Resource Graph queries the scanner sends.
 /// </summary>
 internal static class ResourceGraphQueries
 {
