@@ -20,8 +20,12 @@ to migrate first. Owner: Sean McDonald.
   affiliation with, or endorsement by, Microsoft or Amazon.
 - `QDay.Core` has no cloud SDK dependencies. One provider package per cloud; providers
   never reference each other, and `QDay.Reporting` references only `QDay.Core`.
-- `QDay.Core`, `QDay.Azure`, `QDay.Reporting` and `QDay.Cli` stay trim- and
-  Native-AOT-compatible: System.Text.Json source generators only, no reflection-based
+- `QDay.Core`, `QDay.Azure` and `QDay.Reporting` reference no OpenTelemetry package: they
+  write telemetry with `System.Diagnostics`. `QDay.OpenTelemetry` is the optional link for a
+  host and references only `QDay.Core` and `OpenTelemetry.Api`, so nobody who uses the
+  libraries is forced to take that dependency.
+- `QDay.Core`, `QDay.Azure`, `QDay.Reporting`, `QDay.OpenTelemetry` and `QDay.Cli` stay trim-
+  and Native-AOT-compatible: System.Text.Json source generators only, no reflection-based
   serialization or discovery.
 - Ask before adding any NuGet package that is not already in `Directory.Packages.props`.
 - Automated tests never call live Azure. They replay recorded, sanitized responses under
@@ -76,6 +80,8 @@ All four must pass with zero warnings before a change is committed.
 - `src/QDay.Azure`: Azure provider and analyzers.
 - `src/QDay.Reporting`: report writers (CycloneDX CBOM, SARIF, Markdown, HTML, CSV) over
   one report model.
+- `src/QDay.OpenTelemetry`: `AddQDayInstrumentation` for an OpenTelemetry tracer or meter
+  provider builder.
 - `src/QDay.Cli`: the `qday` command (System.CommandLine, Native AOT).
 - `src/QDay.Worker`: hosted service that runs the same engine on a schedule.
 - `src/QDay.ServiceDefaults`, `src/QDay.AppHost`: Aspire local orchestration.
@@ -93,9 +99,9 @@ All four must pass with zero warnings before a change is committed.
 - A namespace matches the folder its file is in (IDE0130 is an error). That includes extension
   methods for dependency injection: they live in the project's own `DependencyInjection`
   namespace, and callers add a `using` for it.
-- Every public member of `QDay.Core`, `QDay.Azure` and `QDay.Reporting` has XML
-  documentation (CS1591 is an error there).
-- Library code awaits with `ConfigureAwait(false)` (CA2007 is an error in those three
+- Every public member of `QDay.Core`, `QDay.Azure`, `QDay.Reporting` and
+  `QDay.OpenTelemetry` has XML documentation (CS1591 is an error there).
+- Library code awaits with `ConfigureAwait(false)` (CA2007 is an error in those four
   projects).
 - Fix analyzer findings in code. Do not add `NoWarn` entries, pragmas or severity
   downgrades without asking.
