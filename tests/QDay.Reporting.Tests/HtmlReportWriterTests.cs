@@ -100,7 +100,7 @@ public class HtmlReportWriterTests
             skipped: [.. Enumerable.Range(0, skipped).Select(i => Skipped("/s/" + i))],
             unresolved: [.. Enumerable.Range(0, unresolved).Select(_ => Unresolved())]) with
         {
-            Scopes = [.. Enumerable.Range(0, failed).Select(_ => JsonTestSupport.Outcome(ScopeStatus.Failed))],
+            Scopes = [.. Enumerable.Range(0, failed).Select(i => JsonTestSupport.Outcome(ScopeStatus.Failed, JsonTestSupport.Scope("/subscriptions/" + i, "Scope " + i)))],
         };
 
         var document = await DocAsync(result);
@@ -155,7 +155,7 @@ public class HtmlReportWriterTests
             [Skipped("/s/1"), Skipped("/s/2")],
             [Unresolved(), Unresolved(), Unresolved()]) with
         {
-            Scopes = [JsonTestSupport.Outcome(), JsonTestSupport.Outcome()],
+            Scopes = [JsonTestSupport.Outcome(), JsonTestSupport.Outcome(scope: JsonTestSupport.Scope("/subscriptions/2", "Staging"))],
         };
 
         var document = await DocAsync(result);

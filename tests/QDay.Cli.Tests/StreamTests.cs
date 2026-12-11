@@ -21,7 +21,7 @@ public class StreamTests
 
         await environment.RunAsync("scan");
 
-        Assert.Equal(["[1/1] vault Vault One"], environment.ErrorLines);
+        Assert.Equal(["[1/1] vault Vault One: fake.analyzer"], environment.ErrorLines);
         Assert.DoesNotContain("[1/1]", environment.OutText, StringComparison.Ordinal);
     }
 
@@ -33,7 +33,7 @@ public class StreamTests
 
         await environment.RunAsync("scan");
 
-        Assert.Equal(["[1/1] vault scope-without-name"], environment.ErrorLines);
+        Assert.Equal(["[1/1] vault scope-without-name: fake.analyzer"], environment.ErrorLines);
     }
 
     [Fact]
@@ -50,7 +50,41 @@ public class StreamTests
         Assert.StartsWith("[1/3] vault ", lines[0], StringComparison.Ordinal);
         Assert.StartsWith("[2/3] vault ", lines[1], StringComparison.Ordinal);
         Assert.StartsWith("[3/3] vault ", lines[2], StringComparison.Ordinal);
-        Assert.Equal(["Vault One", "Vault Three", "Vault Two"], lines.Select(line => line[(line.IndexOf("vault ", StringComparison.Ordinal) + 6)..]).Order(StringComparer.Ordinal));
+        Assert.Equal(["Vault One", "Vault Three", "Vault Two"], lines.Select(line => line[(line.IndexOf("vault ", StringComparison.Ordinal) + 6)..line.LastIndexOf(": fake.analyzer", StringComparison.Ordinal)]).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_scope_with_two_analyzers_has_two_progress_lines_that_the_analyzer_tells_apart()
+    {
+        var environment = new TestEnvironment();
+        environment.Scan.SecondAnalyzerId = "fake.second";
+
+        await environment.RunAsync("scan");
+
+        // Which pair finishes first is not fixed; the counts rise and the two lines name the two analyzers.
+        var lines = environment.ErrorLines;
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("[1/2] vault Vault One: ", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("[2/2] vault Vault One: ", lines[1], StringComparison.Ordinal);
+        Assert.Equal(["fake.analyzer", "fake.second"], lines.Select(line => line[(line.IndexOf(": ", StringComparison.Ordinal) + 2)..]).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_progress_report_without_an_analyzer_gives_the_line_as_before_and_an_analyzer_is_sanitized()
+    {
+        var scope = new ScanScopeBuilder("fake", "vault", "scope-1", "Vault One").Build();
+        var written = new StringWriter { NewLine = "\n" };
+        var progress = new ProgressLines(new LineWriter(written));
+
+        progress.Report(new QDay.Core.Scanning.ScanProgress { Scope = scope, PairsCompleted = 1, PairsTotal = 2, ResourcesSkipped = 0, AssetsFound = 0 });
+        progress.Report(new QDay.Core.Scanning.ScanProgress { Scope = scope, AnalyzerId = "bad\u001b[31m\r\nid", PairsCompleted = 2, PairsTotal = 2, ResourcesSkipped = 0, AssetsFound = 0 });
+
+        var lines = written.ToString().TrimEnd('\n').Split('\n');
+        Assert.Equal("[1/2] vault Vault One", lines[0]);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("[2/2] vault Vault One: bad", lines[1], StringComparison.Ordinal);
+        Assert.DoesNotContain('\u001b', lines[1]);
+        Assert.DoesNotContain('\r', lines[1]);
     }
 
     [Fact]
@@ -201,7 +235,7 @@ public class StreamTests
         var exitCode = await ScanCommand.RunAsync(new ScanSettings(), environment.Environment, new LineWriter(given), TestContext.Current.CancellationToken);
 
         Assert.Equal(ExitCodes.Success, exitCode);
-        Assert.Equal(["warn: a warning", "[1/1] vault Vault One"], given.ToString().TrimEnd('\n').Split('\n'));
+        Assert.Equal(["warn: a warning", "[1/1] vault Vault One: fake.analyzer"], given.ToString().TrimEnd('\n').Split('\n'));
         Assert.Empty(environment.ErrorText);
     }
 
@@ -233,7 +267,7 @@ public class StreamTests
         var permissionsExit = await QDayCommandLine.Create(permissions.Environment, new LineWriter(permissionLines)).Parse(["permissions"]).InvokeAsync(new InvocationConfiguration { Output = permissions.Out, Error = permissions.Error }, TestContext.Current.CancellationToken);
 
         Assert.Equal(ExitCodes.Success, scanExit);
-        Assert.Equal(["warn: a warning", "[1/1] vault Vault One"], scanLines.ToString().TrimEnd('\n').Split('\n'));
+        Assert.Equal(["warn: a warning", "[1/1] vault Vault One: fake.analyzer"], scanLines.ToString().TrimEnd('\n').Split('\n'));
         Assert.Empty(scan.ErrorText);
         Assert.Equal(ExitCodes.Failed, permissionsExit);
         Assert.Equal("The options are not valid.\n", permissionLines.ToString());

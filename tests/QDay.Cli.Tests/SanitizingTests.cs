@@ -388,7 +388,7 @@ public class SanitizingTests
         Assert.DoesNotContain('\r', environment.ErrorText);
         Assert.DoesNotContain('\u202E', environment.ErrorText);
         Assert.Contains("warn: log?[31m line??next", environment.ErrorLines);
-        Assert.Contains("[1/1] vault Name???next", environment.ErrorLines);
+        Assert.Contains("[1/1] vault Name???next: fake.analyzer", environment.ErrorLines);
     }
 
     private static CryptoAsset Named(string id, string name) => TestAssets.Vulnerable(id, name);

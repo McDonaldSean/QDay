@@ -27,7 +27,7 @@ internal static class ScanSummary
             "QDay " + ConsoleText.Sanitize(version),
             "Scan status: " + StatusText(result.Status),
             Quantum(result),
-            $"Scopes: {ConsoleText.Number(result.Scopes.Count)}   Findings: {ConsoleText.Number(result.Findings.Count)}",
+            $"Scopes: {ConsoleText.Number(DistinctScopes(result))}   Findings: {ConsoleText.Number(result.Findings.Count)}",
             MigrateFirst(result),
         };
 
@@ -47,6 +47,18 @@ internal static class ScanSummary
 
         AddHints(lines, result);
         return lines;
+    }
+
+    // ScanResult.Scopes has one outcome for each (scope, analyzer) pair; a scope is counted once, however many analyzers ran on it.
+    private static int DistinctScopes(ScanResult result)
+    {
+        var scopes = new HashSet<(string, string, string)>();
+        foreach (var outcome in result.Scopes)
+        {
+            scopes.Add((outcome.Scope.ProviderName, outcome.Scope.Kind, outcome.Scope.Id));
+        }
+
+        return scopes.Count;
     }
 
     private static string StatusText(ScanStatus status) => status switch

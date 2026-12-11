@@ -508,7 +508,7 @@ public sealed class HtmlReportWriter : ReportWriter
             + Tile("Quantum-safe assets", Num(f.SafeAssets) + " of " + Num(result.Assets.Count), notSafe > 0 ? Num(notSafe) + " not quantum-safe" : null)
             + Tile("Findings", Num(result.Findings.Count))
             + Tile("Critical and high", Num(f.BySlot[0] + f.BySlot[1]))
-            + Tile("Scopes scanned", Num(result.Scopes.Count))
+            + Tile("Scopes scanned", Num(ScanFacts.DistinctScopes(result)))
             + Tile(
                 "Not read",
                 Num((long)result.Skipped.Count + result.UnresolvedTargets.Count),

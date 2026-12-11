@@ -8,19 +8,34 @@ namespace QDay.Reporting;
 /// <summary>Decides in one place how complete a scan was, for every writer that reports it.</summary>
 internal static class ScanFacts
 {
-    /// <summary>Counts the scope outcomes whose status is <see cref="ScopeStatus.Failed"/>.</summary>
+    /// <summary>
+    /// Counts the scopes of the scan. <see cref="ScanResult.Scopes"/> has one outcome for each (scope, analyzer) pair, so a scope that several analyzers ran on is in it
+    /// once for each of them; this counts it once. Two scopes are the same when their provider name, kind and ID are equal, compared ordinally.
+    /// </summary>
+    internal static int DistinctScopes(ScanResult result)
+    {
+        var scopes = new HashSet<(string, string, string)>();
+        foreach (var outcome in result.Scopes)
+        {
+            scopes.Add((outcome.Scope.ProviderName, outcome.Scope.Kind, outcome.Scope.Id));
+        }
+
+        return scopes.Count;
+    }
+
+    /// <summary>Counts the scopes with at least one outcome whose status is <see cref="ScopeStatus.Failed"/>: a scope where any of its analyzers failed is one failed scope.</summary>
     internal static int FailedScopes(ScanResult result)
     {
-        var failed = 0;
+        var failed = new HashSet<(string, string, string)>();
         foreach (var outcome in result.Scopes)
         {
             if (outcome.Status == ScopeStatus.Failed)
             {
-                failed++;
+                failed.Add((outcome.Scope.ProviderName, outcome.Scope.Kind, outcome.Scope.Id));
             }
         }
 
-        return failed;
+        return failed.Count;
     }
 
     /// <summary>

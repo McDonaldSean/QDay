@@ -222,7 +222,7 @@ public sealed class MarkdownReportWriter : ReportWriter
         await lines.LineAsync(
             "- Who can fix it: " + Number(customer) + " customer-controlled, " + Number(provider) + " provider-controlled, " + Number(unknownFixer)
             + " unknown").ConfigureAwait(false);
-        await lines.LineAsync("- Scopes scanned: " + Number(result.Scopes.Count)).ConfigureAwait(false);
+        await lines.LineAsync("- Scopes scanned: " + Number(ScanFacts.DistinctScopes(result))).ConfigureAwait(false);
         await lines.LineAsync("- Not read: " + Resources(result.Skipped.Count) + ", " + Targets(result.UnresolvedTargets.Count))
             .ConfigureAwait(false);
     }

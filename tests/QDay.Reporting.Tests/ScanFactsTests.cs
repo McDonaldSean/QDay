@@ -17,7 +17,7 @@ public class ScanFactsTests
             unresolved: [.. Enumerable.Range(0, unresolved).Select(_ => Unresolved())]) with
         {
             Status = status,
-            Scopes = [.. scopes.Select(s => Outcome(s))],
+            Scopes = [.. scopes.Select((s, i) => Outcome(s, Scope("/s/" + i)))],
         };
 
     [Fact]

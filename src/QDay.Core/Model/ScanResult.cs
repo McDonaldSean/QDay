@@ -26,7 +26,10 @@ public sealed record ScanResult
     /// <summary>Gets the skipped resources, ordered by provider name, resource ID and reason.</summary>
     public required IReadOnlyList<SkippedResource> Skipped { get; init; }
 
-    /// <summary>Gets the per-scope outcomes, ordered by provider name, scope kind, scope ID and analyzer ID.</summary>
+    /// <summary>
+    /// Gets the outcomes, one for each (scope, analyzer) pair, ordered by provider name, scope kind, scope ID and analyzer ID. A scope that several analyzers ran on appears once for each of them,
+    /// so the number of scopes is the number of distinct scopes (provider name, kind and ID), not the length of this list.
+    /// </summary>
     public required IReadOnlyList<ScopeOutcome> Scopes { get; init; }
 
     /// <summary>Gets the targets that could not be resolved, ordered by provider name, kind and ID.</summary>

@@ -35,6 +35,20 @@ public class OutputTests
     }
 
     [Fact]
+    public async Task One_scope_with_two_analyzers_is_one_scope_and_two_scopes_with_two_analyzers_each_are_two()
+    {
+        var one = await ScanAsync(scan => scan.SecondAnalyzerId = "fake.second");
+        var two = await ScanAsync(scan =>
+        {
+            scan.SecondAnalyzerId = "fake.second";
+            scan.Scopes.Add(new ScanScopeBuilder("fake", "vault", "scope-2", "Vault Two").Build());
+        });
+
+        Assert.Equal("Scopes: 1   Findings: 0", one.OutLines[3]);
+        Assert.Equal("Scopes: 2   Findings: 0", two.OutLines[3]);
+    }
+
+    [Fact]
     public async Task A_result_without_assets_says_0_of_0_assets_and_has_nothing_else_to_list()
     {
         var environment = await ScanAsync(_ => { });
