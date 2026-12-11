@@ -36,7 +36,7 @@ migrate first. Judge every change by whether it serves that.
   the output of a command, too.
 - Never call live Azure from an automated test. Never add recorded responses, tests that replay
   them, or a mock server.
-- Never write to Azure except with the scripts in `eng/sandbox`.
+- Never create, change or delete anything in Azure unless Sean asks for it in the conversation.
 - Never push. Never run `dotnet publish` or `dotnet pack`.
 - Never state or imply affiliation with, or endorsement by, Microsoft or Amazon.
 - Never silence the build: no `NoWarn` entries, pragmas or severity downgrades. Fix the finding
@@ -63,18 +63,20 @@ These do not change without asking Sean.
   login by default.
 - Every dependency-injection configuration callback has an overload that also receives
   `IServiceProvider`, so a host can resolve a `TokenCredential` or other services there.
-- Live validation is a separate, manual step against the sandbox (see "Live validation
-  sandbox"). It is never part of the automated tests.
+- Live validation is a separate, manual step against test resources in a real subscription
+  (see "Live validation"). It is never part of the automated tests.
 
-## Live validation sandbox
+## Live validation
 
-- The sandbox is created and removed only with the scripts in `eng/sandbox`, inside a resource
-  group tagged `purpose=qday-sandbox`. Nothing else writes to Azure: the scanner and the tests
-  never do.
-- Cheapest SKUs only. Ask before creating anything billed by the hour or with a fixed fee (App
-  Service plans, Application Gateways and similar).
-- Remove the sandbox when a validation session is finished. Remove only what carries the
-  sandbox tag.
+- A live check runs the sample or `qday scan` against the test resources in Sean's
+  subscription. It only reads.
+- The test resources exist already and carry the tag `purpose=qday-sandbox`. Nothing in this
+  repository creates or removes them, and the scanner and the tests never write to Azure. Do
+  not create, change or delete anything in Azure unless Sean asks for it in the conversation.
+- When he asks for more test resources: cheapest SKUs only, the same tag, and ask before
+  creating anything billed by the hour or with a fixed fee (App Service plans, Application
+  Gateways and similar). When he asks to remove test resources: remove only what carries the
+  tag.
 - Anything saved from a live run stays out of the repository. A `recordings/` folder is
   git-ignored at any depth.
 

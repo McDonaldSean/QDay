@@ -42,7 +42,6 @@ warning fails the build. There is no CI yet: these four commands are the check.
 | `src/QDay.Cli` | The `qday` command (System.CommandLine, Native AOT). |
 | `samples/` | Small runnable programs that show the library API, described in `samples/README.md`. |
 | `tests/` | One xUnit v3 project per source project. |
-| `eng/sandbox` | Scripts that create and remove the Azure validation sandbox. |
 | `docs/` | User-facing documentation, including `docs/scoring.md`. |
 
 ## Rules of the project
@@ -110,9 +109,9 @@ The build enforces most of these, so a mistake shows up as a build error.
 ## Checking against real Azure
 
 Checking the scanner against real Azure is a separate, manual step, and it is optional for
-most changes. The scripts in `eng/sandbox` create a small, cheap set of resources for it and
-remove it again: see [eng/sandbox/README.md](eng/sandbox/README.md). Anything saved from such a
-run stays out of the repository.
+most changes. Run the sample or `qday scan` against a subscription of your own that holds a Key
+Vault with test certificates and keys. QDay only reads, so the run changes nothing there.
+Anything saved from such a run stays out of the repository.
 
 ## Commits
 
