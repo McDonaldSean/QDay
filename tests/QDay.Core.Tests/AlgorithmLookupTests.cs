@@ -219,4 +219,23 @@ public class AlgorithmLookupTests
 
         Assert.Null(AlgorithmCatalog.Aes(256).Oid);
     }
+
+    [Fact]
+    public void Unknown_keeps_the_trimmed_name_and_has_no_oid_and_is_never_safe()
+    {
+        var algorithm = AlgorithmCatalog.Unknown("  oct-HSM ");
+
+        Assert.Equal("oct-HSM", algorithm.Name);
+        Assert.Null(algorithm.Oid);
+        Assert.Equal(AlgorithmFamily.Unknown, algorithm.Family);
+        Assert.Equal(QuantumSafety.Unknown, algorithm.Safety);
+        Assert.False(string.IsNullOrWhiteSpace(algorithm.SafetyReason));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Unknown_refuses_a_name_without_text(string? name) =>
+        Assert.ThrowsAny<ArgumentException>(() => AlgorithmCatalog.Unknown(name!));
 }

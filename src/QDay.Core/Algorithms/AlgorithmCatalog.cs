@@ -81,6 +81,16 @@ public static class AlgorithmCatalog
             : AlgorithmTables.Unknown(key);
     }
 
+    /// <summary>Creates an algorithm that QDay does not recognise and that is known only by a name, not by an object identifier. It is never safe.</summary>
+    /// <param name="name">The name; leading and trailing white space is removed.</param>
+    /// <returns>An algorithm of family <see cref="AlgorithmFamily.Unknown"/> and safety <see cref="QuantumSafety.Unknown"/>, with no <see cref="CryptoAlgorithm.Oid"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is null, empty or white space.</exception>
+    public static CryptoAlgorithm Unknown(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return new CryptoAlgorithm(name.Trim(), AlgorithmFamily.Unknown, QuantumSafety.Unknown, AlgorithmTables.UnrecognisedReason, null, null, null, null);
+    }
+
     /// <summary>Looks an algorithm up by name, ignoring case.</summary>
     /// <param name="name">A canonical name that needs no size (<c>ML-DSA-65</c>, <c>EC-P-256</c>, <c>SHA256withRSA</c>, ...), an alias (<c>ECDSA</c>, <c>DHE</c>, <c>3DES</c>, ...) or a TLS hybrid group.</param>
     /// <param name="algorithm">The algorithm when found; otherwise <see langword="null"/>.</param>

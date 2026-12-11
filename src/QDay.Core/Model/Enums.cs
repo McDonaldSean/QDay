@@ -28,7 +28,7 @@ public enum AlgorithmRole
     /// <summary>The asset's own public key.</summary>
     PublicKey = 1,
 
-    /// <summary>The signature its issuer put on the asset.</summary>
+    /// <summary>A signature: the one an issuer put on a certificate, or, for a key, that the key may be used to sign.</summary>
     Signature = 2,
 
     /// <summary>Key exchange or key agreement.</summary>

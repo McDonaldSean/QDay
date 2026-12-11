@@ -3,7 +3,10 @@
 
 namespace QDay.Core.Algorithms;
 
-/// <summary>How well an algorithm holds up against a cryptographically relevant quantum computer.</summary>
+/// <summary>
+/// How well an algorithm holds up against a cryptographically relevant quantum computer.
+/// The numbers identify the classes and are not an order. From worst to best the classes are Vulnerable, Unknown, Weakened, Transitional, Safe.
+/// </summary>
 public enum QuantumSafety
 {
     /// <summary>The algorithm is not recognised and needs a human to look at it.</summary>

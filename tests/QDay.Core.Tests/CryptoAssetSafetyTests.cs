@@ -307,14 +307,12 @@ public class CryptoAssetSafetyTests
     }
 
     [Fact]
-    public void A_certificate_with_a_weakened_algorithm_has_no_finding_but_is_not_quantum_safe()
+    public void A_certificate_with_a_weakened_algorithm_has_a_generic_finding_and_is_not_quantum_safe()
     {
-        // Pins what the code does today. The evaluator looks for a Vulnerable, Unknown or Transitional key or signature in a certificate and, when it finds
-        // none, returns nothing: a Weakened one is not looked at. The verdict does look at it. The two differ only for an asset that no OID table can
-        // produce (see the test above), so this asset is built by hand. The verdict is the safe side: it never calls such a certificate safe.
+        // No certificate rule covers a Weakened key or signature, so the generic rule gives the finding. The verdict never calls such a certificate safe.
         var asset = Certificate(QuantumSafety.Weakened, QuantumSafety.Safe);
 
-        Assert.Empty(new FindingEvaluator().Evaluate(asset));
+        Assert.Equal("QDAY2002", Assert.Single(new FindingEvaluator().Evaluate(asset)).RuleId);
         Assert.Equal(QuantumSafety.Weakened, asset.Safety);
         Assert.False(asset.IsQuantumSafe);
     }

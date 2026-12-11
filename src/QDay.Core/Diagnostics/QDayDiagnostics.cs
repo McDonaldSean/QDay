@@ -27,12 +27,12 @@ public static class QDayDiagnostics
     private static readonly Counter<long> ThrottledCounter = Meter.CreateCounter<long>("qday.requests.throttled", description: "Requests the service throttled.");
     private static readonly Counter<long> ForbiddenCounter = Meter.CreateCounter<long>("qday.requests.forbidden", description: "Requests the service refused for lack of permission.");
 
-    /// <summary>Counts one request that the service throttled.</summary>
+    /// <summary>Counts one request that the service throttled. A provider calls it for each such answer of its service.</summary>
     /// <param name="providerName">The name of the provider that made the request.</param>
     public static void RecordThrottledRequest(string providerName) =>
         ThrottledCounter.Add(1, new KeyValuePair<string, object?>("qday.provider", providerName));
 
-    /// <summary>Counts one request that the service refused for lack of permission.</summary>
+    /// <summary>Counts one request that the service refused for lack of permission. A provider calls it for each such answer of its service.</summary>
     /// <param name="providerName">The name of the provider that made the request.</param>
     public static void RecordForbiddenRequest(string providerName) =>
         ForbiddenCounter.Add(1, new KeyValuePair<string, object?>("qday.provider", providerName));
