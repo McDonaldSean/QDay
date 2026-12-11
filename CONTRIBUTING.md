@@ -122,3 +122,16 @@ Anything saved from such a run stays out of the repository.
   `README.md`, `docs/scoring.md`, `samples/README.md` and the help text of the command.
 - `README.md` is also the README of the NuGet packages. On nuget.org a relative link has no
   target, so its links are absolute and are defined at the end of the file.
+
+## Versions
+
+The version of the next release is written by hand in [`version.json`](version.json), and
+Nerdbank.GitVersioning reads it during the build. Each release needs a new version, because
+nuget.org accepts a version only once.
+
+- A package built from `main`, or from a tag such as `v0.1.0-preview.1`, has the version
+  `0.1.0-preview.1`. Built from anything else, it has the commit added to it:
+  `0.1.0-preview.1.g1a2b3c4d5e`.
+- The file gives the version with four numbers, `0.1.0.0-preview.1`. With three, a count of
+  commits goes into the version that `qday --version` and the reports show, and it no longer
+  matches the version of the packages.
