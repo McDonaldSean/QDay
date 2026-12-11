@@ -482,6 +482,6 @@ $RECYCLE.BIN/
 *.swp
 results/
 
-# QDay sandbox: local state and raw recorded responses from real subscriptions
+# Local state and raw recorded responses from real subscriptions: never committed
 eng/sandbox/.sandbox.local.json
 recordings/
