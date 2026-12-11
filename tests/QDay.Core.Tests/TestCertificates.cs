@@ -97,12 +97,15 @@ internal sealed class TestCertificate : IDisposable
         AddExtensions(request, options);
 
         var signer = SharedSigner.Value;
-        return request.Create(
-            signer.SubjectName,
-            signer.Generator,
-            options.NotBefore,
-            options.NotAfter,
-            options.SerialNumber);
+        lock (SignerGate)
+        {
+            return request.Create(
+                signer.SubjectName,
+                signer.Generator,
+                options.NotBefore,
+                options.NotAfter,
+                options.SerialNumber);
+        }
     }
 
     /// <summary>
@@ -127,6 +130,10 @@ internal sealed class TestCertificate : IDisposable
         Certificate.Dispose();
         _key?.Dispose();
     }
+
+    // One key object is not safe for two threads at once, and test classes run in parallel. Without this, two first uses could each
+    // create the key, and one thread then disposed the key the other was signing with: an ObjectDisposedException in an unrelated test.
+    private static readonly Lock SignerGate = new();
 
     private static readonly Lazy<(X500DistinguishedName SubjectName, X509SignatureGenerator Generator)> SharedSigner = new(() =>
     {
