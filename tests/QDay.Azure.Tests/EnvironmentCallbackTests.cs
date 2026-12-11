@@ -142,7 +142,7 @@ public class EnvironmentCallbackTests
     }
 
     [Fact]
-    public void The_certificate_options_and_the_key_options_are_not_checked_for_an_environment()
+    public void The_callback_sees_the_options_of_each_client_once()
     {
         var seen = new List<Type>();
         var options = new AzureScanOptions
@@ -153,6 +153,9 @@ public class EnvironmentCallbackTests
 
         _ = new AzureKeyVaultScanner(options);
 
-        Assert.Equal([typeof(ArmClientOptions), typeof(CertificateClientOptions), typeof(KeyClientOptions)], seen);
+        // Each kind of client once, in whatever order the clients are built.
+        Assert.Equal(
+            [nameof(ArmClientOptions), nameof(CertificateClientOptions), nameof(KeyClientOptions)],
+            seen.Select(type => type.Name).Order(StringComparer.Ordinal));
     }
 }

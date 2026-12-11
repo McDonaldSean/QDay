@@ -59,6 +59,32 @@ public class EnvironmentSettingsTests
         Assert.Throws<ArgumentException>(() => AzureSettings.Create(options));
     }
 
+    // The credential does not show what it was created with, so the options are looked at where they are built.
+    [Theory]
+    [InlineData(TestEnvironments.Public, "https://login.microsoftonline.com/")]
+    [InlineData(TestEnvironments.UsGovernment, "https://login.microsoftonline.us/")]
+    [InlineData(TestEnvironments.China, "https://login.chinacloudapi.cn/")]
+    public void The_default_credential_signs_in_at_the_authority_of_its_environment_and_in_the_tenant_that_was_given(string environment, string authority)
+    {
+        const string Tenant = "00000000-0000-0000-0000-000000000002";
+
+        var withTenant = AzureSettings.CreateDefaultCredentialOptions(TestEnvironments.Resolved(environment), Tenant, "options");
+        var withoutTenant = AzureSettings.CreateDefaultCredentialOptions(TestEnvironments.Resolved(environment), null, "options");
+
+        Assert.Equal(new Uri(authority), withTenant.AuthorityHost);
+        Assert.Equal(Tenant, withTenant.TenantId);
+        Assert.Equal(new Uri(authority), withoutTenant.AuthorityHost);
+        Assert.Null(withoutTenant.TenantId);
+    }
+
+    [Fact]
+    public void The_default_credential_is_not_built_for_an_environment_whose_authority_is_not_known()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => AzureSettings.CreateDefaultCredentialOptions(TestEnvironments.CustomResolved, null, "options"));
+
+        Assert.Equal("options", exception.ParamName);
+    }
+
     [Theory]
     [InlineData(TestEnvironments.Public)]
     [InlineData(TestEnvironments.UsGovernment)]
