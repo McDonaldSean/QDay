@@ -129,6 +129,39 @@ Confidentiality without that evidence would overstate the risk. Later phases wil
 protocol data and refine this. Until then, a certificate whose key is also used for
 encryption may deserve more urgency than its score suggests.
 
+## Key Vault keys
+
+A key in a Key Vault is scored by what it is allowed to do, which the vault reports as the key's
+operations. QDay reads the public part of the key only, never a private key.
+
+A key has one use, the most exposed one of what it may do, because one key is one thing to migrate and
+is listed once:
+
+- A key that may wrap or unwrap keys (`wrapKey`, `unwrapKey`) is a key-wrap use. Confidentiality
+  exposure.
+- Otherwise a key that may encrypt or decrypt is an encryption use. Confidentiality exposure.
+- Otherwise a key that may sign or verify is a signature use. Authentication exposure.
+- A key whose operations include none of these has one use with an unknown role, which is
+  Authentication exposure.
+
+A key that may both wrap and sign is scored for wrapping, because data that is wrapped today can be
+recorded now and decrypted later, and that outweighs a forged signature. Every permitted operation
+stays in the property `azure.keyVault.operations`, so the inventory loses nothing.
+
+The algorithm is the one of the key: RSA with the size of its modulus, or the elliptic curve of the
+key (P-256, P-384, P-521 and P-256K, which QDay names EC-secp256k1). All of them are Vulnerable. A
+key type that QDay does not recognise, or an RSA key without a modulus or an elliptic-curve key
+without a curve, is Unknown and is never called safe (QDAY2003). The findings are the generic ones,
+QDAY2001 to QDAY2004, so a key has at most one finding. A disabled key is scored like any other: what was
+wrapped or signed with it earlier is still at risk.
+
+With the default weights a vulnerable key that wraps or encrypts scores 70 (High) and a vulnerable
+key that only signs scores 50 (Medium). A key has none of the certificate factors.
+
+A Key Vault creates a key for each certificate, and that key is the key of the certificate. QDay
+does not report it a second time: it is counted as "keys that back a certificate" and the
+certificate carries it.
+
 ## Worked examples
 
 **A root certificate authority with an RSA-2048 key, valid until 2040 and not yet expired.**

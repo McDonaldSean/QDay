@@ -59,6 +59,10 @@ public class AzureKeyVaultScannerArgumentTests
             () => _ = publicScanner.GetVulnerableCertificatesAsync(new Uri("https://kv-qday-main.vault.contoso.example/"), cancellationToken: TestContext.Current.CancellationToken),
             () => _ = publicScanner.GetCertificatesAsync(AzureKeyVault.FromUri(new Uri("https://kv-qday-main.vault.contoso.example/")), TestContext.Current.CancellationToken),
             () => _ = publicScanner.GetCertificatesAsync(new Uri("https://kv-qday-main.vault.contoso.example/"), TestContext.Current.CancellationToken),
+            () => _ = custom.GetKeysAsync(new Uri("https://kv-qday-main.vault.azure.net/"), TestContext.Current.CancellationToken),
+            () => _ = custom.GetKeysAsync(AzureKeyVault.FromUri(new Uri("https://kv-qday-main.vault.azure.net/")), TestContext.Current.CancellationToken),
+            () => _ = publicScanner.GetKeysAsync(new Uri("https://kv-qday-main.vault.contoso.example/"), TestContext.Current.CancellationToken),
+            () => _ = publicScanner.GetKeysAsync(new Uri("https://kv-qday-main.vault.azure.cn/"), TestContext.Current.CancellationToken),
         };
 
         foreach (var call in calls)

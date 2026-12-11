@@ -9,6 +9,7 @@ using Azure.Core;
 using Azure.Core.Pipeline;
 using Azure.ResourceManager;
 using Azure.Security.KeyVault.Certificates;
+using Azure.Security.KeyVault.Keys;
 
 using QDay.Azure.Internal;
 using QDay.Core.Diagnostics;
@@ -38,12 +39,16 @@ public class AzureClientFactoryTests
 
         _ = CreateFactory(harness, (kind, options) => seen.Add((kind, options)), ArmEnvironment.AzureGovernment);
 
-        Assert.Equal([AzureClientKind.ResourceManager, AzureClientKind.KeyVaultCertificates], seen.Select(s => s.Kind));
+        Assert.Equal([AzureClientKind.ResourceManager, AzureClientKind.KeyVaultCertificates, AzureClientKind.KeyVaultKeys], seen.Select(s => s.Kind));
         var arm = Assert.IsType<ArmClientOptions>(seen[0].Options);
         Assert.Equal(ArmEnvironment.AzureGovernment, arm.Environment);
         var certificates = Assert.IsType<CertificateClientOptions>(seen[1].Options);
         Assert.Equal(CertificateClientOptions.ServiceVersion.V2026_04_01, certificates.Version);
         Assert.False(certificates.DisableChallengeResourceVerification);
+        var keys = Assert.IsType<KeyClientOptions>(seen[2].Options);
+        Assert.Equal(KeyClientOptions.ServiceVersion.V2026_04_01, keys.Version);
+        Assert.False(keys.DisableChallengeResourceVerification);
+        Assert.NotSame(certificates, keys);
     }
 
     [Fact]
@@ -65,6 +70,9 @@ public class AzureClientFactoryTests
     [InlineData(AzureClientKind.KeyVaultCertificates, "Authorization")]
     [InlineData(AzureClientKind.KeyVaultCertificates, "AUTHORIZATION")]
     [InlineData(AzureClientKind.KeyVaultCertificates, "*")]
+    [InlineData(AzureClientKind.KeyVaultKeys, "Authorization")]
+    [InlineData(AzureClientKind.KeyVaultKeys, "AUTHORIZATION")]
+    [InlineData(AzureClientKind.KeyVaultKeys, "*")]
     public void Logging_the_authorization_header_is_refused(AzureClientKind kindToBreak, string headerName)
     {
         using var harness = new AzureTestHarness();
@@ -103,6 +111,24 @@ public class AzureClientFactoryTests
                 if (options is CertificateClientOptions certificates)
                 {
                     certificates.DisableChallengeResourceVerification = true;
+                }
+            }));
+
+        Assert.Contains("DisableChallengeResourceVerification", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Turning_off_the_challenge_resource_verification_of_the_key_client_is_refused()
+    {
+        using var harness = new AzureTestHarness();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateFactory(
+            harness,
+            (_, options) =>
+            {
+                if (options is KeyClientOptions keys)
+                {
+                    keys.DisableChallengeResourceVerification = true;
                 }
             }));
 

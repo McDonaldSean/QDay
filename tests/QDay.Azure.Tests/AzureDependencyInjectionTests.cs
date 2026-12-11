@@ -44,8 +44,7 @@ public class AzureDependencyInjectionTests
         Assert.Same(builder, returned);
         var provider = Single(services);
         Assert.Equal(("azure", "azure"), (provider.Id, provider.Name));
-        var analyzer = Assert.Single(provider.Analyzers);
-        Assert.Equal("azure.keyvault.certificates", analyzer.Descriptor.Id);
+        Assert.Equal(["azure.keyvault.certificates", "azure.keyvault.keys"], provider.Analyzers.Select(analyzer => analyzer.Descriptor.Id));
     }
 
     [Fact]
@@ -179,9 +178,9 @@ public class AzureDependencyInjectionTests
         Assert.Empty(harness.Credential.Requests);
     }
 
-    // 11.3, in this order.
+    // 11.3, in this order, and then the key analyzer after the certificate analyzer.
     [Fact]
-    public void The_permissions_are_the_four_rows_of_section_11_3_in_that_order()
+    public void The_permissions_are_the_two_rows_of_the_provider_and_the_two_rows_of_each_analyzer_in_that_order()
     {
         var builder = NewBuilder(out var services);
         builder.AddAzure();
@@ -189,7 +188,7 @@ public class AzureDependencyInjectionTests
 
         var rows = provider.DescribePermissions();
 
-        Assert.Equal(4, rows.Count);
+        Assert.Equal(6, rows.Count);
         Assert.All(rows, row => Assert.Equal("azure", row.ProviderId));
         Assert.Equal(
             [
@@ -197,12 +196,14 @@ public class AzureDependencyInjectionTests
                 ((string?)null, "Microsoft.Management/managementGroups/read", PermissionPlane.Management, "each management group named as a target", "Reader", (string?)null),
                 ("azure.keyvault.certificates", "Microsoft.KeyVault/vaults/read", PermissionPlane.Management, "each subscription in scope", "Reader", (string?)null),
                 ("azure.keyvault.certificates", "Microsoft.KeyVault/vaults/certificates/read", PermissionPlane.Data, "each Key Vault in scope", "Key Vault Reader", "Vault access policy with the certificate permissions Get and List"),
+                ("azure.keyvault.keys", "Microsoft.KeyVault/vaults/read", PermissionPlane.Management, "each subscription in scope", "Reader", (string?)null),
+                ("azure.keyvault.keys", "Microsoft.KeyVault/vaults/keys/read", PermissionPlane.Data, "each Key Vault in scope", "Key Vault Reader", "Vault access policy with the key permissions Get and List"),
             ],
             rows.Select(row => (row.AnalyzerId, row.Action, row.Plane, row.Scope, row.SuggestedRole, row.Alternative)));
     }
 
     [Fact]
-    public void The_last_two_permissions_are_the_permissions_of_the_analyzer_descriptor()
+    public void The_last_four_permissions_are_the_permissions_of_the_analyzer_descriptors_in_analyzer_order()
     {
         var builder = NewBuilder(out var services);
         builder.AddAzure();
@@ -210,7 +211,7 @@ public class AzureDependencyInjectionTests
 
         var rows = provider.DescribePermissions();
 
-        Assert.Equal(Assert.Single(provider.Analyzers).Descriptor.Permissions, rows.Skip(2));
+        Assert.Equal(provider.Analyzers.SelectMany(analyzer => analyzer.Descriptor.Permissions), rows.Skip(2));
     }
 
     // B4: a real container. The tests above inspect descriptors and call the factories with a service provider of their own; these build a ServiceCollection, a real
@@ -238,9 +239,11 @@ public class AzureDependencyInjectionTests
         var engine = container.GetRequiredService<ScanEngine>();
         var result = await engine.RunAsync(null, TestContext.Current.CancellationToken);
 
-        var outcome = Assert.Single(result.Scopes);
-        Assert.Equal(("azure-container", "subscription", "azure.keyvault.certificates"), (outcome.Scope.ProviderName, outcome.Scope.Kind, outcome.AnalyzerId));
-        Assert.Equal(12, result.Assets.Count);
+        Assert.Equal(2, result.Scopes.Count);
+        Assert.Equal(
+            [("azure-container", "subscription", "azure.keyvault.certificates"), ("azure-container", "subscription", "azure.keyvault.keys")],
+            result.Scopes.Select(outcome => (outcome.Scope.ProviderName, outcome.Scope.Kind, outcome.AnalyzerId)));
+        Assert.Equal(19, result.Assets.Count);
         harness.AssertNoUnmatched();
     }
 

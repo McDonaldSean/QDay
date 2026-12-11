@@ -1,0 +1,40 @@
+{
+  "name": "kv-main-keys-get-key-ec-p256-sign",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/keys/key-ec-p256-sign?api-version=2026-04-01",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "key": {
+        "kid": "https://kv-qday-main.vault.azure.net/keys/key-ec-p256-sign/0000000000000000000000000000000e",
+        "kty": "EC",
+        "key_ops": [
+          "sign",
+          "verify"
+        ],
+        "crv": "P-256",
+        "x": "XrJ0T_aMeURm71ewgbzLzfUHe1_WlCRp0Hthp9c-SC0",
+        "y": "9efjqqiwM2KHwZawoBM9_I1a69pt9x0jaC1EP3r6_gw"
+      },
+      "attributes": {
+        "enabled": true,
+        "created": 1796958667,
+        "updated": 1796958667,
+        "recoveryLevel": "Recoverable+Purgeable",
+        "recoverableDays": 90,
+        "exportable": false,
+        "hsmPlatform": "0"
+      },
+      "tags": {
+        "purpose": "qday-sandbox",
+        "createdBy": "qday-sandbox-script"
+      }
+    }
+  }
+}

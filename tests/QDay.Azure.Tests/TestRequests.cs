@@ -32,7 +32,7 @@ internal static class TestRequests
         return request;
     }
 
-    /// <summary>Reads the method and URL a fixture recorded.</summary>
+    /// <summary>Reads the method and URL a fixture recorded, in the form that the SDK sends (see <see cref="AsSent(string)"/>).</summary>
     /// <param name="fixtureName">The fixture name.</param>
     /// <returns>The method and the URL.</returns>
     public static (string Method, string Url) OfFixture(string fixtureName)
@@ -40,7 +40,21 @@ internal static class TestRequests
         var text = AzureFixtures.All().Single(f => f.Name == fixtureName).Text;
         using var document = JsonDocument.Parse(text);
         var request = document.RootElement.GetProperty("request");
-        return (request.GetProperty("method").GetString()!, request.GetProperty("url").GetString()!);
+        return (request.GetProperty("method").GetString()!, AsSent(request.GetProperty("url").GetString()!));
+    }
+
+    /// <summary>
+    /// Returns the URL in the form that the SDK sends. The key client asks for one key as <c>/keys/{name}/</c>, with a trailing slash (an empty version), where the fixtures were recorded as
+    /// <c>/keys/{name}</c>; every other URL is returned as it is. The list of keys needs no change: the guard allows <c>/keys</c>, which is what a paging link says, and <c>/keys/</c>, which the first request says.
+    /// </summary>
+    /// <param name="url">The URL of a fixture.</param>
+    /// <returns>The URL as the SDK sends it.</returns>
+    public static string AsSent(string url)
+    {
+        var uri = new Uri(url);
+        var path = uri.AbsolutePath;
+        var query = url.IndexOf('?', StringComparison.Ordinal);
+        return path.StartsWith("/keys/", StringComparison.Ordinal) && !path.EndsWith('/') && query > 0 ? url.Insert(query, "/") : url;
     }
 
     private sealed class NeverHandler : HttpMessageHandler

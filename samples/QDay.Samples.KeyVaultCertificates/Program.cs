@@ -1,10 +1,11 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-// Lists the Key Vaults of an Azure subscription and reads every certificate in them. For each vault it says how many
-// certificates it read and how many are not quantum-safe, and lists those: the verdict, the algorithm that a quantum
-// computer breaks, and which to migrate first. It is about post-quantum readiness only: it does not report certificates
-// that are about to expire. It only reads: it never changes a vault, and it never reads a secret or a key.
+// Lists the Key Vaults of an Azure subscription and reads every certificate and every standalone key in them. For each vault it
+// says how many certificates and keys it read and how many are not quantum-safe, and lists those: the verdict, the algorithm that a
+// quantum computer breaks, and which to migrate first. A key that backs a certificate is left out of the keys: it is reported with its
+// certificate. It is about post-quantum readiness only: it does not report certificates that are about to expire. It only reads: it
+// never changes a vault, and it never reads a secret or a private key, only the public part of each certificate and key.
 //
 // Run it from the repository root, after signing in (for example with "az login"):
 //
@@ -12,7 +13,7 @@
 //
 // The subscription is the first argument, else the environment variable AZURE_SUBSCRIPTION_ID, else every
 // subscription the signed-in account can see. The account needs the Reader role on the subscription and a role
-// that can read certificates in each vault (for example Key Vault Reader).
+// that can read certificates and keys in each vault (for example Key Vault Reader).
 
 using System.Globalization;
 
@@ -21,13 +22,15 @@ using Azure.Identity;
 using Azure.ResourceManager;
 
 using QDay.Azure;
+using QDay.Core.Algorithms;
 using QDay.Core.Model;
+using QDay.Core.Scoring;
 
 if (args is ["--help" or "-h", ..])
 {
     Console.WriteLine("Usage: QDay.Samples.KeyVaultCertificates [subscription-id]");
     Console.WriteLine();
-    Console.WriteLine("Lists the Key Vaults of a subscription and the certificates in them that are not quantum-safe.");
+    Console.WriteLine("Lists the Key Vaults of a subscription and the certificates and keys in them that are not quantum-safe.");
     Console.WriteLine("The subscription is the first argument, else AZURE_SUBSCRIPTION_ID, else every subscription you can see.");
     Console.WriteLine("Sign in first, for example with 'az login'. The sample only reads.");
     return 0;
@@ -49,7 +52,10 @@ var vaultsComplete = 0;
 var vaultsPartly = 0;
 var certificatesRead = 0;
 var certificatesNotSafe = 0;
+var keysRead = 0;
+var keysNotSafe = 0;
 string[] header = ["Safety", "Certificate", "Algorithm", "Migrate first"];
+string[] keyHeader = ["Safety", "Key", "Algorithm", "Migrate first"];
 
 try
 {
@@ -92,44 +98,43 @@ try
 
             vaultsSeen++;
             vaultsInSubscription++;
-            vaultsComplete += scan.IsComplete ? 1 : 0;
-            vaultsPartly += !scan.IsComplete && scan.CertificatesExamined > 0 ? 1 : 0;
+
+            // The keys of the same vault: the standalone ones, each with a verdict. The key behind a certificate is not here; the certificate carries it.
+            var keyScan = await scanner.GetKeysAsync(vault, cancellationToken);
+            var keysNotSafeInVault = keyScan.Keys.Where(key => !key.IsQuantumSafe).ToList();
+
+            var complete = scan.IsComplete && keyScan.IsComplete;
+            vaultsComplete += complete ? 1 : 0;
+            vaultsPartly += !complete && scan.CertificatesExamined + keyScan.KeysExamined > 0 ? 1 : 0;
             certificatesRead += scan.CertificatesExamined;
             certificatesNotSafe += notSafe.Count;
+            keysRead += keyScan.KeysExamined;
+            keysNotSafe += keysNotSafeInVault.Count;
 
             Console.WriteLine();
             Console.WriteLine(Text($"  {vault.Name} ({vault.Location})"));
 
+            // What could not be read. A vault that refuses is said once for its certificates and once for its keys.
             foreach (var skipped in scan.Skipped)
             {
-                Console.WriteLine(Text($"    {Describe(skipped)}not read: {skipped.Reason} ({skipped.ErrorCode})"));
+                Console.WriteLine(Text($"    {What(skipped, "certificate")} not read: {skipped.Reason} ({skipped.ErrorCode})"));
+            }
+
+            foreach (var skipped in keyScan.Skipped)
+            {
+                Console.WriteLine(Text($"    {What(skipped, "key")} not read: {skipped.Reason} ({skipped.ErrorCode})"));
             }
 
             Console.WriteLine(Text($"    {scan.CertificatesExamined} certificates read, {notSafe.Count} not quantum-safe"));
 
-            if (notSafe.Count > 0)
-            {
-                var rows = new List<string[]> { header };
-                rows.AddRange(notSafe.Select(certificate =>
-                {
-                    // The algorithm that raised the first finding, else the first algorithm that is as unsafe as the verdict.
-                    var algorithm = certificate.Findings.Count > 0
-                        ? certificate.Findings[0].Algorithm.Algorithm.Name
-                        : certificate.Asset.Algorithms.FirstOrDefault(use => use.Algorithm.Safety == certificate.Safety)?.Algorithm.Name ?? "unknown";
-                    return new[]
-                    {
-                        certificate.Safety.ToString(),
-                        certificate.Asset.Name,
-                        algorithm,
-                        Text($"{certificate.Priority} ({certificate.Score})"),
-                    };
-                }));
+            PrintTable(header, notSafe.Select(certificate => (certificate.Safety, certificate.Asset.Name, certificate.Findings, certificate.Asset.Algorithms, certificate.Priority, certificate.Score)));
 
-                var widths = Enumerable.Range(0, header.Length).Select(column => rows.Max(row => row[column].Length)).ToArray();
-                foreach (var row in rows)
-                {
-                    Console.WriteLine("    " + string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd());
-                }
+            Console.WriteLine(Text($"    {keyScan.KeysExamined} keys read, {keysNotSafeInVault.Count} not quantum-safe"));
+            PrintTable(keyHeader, keysNotSafeInVault.Select(key => (key.Safety, key.Asset.Name, key.Findings, key.Asset.Algorithms, key.Priority, key.Score)));
+
+            if (keyScan.CertificateKeysSkipped > 0)
+            {
+                Console.WriteLine(Text($"    {keyScan.CertificateKeysSkipped} keys back a certificate and are not listed as keys: the certificate carries them"));
             }
         }
 
@@ -142,6 +147,7 @@ try
     Console.WriteLine();
     Console.WriteLine(Text($"{vaultsSeen} vaults seen, {vaultsComplete} read completely, {vaultsPartly} read partly, {vaultsSeen - vaultsComplete - vaultsPartly} not read."));
     Console.WriteLine(Text($"{certificatesRead} certificates read, {certificatesNotSafe} not quantum-safe."));
+    Console.WriteLine(Text($"{keysRead} keys read, {keysNotSafe} not quantum-safe."));
     return 0;
 }
 catch (AuthenticationFailedException exception)
@@ -173,17 +179,39 @@ catch (OperationCanceledException)
 
 static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
-// Says what a skipped entry is about, with a trailing space: nothing for the vault itself, "certificate {name} " for one certificate (its name is what
-// follows /certificates/ in the resource ID), or "a certificate " when no name follows.
-static string Describe(SkippedResource skipped)
+// Prints the rows that are not quantum-safe as a table under the vault, or nothing when there are none.
+static void PrintTable(
+    string[] header,
+    IEnumerable<(QuantumSafety Safety, string Name, IReadOnlyList<Finding> Findings, IReadOnlyList<AlgorithmUse> Algorithms, FindingPriority Priority, int Score)> items)
 {
-    if (skipped.ResourceType != "Microsoft.KeyVault/vaults/certificates")
+    var rows = new List<string[]> { header };
+    rows.AddRange(items.Select(item =>
     {
-        return string.Empty;
+        // The algorithm that raised the first finding, else the first algorithm that is as unsafe as the verdict.
+        var algorithm = item.Findings.Count > 0
+            ? item.Findings[0].Algorithm.Algorithm.Name
+            : item.Algorithms.FirstOrDefault(use => use.Algorithm.Safety == item.Safety)?.Algorithm.Name ?? "unknown";
+        return new[] { item.Safety.ToString(), item.Name, algorithm, Text($"{item.Priority} ({item.Score})") };
+    }));
+
+    if (rows.Count == 1)
+    {
+        return;
     }
 
-    const string Marker = "/certificates/";
-    var at = skipped.ResourceId.LastIndexOf(Marker, StringComparison.Ordinal);
-    var name = at < 0 ? string.Empty : skipped.ResourceId[(at + Marker.Length)..];
-    return name.Length == 0 ? "a certificate " : "certificate " + name + " ";
+    var widths = Enumerable.Range(0, header.Length).Select(column => rows.Max(row => row[column].Length)).ToArray();
+    foreach (var row in rows)
+    {
+        Console.WriteLine("    " + string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd());
+    }
+}
+
+// Says what a skipped entry is about: "certificate {name}" or "key {name}" for one of them (its name is what follows /certificates/ or /keys/ in the
+// resource ID), and "certificates" or "keys" when the entry is about all of them in the vault.
+static string What(SkippedResource skipped, string kind)
+{
+    // One certificate or key has a vault address as its ID (https://{vault}/keys/{name}); the vault itself has its Resource Manager ID or its bare address.
+    var marker = "/" + kind + "s/";
+    var at = skipped.ResourceId.StartsWith("https://", StringComparison.Ordinal) ? skipped.ResourceId.LastIndexOf(marker, StringComparison.Ordinal) : -1;
+    return at < 0 ? kind + "s" : kind + " " + skipped.ResourceId[(at + marker.Length)..];
 }

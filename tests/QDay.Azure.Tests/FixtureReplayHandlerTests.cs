@@ -458,6 +458,53 @@ public class FixtureReplayHandlerTests
         Assert.Empty(handler.Unmatched);
     }
 
+    // The key fixtures: the SDK sends /keys/ for the first page and /keys/{name}/ for one key, and the recordings hold /keys and /keys/{name}.
+    [Theory]
+    [InlineData("https://kv-qday-main.vault.azure.net/keys?api-version=2026-04-01", "kv-main-keys-list")]
+    [InlineData("https://kv-qday-main.vault.azure.net/keys/?api-version=2026-04-01", "kv-main-keys-list")]
+    [InlineData("https://kv-qday-main.vault.azure.net/keys/key-rsa2048-wrap?api-version=2026-04-01", "kv-main-keys-get-key-rsa2048-wrap")]
+    [InlineData("https://kv-qday-main.vault.azure.net/keys/key-rsa2048-wrap/?api-version=2026-04-01", "kv-main-keys-get-key-rsa2048-wrap")]
+    public async Task A_key_request_with_or_without_the_trailing_slash_of_the_sdk_gets_the_recorded_answer(string url, string fixture)
+    {
+        using var handler = new FixtureReplayHandler();
+        using var http = new HttpClient(handler, disposeHandler: false);
+
+        using var response = await http.SendAsync(Get(url), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(fixture, Assert.Single(handler.Requests).Fixture);
+        Assert.Empty(handler.Unmatched);
+    }
+
+    [Theory]
+    [InlineData("https://kv-qday-main.vault.azure.net/keys/key-rsa2048-wrap//?api-version=2026-04-01")]
+    [InlineData("https://kv-qday-main.vault.azure.net/keys/not-recorded/?api-version=2026-04-01")]
+    [InlineData("https://kv-qday-main.vault.azure.net/Keys/?api-version=2026-04-01")]
+    [InlineData("https://kv-qday-main.vault.azure.net/certificates/?api-version=2026-04-01")]
+    public async Task A_key_request_that_the_recordings_do_not_hold_is_not_matched_by_the_slash_bridge(string url)
+    {
+        using var handler = new FixtureReplayHandler();
+        using var http = new HttpClient(handler, disposeHandler: false);
+
+        await Assert.ThrowsAsync<FixtureNotFoundException>(async () => await http.SendAsync(Get(url), TestContext.Current.CancellationToken));
+
+        Assert.Single(handler.Unmatched);
+    }
+
+    [Fact]
+    public async Task The_challenge_of_the_first_request_is_the_one_of_the_client_that_asked()
+    {
+        using var handler = new FixtureReplayHandler();
+        using var http = new HttpClient(handler, disposeHandler: false);
+
+        using var keys = await http.SendAsync(Get("https://kv-qday-main.vault.azure.net/keys/?api-version=2026-04-01", authenticated: false), TestContext.Current.CancellationToken);
+        using var certificates = await http.SendAsync(Get("https://kv-qday-main.vault.azure.net/certificates?api-version=2026-04-01&includePending=false", authenticated: false), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, keys.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, certificates.StatusCode);
+        Assert.Equal(["kv-main-keys-challenge", "kv-main-challenge"], handler.Requests.Select(request => request.Fixture));
+    }
+
     // The Resource Graph queries as the fixtures recorded them, so that these tests do not depend on the product's constants.
     private static class ResourceGraphQueriesText
     {

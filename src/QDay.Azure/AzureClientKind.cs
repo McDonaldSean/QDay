@@ -11,4 +11,7 @@ public enum AzureClientKind
 
     /// <summary>The Key Vault certificate client. Its options are a <c>CertificateClientOptions</c>.</summary>
     KeyVaultCertificates = 1,
+
+    /// <summary>The Key Vault key client. Its options are a <c>KeyClientOptions</c>.</summary>
+    KeyVaultKeys = 2,
 }

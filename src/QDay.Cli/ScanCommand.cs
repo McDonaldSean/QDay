@@ -147,7 +147,7 @@ internal sealed class ScanCommand
     public static Command Create(CliEnvironment environment, LineWriter error)
     {
         var scan = new ScanCommand(environment);
-        var command = new Command("scan", "Scan the certificates in Key Vaults for cryptography that a quantum computer will break, and rank what to migrate first. It only reads. Exit codes: 0 complete, 1 a finding reached --fail-on, 2 incomplete, 3 could not run, 130 cancelled.")
+        var command = new Command("scan", "Scan the certificates and keys in Key Vaults for cryptography that a quantum computer will break, and rank what to migrate first. It only reads. Exit codes: 0 complete, 1 a finding reached --fail-on, 2 incomplete, 3 could not run, 130 cancelled.")
         {
             scan._subscription,
             scan._managementGroup,

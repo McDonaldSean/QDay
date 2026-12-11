@@ -1,0 +1,44 @@
+{
+  "name": "kv-main-keys-get-key-rsa4096-all",
+  "request": {
+    "method": "GET",
+    "url": "https://kv-qday-main.vault.azure.net/keys/key-rsa4096-all?api-version=2026-04-01",
+    "authenticated": true
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "key": {
+        "kid": "https://kv-qday-main.vault.azure.net/keys/key-rsa4096-all/00000000000000000000000000000014",
+        "kty": "RSA",
+        "key_ops": [
+          "encrypt",
+          "decrypt",
+          "sign",
+          "verify",
+          "wrapKey",
+          "unwrapKey"
+        ],
+        "n": "2HCfTbVZORllHPfSUZe_N6UbUzv6DXYwq2e19a857OdVzJFg_h3QZgKtY-ENNY3bVuUyD8hednqVr4OppCoHHfAPk_6hs2bLpDjyQiLDjGEj5MYzJ7I-AE6Vp0_MCFtJJ13cabBshxCUdgcA9j6ZvcIy4b0SQZwuPWMC1jbOCXY6g9K8ABU6wuKu2sNyHyxaZ0-Ki9DOObCGrn1HEZ5wpWvE3jnMd38XWKaRtwQREbfwN_2K-1NJ8dXCU4PaTderd472fmYrKLU_9xEMjmd3KjB_8bazsW8_CStMAD-VhHnl72BhBnUpFumIy6ugfunRW7Xaz-WdCUfdcO1SWz5PKiQMAwWQvvUJV1DnsniiO0YHO7Ski_yDnLOmwf6h_tanA6z5Tx0m6eN7g6EELTij-52PzoHh3NglMWHU2roD2-G1XjFwfrwDV5aVWUiLFCrjxetnvE164YdrUGur_KqsVXZm0Da7R44LLJ8-qELsi2ayCs1dtQEZTEPBezhgFxI3q_G0407XSMmesOhL2iKOaj9Jjz1ACipBdPJ1G5i_J3JJWIaL9mztFWSMsrngKlaZUR-W6emP-3wGkyFgseM0W-h-Ie7kCYfRCAHnnR1LN5sNUVh6dOxNHxpCogVzBFdI77Ka5TRWMpvJmoDjZ4rs8XfIiZ6J0u6Li_kBmZnuMtU",
+        "e": "AQAB"
+      },
+      "attributes": {
+        "enabled": true,
+        "key_size": 4096,
+        "created": 1796958663,
+        "updated": 1796958663,
+        "recoveryLevel": "Recoverable+Purgeable",
+        "recoverableDays": 90,
+        "exportable": false,
+        "hsmPlatform": "0"
+      },
+      "tags": {
+        "purpose": "qday-sandbox",
+        "createdBy": "qday-sandbox-script"
+      }
+    }
+  }
+}

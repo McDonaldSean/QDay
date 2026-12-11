@@ -15,15 +15,16 @@ using QDay.Core.Scoring;
 namespace QDay.Azure;
 
 /// <summary>
-/// Lists the Key Vaults of a subscription and reads the certificates of a vault, for a program that wants to walk the vaults itself.
+/// Lists the Key Vaults of a subscription and reads the certificates and the keys of a vault, for a program that wants to walk the vaults itself.
 /// A vault can be read in two ways: <c>GetCertificatesAsync</c> returns every certificate that was read, each with its verdict (<see cref="ScannedCertificate.IsQuantumSafe"/>)
 /// and its findings, and <c>GetVulnerableCertificatesAsync</c> is the shortcut for only the certificates that have a finding. You name the scope (the subscription); QDay finds what it inspects (the vaults) and inspects it. A program that already has a vault URI,
-/// from the Azure SDK, from configuration or from infrastructure code, skips the listing and passes the URI.
+/// from the Azure SDK, from configuration or from infrastructure code, skips the listing and passes the URI. <c>GetKeysAsync</c> does the same for the keys of a vault (RSA and elliptic-curve keys that wrap data or sign),
+/// and leaves out the key that backs each certificate, which the certificate carries.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The scanner only reads. It builds its own clients, so that every request goes through the read-only guard, and it never accepts a client from
-/// the caller. It reads the public part of each certificate and never a secret or a key. Listing subscriptions is left to the Azure SDK
+/// the caller. It reads the public part of each certificate and of each key and never a secret or a private key. Listing subscriptions is left to the Azure SDK
 /// (<c>ArmClient.GetSubscriptions()</c>), where QDay would add nothing.
 /// </para>
 /// <para>
@@ -40,6 +41,7 @@ public sealed class AzureKeyVaultScanner
     private readonly TenantCache _tenants;
     private readonly ResourceGraphClient _graph;
     private readonly KeyVaultCertificateReader _reader;
+    private readonly KeyVaultKeyReader _keyReader;
     private readonly FindingEvaluator _evaluator;
     private readonly ILogger _logger;
 
@@ -64,6 +66,7 @@ public sealed class AzureKeyVaultScanner
         _tenants = new TenantCache(_clients.ArmClient);
         _graph = new ResourceGraphClient(_tenants, _settings.ResourceGraphPageSize);
         _reader = new KeyVaultCertificateReader(_clients);
+        _keyReader = new KeyVaultKeyReader(_clients);
         _evaluator = evaluator ?? new FindingEvaluator();
         _logger = loggerFactory?.CreateLogger("QDay.Azure.KeyVaultScanner") ?? NullLogger.Instance;
     }
@@ -199,6 +202,51 @@ public sealed class AzureKeyVaultScanner
     public Task<KeyVaultCertificateScan> GetCertificatesAsync(Uri vaultUri, CancellationToken cancellationToken = default) =>
         GetCertificatesAsync(AzureKeyVault.FromUri(vaultUri), cancellationToken);
 
+    /// <summary>
+    /// Is each key of this vault safe against a quantum computer? Reads the keys of a vault, scores them and returns every key that was read, each with its verdict (<see cref="ScannedKey.IsQuantumSafe"/> and
+    /// <see cref="ScannedKey.Safety"/>) and its findings (at most one: a key is one thing to migrate). A key that is quantum-safe is in the list, with no finding. A key that backs a Key Vault certificate is not read and is not in the list: the certificate carries it,
+    /// and <see cref="KeyVaultKeyScan.CertificateKeysSkipped"/> counts it.
+    /// </summary>
+    /// <param name="vault">The vault, from <see cref="GetKeyVaultsAsync"/> or <see cref="AzureKeyVault.FromUri"/>.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    /// <returns>
+    /// What was read. See <see cref="KeyVaultKeyScan"/>. <see cref="KeyVaultKeyScan.Keys"/> holds every key that was read, highest score first, then by name (ordinal), so that the keys that are not quantum-safe come first, in the
+    /// order to migrate, and a key without a finding comes last. <see cref="KeyVaultKeyScan.KeysExamined"/> equals the number of keys in that list.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="vault"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The vault URI is not a Key Vault URI of the environment of this scanner.</exception>
+    /// <exception cref="InvalidOperationException">The client options that the <see cref="AzureScanOptions.ConfigureClientOptions"/> callback received were changed afterwards to a state that is not allowed (for example the <c>Authorization</c> header is now logged).</exception>
+    /// <remarks>
+    /// <para>
+    /// The vault is read as <see cref="GetCertificatesAsync(AzureKeyVault, CancellationToken)"/> reads it, with the same handling of failures, skipped entries, cancellation and the read-only guard (see the remarks of
+    /// <see cref="GetVulnerableCertificatesAsync(AzureKeyVault, FindingPriority, CancellationToken)"/>): a failure of the service, the network or the credential does not throw, it is in <see cref="KeyVaultKeyScan.Skipped"/> and
+    /// <see cref="KeyVaultKeyScan.IsComplete"/> is <see langword="false"/>. The skipped entry of a vault whose keys could not be listed has the type <c>Microsoft.KeyVault/vaults/keys</c> and the resource ID of the vault; a key that could not be read is a skipped entry
+    /// of its own, and the rest of the vault is still read. The only requests are the list of the keys and the read of each standalone key (the current version). The vault needs the data-plane permission to list and get keys.
+    /// </para>
+    /// <para>
+    /// The verdict comes from the algorithm of the key (RSA and elliptic-curve keys are broken by a quantum computer; a key type that QDay does not recognise is never called safe), and the finding from the most exposed thing the key may be used for:
+    /// a key that wraps or encrypts is confidentiality exposure, a key that only signs is authentication. A key that may wrap and may also sign is scored for wrapping. See <c>docs/scoring.md</c>.
+    /// </para>
+    /// </remarks>
+    public Task<KeyVaultKeyScan> GetKeysAsync(AzureKeyVault vault, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(vault);
+        return ReadKeysAsync(vault, HostOf(vault), cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads the keys of the vault with this URI and returns every key that was read. It is exactly <see cref="GetKeysAsync(AzureKeyVault, CancellationToken)"/> of <see cref="AzureKeyVault.FromUri"/>, and sends no request to Resource Manager.
+    /// </summary>
+    /// <param name="vaultUri">The vault URI, for example <c>https://{name}.vault.azure.net</c>.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    /// <returns>What was read. A failure of the service, the network or the credential is in <see cref="KeyVaultKeyScan.Skipped"/>, not an exception.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="vaultUri"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="vaultUri"/> is not a Key Vault URI of the environment of this scanner.</exception>
+    /// <exception cref="InvalidOperationException">The client options that the <see cref="AzureScanOptions.ConfigureClientOptions"/> callback received were changed afterwards to a state that is not allowed.</exception>
+    /// <remarks>An answer that cannot be read is a skipped entry too; see <see cref="GetKeysAsync(AzureKeyVault, CancellationToken)"/>.</remarks>
+    public Task<KeyVaultKeyScan> GetKeysAsync(Uri vaultUri, CancellationToken cancellationToken = default) =>
+        GetKeysAsync(AzureKeyVault.FromUri(vaultUri), cancellationToken);
+
     private static AzureScanOptions OptionsFor(TokenCredential credential)
     {
         ArgumentNullException.ThrowIfNull(credential);
@@ -264,6 +312,12 @@ public sealed class AzureKeyVaultScanner
             throw new ArgumentOutOfRangeException(nameof(minimumPriority), minimumPriority, "The priority is not a defined value.");
         }
 
+        return ReadVaultAsync(vault, HostOf(vault), minimumPriority, onlyWithFindings, cancellationToken);
+    }
+
+    // The host of the vault URI, checked against the environment; empty for a vault without a URI, which is not contacted.
+    private string HostOf(AzureKeyVault vault)
+    {
         string host = string.Empty;
         if (vault.VaultUri is not null && !VaultNames.TryParseVaultUri(vault.VaultUri, _settings.Environment, out host))
         {
@@ -272,8 +326,20 @@ public sealed class AzureKeyVaultScanner
                 nameof(vault));
         }
 
-        return ReadVaultAsync(vault, host, minimumPriority, onlyWithFindings, cancellationToken);
+        return host;
     }
+
+    private static VaultToRead ToRead(AzureKeyVault vault, string host) => new()
+    {
+        VaultUri = new Uri("https://" + host + "/"),
+        ScopeId = vault.SubscriptionId is { Length: > 0 } subscriptionId
+            ? "/subscriptions/" + subscriptionId.ToLowerInvariant()
+            : "https://" + host,
+        ArmId = vault.ResourceId,
+        TenantId = vault.TenantId,
+        Location = vault.Location,
+        PublicNetworkAccess = vault.PublicNetworkAccess,
+    };
 
     private async Task<KeyVaultCertificateScan> ReadVaultAsync(AzureKeyVault vault, string host, FindingPriority minimumPriority, bool onlyWithFindings, CancellationToken cancellationToken)
     {
@@ -301,19 +367,7 @@ public sealed class AzureKeyVaultScanner
             };
         }
 
-        var toRead = new VaultToRead
-        {
-            VaultUri = new Uri("https://" + host + "/"),
-            ScopeId = vault.SubscriptionId is { Length: > 0 } subscriptionId
-                ? "/subscriptions/" + subscriptionId.ToLowerInvariant()
-                : "https://" + host,
-            ArmId = vault.ResourceId,
-            TenantId = vault.TenantId,
-            Location = vault.Location,
-            PublicNetworkAccess = vault.PublicNetworkAccess,
-        };
-
-        var read = await _reader.ReadAsync(toRead, _logger, cancellationToken).ConfigureAwait(false);
+        var read = await _reader.ReadAsync(ToRead(vault, host), _logger, cancellationToken).ConfigureAwait(false);
 
         var certificates = new List<ScannedCertificate>();
         foreach (var asset in read.Assets)
@@ -335,6 +389,52 @@ public sealed class AzureKeyVaultScanner
             CertificatesExamined = read.Assets.Count,
             Certificates = ordered,
             Skipped = read.Skipped,
+        };
+    }
+
+    private async Task<KeyVaultKeyScan> ReadKeysAsync(AzureKeyVault vault, string host, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (vault.VaultUri is null)
+        {
+            return new KeyVaultKeyScan
+            {
+                Vault = vault,
+                IsComplete = false,
+                KeysExamined = 0,
+                Keys = [],
+                CertificateKeysSkipped = 0,
+                Skipped =
+                [
+                    new SkippedResource
+                    {
+                        ProviderName = _settings.ProviderName,
+                        ResourceId = vault.ResourceId ?? vault.Name,
+                        ResourceType = "Microsoft.KeyVault/vaults/keys",
+                        Reason = SkipReason.Unsupported,
+                        ErrorCode = "InvalidVaultUri",
+                    },
+                ],
+            };
+        }
+
+        var read = await _keyReader.ReadAsync(ToRead(vault, host), _logger, cancellationToken).ConfigureAwait(false);
+
+        var keys = new List<ScannedKey>();
+        foreach (var asset in read.Assets)
+        {
+            keys.Add(new ScannedKey { Asset = asset, Findings = CertificateOrdering.OrderFindings(_evaluator.Evaluate(asset)) });
+        }
+
+        return new KeyVaultKeyScan
+        {
+            Vault = vault,
+            IsComplete = read.Completed && read.Skipped.Count == 0,
+            KeysExamined = read.Assets.Count,
+            Keys = CertificateOrdering.OrderKeys(keys),
+            Skipped = read.Skipped,
+            CertificateKeysSkipped = read.CertificateKeysSkipped,
         };
     }
 }

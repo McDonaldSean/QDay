@@ -5,6 +5,7 @@ using System.Net;
 
 using Azure.ResourceManager;
 
+using QDay.Core.Model;
 using QDay.Core.Scanning;
 
 using static QDay.Azure.Tests.EngineTestHelpers;
@@ -23,7 +24,7 @@ public class ProviderVaultRowsEnvironmentTests
     private static string Body(string fixture, string host) =>
         FixtureJson.Root(fixture).GetProperty("response").GetProperty("body").GetRawText().Replace(MainHostText, host, StringComparison.Ordinal);
 
-    // Answers what the provider asks for a subscription target: the subscription, the tenants, the Resource Graph query, and the vault with the twelve recorded certificates.
+    // Answers what the provider asks for a subscription target: the subscription, the tenants, the Resource Graph query, and the vault with the twelve recorded certificates and the recorded keys.
     private static void Serve(AzureTestHarness harness, string armHost, string vaultHost, string vaultSuffix)
     {
         harness.Handler.Override(
@@ -44,10 +45,16 @@ public class ProviderVaultRowsEnvironmentTests
                     return Challenge("resource=\"https://" + vaultSuffix + "\"");
                 }
 
+                // The key client asks for /keys/ and /keys/{name}/, the certificate client for /certificates and /certificates/{name}.
                 var path = request.Url.AbsolutePath;
-                return path == "/certificates"
-                    ? FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, Body("kv-main-list", vaultHost))
-                    : FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, Body("kv-main-get-" + path[(path.LastIndexOf('/') + 1)..], vaultHost));
+                var fixture = path switch
+                {
+                    "/certificates" => "kv-main-list",
+                    "/keys/" => "kv-main-keys-list",
+                    _ when path.StartsWith("/keys/", StringComparison.Ordinal) => "kv-main-keys-get-" + path.Trim('/')["keys/".Length..],
+                    _ => "kv-main-get-" + path[(path.LastIndexOf('/') + 1)..],
+                };
+                return FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, Body(fixture, vaultHost));
             });
     }
 
@@ -66,13 +73,15 @@ public class ProviderVaultRowsEnvironmentTests
 
         var result = await harness.RunAsync(provider, cancellationToken: TestContext.Current.CancellationToken);
 
-        // The vault was read: its twelve certificates are in the result, and nothing was skipped.
-        Assert.Equal(CertificateFixtures.MainNames().Count, result.Assets.Count);
-        Assert.Equal(CertificateFixtures.MainNames().Order(StringComparer.Ordinal), result.Assets.Select(asset => asset.Name).Order(StringComparer.Ordinal));
+        // The vault was read: its twelve certificates and its seven standalone keys are in the result, and nothing was skipped.
+        Assert.Equal(CertificateFixtures.MainNames().Count + KeyFixtures.StandaloneNames().Count, result.Assets.Count);
+        Assert.Equal(CertificateFixtures.MainNames().Order(StringComparer.Ordinal), result.Assets.Where(asset => asset.Kind == CryptoAssetKind.Certificate).Select(asset => asset.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(KeyFixtures.StandaloneNames().Order(StringComparer.Ordinal), result.Assets.Where(asset => asset.Kind == CryptoAssetKind.Key).Select(asset => asset.Name).Order(StringComparer.Ordinal));
         Assert.Empty(result.Skipped);
-        var outcome = Assert.Single(result.Scopes);
-        Assert.Equal((1, 0), (outcome.ResourcesExamined, outcome.ResourcesSkipped));
+        Assert.Equal(2, result.Scopes.Count);
+        Assert.All(result.Scopes, outcome => Assert.Equal((1, 0), (outcome.ResourcesExamined, outcome.ResourcesSkipped)));
         Assert.Contains(harness.Handler.Requests, request => request.Url.IdnHost == vaultHost && request.Authenticated && request.Url.AbsolutePath == "/certificates");
+        Assert.Contains(harness.Handler.Requests, request => request.Url.IdnHost == vaultHost && request.Authenticated && request.Url.AbsolutePath == "/keys/");
         Assert.All(harness.Handler.Requests, request => Assert.True(request.Url.IdnHost == armHost || request.Url.IdnHost == vaultHost, request.Url.IdnHost));
     }
 

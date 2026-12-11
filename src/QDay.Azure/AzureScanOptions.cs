@@ -116,7 +116,7 @@ public sealed class AzureScanOptions
 
     /// <summary>
     /// Gets or sets a callback that QDay calls once for each <see cref="AzureClientKind"/> while the scanner or provider is created. It receives
-    /// the <c>ArmClientOptions</c> or <c>CertificateClientOptions</c> that are about to be used, so that a host can add policies, change retries
+    /// the <c>ArmClientOptions</c>, <c>CertificateClientOptions</c> or <c>KeyClientOptions</c> that are about to be used, so that a host can add policies, change retries
     /// or diagnostics, or set a transport. Whatever transport is in place after the callback returns is wrapped by the read-only guard, so a transport set
     /// here receives only requests that the guard allowed. Logging the <c>Authorization</c> header (or <c>x-ms-authorization-auxiliary</c>, or every header
     /// with <c>*</c>), a logged header name that is not a plain header name (ASCII letters, digits and <c>! # $ % &amp; ' * + - . ^ _ ` | ~</c>; the SDK

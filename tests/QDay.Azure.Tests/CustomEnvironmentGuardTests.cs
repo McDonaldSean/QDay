@@ -79,7 +79,7 @@ public class CustomEnvironmentGuardTests
     [InlineData("GET", "https://KV-QDAY-MAIN.vault.contoso.example:443/certificates?" + VaultVersion)]
     public void The_vault_guard_allows_exactly_its_own_custom_host(string method, string url)
     {
-        AssertAllowed(ReadOnlyGuard.ForVault(Custom, CustomVaultHost), method, url);
+        AssertAllowed(ReadOnlyGuard.ForCertificateVault(Custom, CustomVaultHost), method, url);
     }
 
     [Theory]
@@ -96,7 +96,7 @@ public class CustomEnvironmentGuardTests
     [InlineData("http://kv-qday-main.vault.contoso.example/certificates?" + VaultVersion)]
     public void The_vault_guard_of_the_custom_environment_refuses_another_vault_of_the_suffix_and_every_other_host(string url)
     {
-        AssertRefused(ReadOnlyGuard.ForVault(Custom, CustomVaultHost), "GET", url);
+        AssertRefused(ReadOnlyGuard.ForCertificateVault(Custom, CustomVaultHost), "GET", url);
     }
 
     [Theory]
@@ -110,17 +110,17 @@ public class CustomEnvironmentGuardTests
     [InlineData("")]
     public void A_vault_guard_cannot_be_made_for_a_host_outside_the_suffix_of_the_custom_environment(string host)
     {
-        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(Custom, host));
+        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForCertificateVault(Custom, host));
     }
 
     [Fact]
     public void Under_the_public_cloud_a_host_under_the_custom_suffix_is_refused()
     {
-        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, CustomVaultHost));
-        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForVault(ResolvedEnvironment.UsGovernment, CustomVaultHost));
+        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.Public, CustomVaultHost));
+        Assert.Throws<ArgumentException>(() => ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.UsGovernment, CustomVaultHost));
 
         // A guard of a public vault refuses the custom host too, whatever its route.
-        var publicVault = ReadOnlyGuard.ForVault(ResolvedEnvironment.Public, "kv-qday-main.vault.azure.net");
+        var publicVault = ReadOnlyGuard.ForCertificateVault(ResolvedEnvironment.Public, "kv-qday-main.vault.azure.net");
         AssertRefused(publicVault, "GET", "https://" + CustomVaultHost + "/certificates?" + VaultVersion);
         AssertRefused(ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public), "GET", "https://" + CustomVaultHost + "/subscriptions?" + ArmVersion);
     }
@@ -138,7 +138,7 @@ public class CustomEnvironmentGuardTests
     public void The_custom_guards_keep_the_rules_about_methods_and_routes()
     {
         var resourceManager = ReadOnlyGuard.ForResourceManager(Custom);
-        var vault = ReadOnlyGuard.ForVault(Custom, CustomVaultHost);
+        var vault = ReadOnlyGuard.ForCertificateVault(Custom, CustomVaultHost);
 
         AssertRefused(resourceManager, "DELETE", "https://management.contoso.example/subscriptions/11111111-1111-1111-1111-111111111111?" + ArmVersion);
         AssertRefused(resourceManager, "PUT", "https://management.contoso.example/subscriptions?" + ArmVersion);
