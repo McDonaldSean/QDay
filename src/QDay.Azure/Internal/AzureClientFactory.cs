@@ -54,6 +54,7 @@ internal sealed class AzureClientFactory
     private readonly GuardedTransport _keyDenyAllTransport;
     private readonly AudienceCheckedCredential _keyVaultCredential;
     private readonly AudienceCheckedCredential _keyVaultKeyCredential;
+    private readonly AudienceCheckedCredential _resourceManagerCredential;
 
     /// <summary>Initializes a new instance of the <see cref="AzureClientFactory"/> class.</summary>
     /// <param name="settings">The validated settings.</param>
@@ -90,8 +91,25 @@ internal sealed class AzureClientFactory
         var tokens = new CachingCredential(settings.Credential, TimeProvider.System);
         _keyVaultCredential = CreateKeyVaultCredential(tokens, settings.Environment);
         _keyVaultKeyCredential = CreateKeyVaultCredential(tokens, settings.Environment, AzureClientKind.KeyVaultKeys);
-        ArmClient = new ArmClient(CreateResourceManagerCredential(tokens, settings.Environment), null, armOptions);
+        _resourceManagerCredential = CreateResourceManagerCredential(tokens, settings.Environment);
+        ArmClient = new ArmClient(_resourceManagerCredential, null, armOptions);
     }
+
+    /// <summary>
+    /// Gets the credential that the clients of one kind are built with: the audience check of that kind, in front of the shared token cache. A test asks it for a
+    /// token the way a client would, to see that each kind of client gets a token for its own service only. A client cannot be made to ask for another scope in
+    /// a test, because the SDK itself refuses a challenge that names another service.
+    /// </summary>
+    /// <param name="kind">The kind of client.</param>
+    /// <returns>The credential.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a kind of client.</exception>
+    internal TokenCredential CredentialOf(AzureClientKind kind) => kind switch
+    {
+        AzureClientKind.ResourceManager => _resourceManagerCredential,
+        AzureClientKind.KeyVaultCertificates => _keyVaultCredential,
+        AzureClientKind.KeyVaultKeys => _keyVaultKeyCredential,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a kind of client."),
+    };
 
     /// <summary>
     /// Wraps a credential for the Resource Manager client: it hands out a token only for the Resource Manager scope of the environment, exactly
