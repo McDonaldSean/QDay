@@ -54,7 +54,8 @@ internal sealed class KeyVaultKeyReader
     /// <summary>The default for the number of keys a vault may list before the list is cut off.</summary>
     public const int DefaultMaxListedKeys = 100_000;
 
-    private readonly AzureClientFactory _clients;
+    private readonly Func<Uri, KeyClient> _createClient;
+    private readonly string _providerName;
     private readonly int _maxListedKeys;
 
     /// <summary>Initializes a new instance of the <see cref="KeyVaultKeyReader"/> class.</summary>
@@ -62,10 +63,18 @@ internal sealed class KeyVaultKeyReader
     /// <param name="maxListedKeys">The most key names (and, as a guard against a list of empty pages, the most pages) a vault may list before the list is cut off and the vault is skipped with <c>ListTooLong</c>. The default is 100,000; a test uses a small one.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxListedKeys"/> is below 1.</exception>
     public KeyVaultKeyReader(AzureClientFactory clients, int maxListedKeys = DefaultMaxListedKeys)
+        : this((clients ?? throw new ArgumentNullException(nameof(clients))).CreateKeyClient, clients.Settings.ProviderName, maxListedKeys)
     {
-        ArgumentNullException.ThrowIfNull(clients);
+    }
+
+    // For tests: the caller makes the client. Production code uses the other constructor, so that every client comes from the factory and goes through its read-only guard.
+    public KeyVaultKeyReader(Func<Uri, KeyClient> createClient, string providerName, int maxListedKeys = DefaultMaxListedKeys)
+    {
+        ArgumentNullException.ThrowIfNull(createClient);
+        ArgumentNullException.ThrowIfNull(providerName);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxListedKeys, 1);
-        _clients = clients;
+        _createClient = createClient;
+        _providerName = providerName;
         _maxListedKeys = maxListedKeys;
     }
 
@@ -86,8 +95,8 @@ internal sealed class KeyVaultKeyReader
 
         var host = vault.VaultUri.IdnHost;
         var vaultResourceId = vault.ArmId ?? "https://" + host;
-        var providerName = _clients.Settings.ProviderName;
-        var client = _clients.CreateKeyClient(vault.VaultUri);
+        var providerName = _providerName;
+        var client = _createClient(vault.VaultUri);
 
         var assets = new List<CryptoAsset>();
         var skipped = new List<SkippedResource>();

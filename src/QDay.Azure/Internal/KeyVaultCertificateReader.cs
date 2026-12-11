@@ -87,7 +87,8 @@ internal sealed class KeyVaultCertificateReader
     /// <summary>The default for the number of certificates a vault may list before the list is cut off.</summary>
     public const int DefaultMaxListedCertificates = 100_000;
 
-    private readonly AzureClientFactory _clients;
+    private readonly Func<Uri, CertificateClient> _createClient;
+    private readonly string _providerName;
     private readonly int _maxListedCertificates;
 
     /// <summary>Initializes a new instance of the <see cref="KeyVaultCertificateReader"/> class.</summary>
@@ -95,10 +96,18 @@ internal sealed class KeyVaultCertificateReader
     /// <param name="maxListedCertificates">The most certificate names (and, as a guard against a list of empty pages, the most pages) a vault may list before the list is cut off and the vault is skipped with <c>ListTooLong</c>. The default is 100,000; a test uses a small one.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxListedCertificates"/> is below 1.</exception>
     public KeyVaultCertificateReader(AzureClientFactory clients, int maxListedCertificates = DefaultMaxListedCertificates)
+        : this((clients ?? throw new ArgumentNullException(nameof(clients))).CreateCertificateClient, clients.Settings.ProviderName, maxListedCertificates)
     {
-        ArgumentNullException.ThrowIfNull(clients);
+    }
+
+    // For tests: the caller makes the client. Production code uses the other constructor, so that every client comes from the factory and goes through its read-only guard.
+    public KeyVaultCertificateReader(Func<Uri, CertificateClient> createClient, string providerName, int maxListedCertificates = DefaultMaxListedCertificates)
+    {
+        ArgumentNullException.ThrowIfNull(createClient);
+        ArgumentNullException.ThrowIfNull(providerName);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxListedCertificates, 1);
-        _clients = clients;
+        _createClient = createClient;
+        _providerName = providerName;
         _maxListedCertificates = maxListedCertificates;
     }
 
@@ -119,8 +128,8 @@ internal sealed class KeyVaultCertificateReader
 
         var host = vault.VaultUri.IdnHost;
         var vaultResourceId = vault.ArmId ?? "https://" + host;
-        var providerName = _clients.Settings.ProviderName;
-        var client = _clients.CreateCertificateClient(vault.VaultUri);
+        var providerName = _providerName;
+        var client = _createClient(vault.VaultUri);
 
         var assets = new List<CryptoAsset>();
         var skipped = new List<SkippedResource>();
