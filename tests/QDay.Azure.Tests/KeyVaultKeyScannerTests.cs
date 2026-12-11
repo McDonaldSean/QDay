@@ -3,7 +3,6 @@
 
 using QDay.Core.Algorithms;
 using QDay.Core.Model;
-using QDay.Core.Scoring;
 
 namespace QDay.Azure.Tests;
 

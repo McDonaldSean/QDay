@@ -1,7 +1,6 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Net;
 using System.Text.Json;
 
 using Azure.Core;

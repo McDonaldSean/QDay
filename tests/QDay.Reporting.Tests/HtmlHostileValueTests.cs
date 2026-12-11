@@ -1,8 +1,6 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-using QDay.Core.Model;
-
 using static QDay.Reporting.Tests.CsvTestSupport;
 using static QDay.Reporting.Tests.HtmlTestSupport;
 

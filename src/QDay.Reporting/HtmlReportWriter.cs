@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
-using QDay.Core.Algorithms;
 using QDay.Core.Model;
 using QDay.Core.Scoring;
 

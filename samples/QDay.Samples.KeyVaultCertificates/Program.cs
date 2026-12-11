@@ -24,7 +24,6 @@ using Azure.ResourceManager;
 using QDay.Azure;
 using QDay.Core.Algorithms;
 using QDay.Core.Model;
-using QDay.Core.Scoring;
 
 if (args is ["--help" or "-h", ..])
 {

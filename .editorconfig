@@ -45,6 +45,8 @@ dotnet_diagnostic.IDE0073.severity = warning
 dotnet_diagnostic.IDE0161.severity = warning
 # A namespace must match the folder its file is in. Warnings are errors in the build.
 dotnet_diagnostic.IDE0130.severity = warning
+# A using directive that nothing in the file needs. Warnings are errors in the build.
+dotnet_diagnostic.IDE0005.severity = warning
 
 # this. and Me. preferences
 dotnet_style_qualification_for_event = false:silent
