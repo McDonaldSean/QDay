@@ -22,9 +22,6 @@ internal static class TestEnvironments
     /// <summary>The name of the China cloud in theory data.</summary>
     public const string China = "china";
 
-    /// <summary>The Resource Manager host of the custom environment.</summary>
-    public const string CustomHost = "management.contoso.example";
-
     /// <summary>The vault suffix of the custom environment.</summary>
     public const string CustomSuffix = "vault.contoso.example";
 

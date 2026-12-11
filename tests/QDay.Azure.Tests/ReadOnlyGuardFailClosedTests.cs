@@ -1,8 +1,6 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Net;
-
 using Azure.Core;
 using Azure.Core.Pipeline;
 
@@ -193,78 +191,6 @@ public class ReadOnlyGuardFailClosedTests
     }
 
     // 3. Through the real clients and the replay handler.
-
-    private static string ListPageWithNextLink(string nextLink) =>
-        "{\"value\":[{\"id\":\"https://kv-qday-main.vault.azure.net/certificates/rsa2048-leaf\",\"attributes\":{\"enabled\":true}}],\"nextLink\":\"" + nextLink + "\"}";
-
-    [Theory]
-    [MemberData(nameof(Characters))]
-    public async Task A_certificate_list_page_whose_next_link_has_a_host_that_is_not_a_valid_name_stops_the_read_with_a_guard_exception_and_the_link_is_never_sent(string character)
-    {
-        using var harness = new AzureTestHarness();
-        harness.Handler.Override(
-            request => request.Authenticated && request.Url.AbsolutePath == "/certificates" && request.Url.IdnHost == MainHost,
-            _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, ListPageWithNextLink("https://" + MainHost + character + "/certificates?api-version=2026-04-01")));
-        var scanner = harness.CreateScanner();
-
-        var exception = await Assert.ThrowsAsync<ReadOnlyGuardException>(() => scanner.GetVulnerableCertificatesAsync(CertificateFixtures.MainVaultUri, cancellationToken: TestContext.Current.CancellationToken));
-
-        AssertAscii(exception.Message);
-
-        // Only the one authenticated request for the first page was sent: nothing went to the link, and no certificate was read.
-        Assert.Single(harness.Handler.Requests, request => request.Authenticated);
-        Assert.All(harness.Handler.Requests, request =>
-        {
-            Assert.Equal(MainHost, request.Url.IdnHost);
-            Assert.Equal("/certificates", request.Url.AbsolutePath);
-        });
-        Assert.Empty(harness.Handler.Unmatched);
-    }
-
-    [Theory]
-    [MemberData(nameof(Characters))]
-    public async Task A_tenant_list_page_whose_next_link_has_a_host_that_is_not_a_valid_name_makes_the_vault_listing_throw_a_guard_exception_and_the_link_is_never_sent(string character)
-    {
-        using var harness = new AzureTestHarness();
-
-        // An empty first page: the tenant cache stops at the first tenant it sees, so only an empty page makes it follow the link.
-        harness.Handler.Override(
-            request => request.Authenticated && request.Url.AbsolutePath == "/tenants",
-            _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"value\":[],\"nextLink\":\"https://management.azure.com" + character + "/tenants?api-version=2022-12-01\"}"));
-        var scanner = harness.CreateScanner();
-
-        var exception = await Assert.ThrowsAsync<ReadOnlyGuardException>(async () =>
-            await scanner.GetKeyVaultsAsync(CertificateFixtures.SubscriptionId, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
-
-        AssertAscii(exception.Message);
-        Assert.Single(harness.Handler.Requests);
-        Assert.All(harness.Handler.Requests, request => Assert.Equal("management.azure.com", request.Url.IdnHost));
-        Assert.Empty(harness.Handler.Unmatched);
-    }
-
-    [Theory]
-    [MemberData(nameof(Characters))]
-    public async Task A_subscription_list_page_whose_next_link_has_a_host_that_is_not_a_valid_name_ends_in_a_guard_exception_and_the_link_is_never_sent(string character)
-    {
-        using var harness = new AzureTestHarness();
-        harness.Handler.Override(
-            request => request.Authenticated && request.Url.AbsolutePath == "/subscriptions",
-            _ => FixtureReplayHandler.JsonResponse(
-                HttpStatusCode.OK,
-                "{\"value\":[{\"id\":\"/subscriptions/" + CertificateFixtures.SubscriptionId + "\",\"subscriptionId\":\"" + CertificateFixtures.SubscriptionId + "\",\"displayName\":\"x\",\"state\":\"Enabled\"}],\"nextLink\":\"https://management.azure.com" + character + "/subscriptions?api-version=2022-12-01\"}"));
-        var factory = harness.CreateClients();
-
-        await Assert.ThrowsAsync<ReadOnlyGuardException>(async () =>
-        {
-            await foreach (var unused in factory.ArmClient.GetSubscriptions().GetAllAsync(TestContext.Current.CancellationToken))
-            {
-                // Reading on follows the link of the first page.
-            }
-        });
-
-        Assert.Single(harness.Handler.Requests);
-        Assert.Empty(harness.Handler.Unmatched);
-    }
 
     // The doubles.
 

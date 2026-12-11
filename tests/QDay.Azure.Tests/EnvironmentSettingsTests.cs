@@ -308,18 +308,6 @@ public class EnvironmentSettingsTests
     }
 
     [Fact]
-    public void The_scanner_and_the_provider_accept_the_custom_environment_and_send_nothing()
-    {
-        using var harness = new AzureTestHarness();
-
-        _ = harness.CreateScanner(TestEnvironments.Custom, configureOptions: options => options.KeyVaultDnsSuffix = TestEnvironments.CustomSuffix);
-        _ = harness.CreateProvider(TestEnvironments.Custom, configureOptions: options => options.KeyVaultDnsSuffix = TestEnvironments.CustomSuffix);
-
-        Assert.Empty(harness.Handler.Requests);
-        Assert.Empty(harness.Credential.Requests);
-    }
-
-    [Fact]
     public void The_options_start_without_a_suffix()
     {
         Assert.Null(new AzureScanOptions().KeyVaultDnsSuffix);

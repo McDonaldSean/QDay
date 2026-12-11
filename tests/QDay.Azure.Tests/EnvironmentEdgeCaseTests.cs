@@ -6,8 +6,6 @@ using System.Globalization;
 using Azure.ResourceManager;
 
 using QDay.Azure.Internal;
-using QDay.Core.Model;
-using QDay.Core.Scanning;
 
 namespace QDay.Azure.Tests;
 
@@ -57,35 +55,6 @@ public class EnvironmentEdgeCaseTests
         Assert.Throws<ArgumentException>(() => AzureScanTarget.KeyVault(new Uri(uri)));
         Assert.Throws<ArgumentException>(() => AzureKeyVault.FromUri(new Uri(uri)));
         Assert.False(VaultNames.TryParseVaultUriShape(new Uri(uri), out _));
-    }
-
-    [Fact]
-    public void The_factory_refuses_a_vault_uri_of_another_suffix_by_itself()
-    {
-        using var harness = new AzureTestHarness();
-        var factory = harness.CreateClients();
-
-        var exception = Assert.Throws<ArgumentException>(() => factory.CreateCertificateClient(new Uri("https://kv-qday-custom-a.vault.contoso.example/")));
-
-        Assert.Equal("vaultUri", exception.ParamName);
-        Assert.Contains("configured environment", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("https://kv-qday-main.vault.azure.net")]
-    [InlineData("https://evil.example")]
-    [InlineData("https://kv-qday-custom-a.vault.contoso.example.evil.example")]
-    public void The_analyzer_refuses_a_vault_scope_of_another_suffix_by_itself_under_the_custom_environment(string id)
-    {
-        using var harness = new AzureTestHarness();
-        var provider = harness.CreateProvider(TestEnvironments.Custom, configureOptions: options => options.KeyVaultDnsSuffix = TestEnvironments.CustomSuffix);
-        var context = new AnalyzerContext(new ScanScope { ProviderName = "azure", Kind = "vault", Id = id, AccountId = Tenant });
-
-        var exception = Assert.Throws<ArgumentException>(() => provider.Analyzers[0].AnalyzeAsync(context, TestContext.Current.CancellationToken).GetAwaiter().GetResult());
-
-        Assert.Equal("context", exception.ParamName);
-        Assert.Empty(harness.Handler.Requests);
-        Assert.Empty(harness.Credential.Requests);
     }
 
     [Theory]

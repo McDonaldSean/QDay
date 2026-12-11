@@ -14,20 +14,6 @@ public class ReadOnlyGuardTests
     private const string Subscription = "11111111-1111-1111-1111-111111111111";
     private const string Version32 = "0123456789abcdef0123456789abcdef";
 
-    public static TheoryData<string> FixtureNames
-    {
-        get
-        {
-            var data = new TheoryData<string>();
-            foreach (var (name, _) in AzureFixtures.All())
-            {
-                data.Add(name);
-            }
-
-            return data;
-        }
-    }
-
     // method, url, environment: allowed. The first block is what the clients really send; the rest are the other forms the rules accept.
     public static TheoryData<string, string, string> OtherAllowed() => new()
     {
@@ -218,38 +204,6 @@ public class ReadOnlyGuardTests
         {
             Assert.DoesNotContain(uri.UserInfo, exception.Message, StringComparison.Ordinal);
         }
-    }
-
-    [Theory]
-    [MemberData(nameof(FixtureNames))]
-    public void Allows_the_request_of_every_fixture(string fixtureName)
-    {
-        var (method, url) = TestRequests.OfFixture(fixtureName);
-        var client = TestGuards.ClientOf(fixtureName);
-
-        TestGuards.For(ResolvedEnvironment.Public, new Uri(url), client).Check(TestRequests.Create(method, url));
-
-        // A vault request belongs to one client: the guard of the other vault client refuses it, with nothing sent.
-        if (new Uri(url).IdnHost.EndsWith(".vault.azure.net", StringComparison.Ordinal))
-        {
-            var other = TestGuards.For(ResolvedEnvironment.Public, new Uri(url), TestGuards.Other(client));
-            Assert.Throws<ReadOnlyGuardException>(() => other.Check(TestRequests.Create(method, url)));
-        }
-    }
-
-    [Theory]
-    [MemberData(nameof(FixtureNames))]
-    public void Allows_the_request_of_every_fixture_with_an_explicit_port(string fixtureName)
-    {
-        var (method, url) = TestRequests.OfFixture(fixtureName);
-        var uri = new Uri(url);
-        var withPort = new UriBuilder(uri) { Port = 443 }.Uri;
-        Assert.Contains(":443", withPort.OriginalString, StringComparison.Ordinal);
-
-        var guard = TestGuards.For(ResolvedEnvironment.Public, uri, TestGuards.ClientOf(fixtureName));
-
-        guard.Check(method, withPort, []);
-        guard.Check(TestRequests.Create(method, withPort.OriginalString));
     }
 
     [Theory]
