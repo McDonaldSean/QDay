@@ -2,7 +2,8 @@
 
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>Azure inventory and certificate discovery for QDay.</Description>
+    <Description>Finds the certificates and keys in Azure Key Vault that a quantum computer will break, says for each one whether it is safe, and ranks what to migrate first. It only reads. The Azure provider of QDay. Not affiliated with or endorsed by Microsoft.</Description>
+    <PackageTags>$(PackageTags);azure;key-vault</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

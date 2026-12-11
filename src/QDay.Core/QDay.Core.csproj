@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>Core domain model and abstractions for the QDay post-quantum readiness scanner.</Description>
+    <Description>The model, the algorithm catalog and the scoring of QDay, a scanner that finds the certificates and keys a quantum computer will break. It has no cloud SDK dependency.</Description>
   </PropertyGroup>
 
   <ItemGroup>

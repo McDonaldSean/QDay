@@ -14,7 +14,7 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>
-    <!-- Packaging is on hold: nothing in this repository is packed or published yet. -->
+    <!-- Nothing is a NuGet package unless src/Directory.Build.props says so. -->
     <IsPackable>false</IsPackable>
     <Product>QDay</Product>
     <Authors>Sean McDonald</Authors>
