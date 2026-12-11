@@ -1,7 +1,7 @@
 # QDay Azure sandbox
 
 A small, disposable set of Azure resources for checking the QDay scanner against real Azure
-responses instead of only fixtures. Create it, run the validation, then delete it.
+responses. Create it, run the validation, then delete it.
 
 The scripts need PowerShell 7.4 or newer and the Azure CLI. They use the credentials of
 `az login` and the subscription chosen with `az account set`. They never print tokens, passwords,
@@ -10,8 +10,6 @@ private keys, or subscription and tenant IDs.
 | Script | What it does |
 | --- | --- |
 | `New-QDaySandbox.ps1` | Creates the sandbox. The only script that creates anything in Azure. |
-| `Save-QDaySandboxResponses.ps1` | Records raw responses from the sandbox. Read-only. |
-| `ConvertTo-QDayFixtures.ps1` | Turns raw recordings into sanitized fixtures. No Azure or network calls. |
 | `Remove-QDaySandbox.ps1` | Deletes the sandbox. |
 
 ## What it creates
@@ -46,7 +44,7 @@ run, so wait that long before validating how expired certificates are reported.
 The `main` vault also receives seven standalone keys. The QDay keys analyzer reads Key Vault keys
 (`GET /keys` and `GET /keys/{name}`) and skips the keys that back a certificate (they are listed
 with `"managed": true`). Every key in the vault so far backs one of the test certificates, so these
-give the analyzer, and the recordings, something to look at.
+give the analyzer something to look at.
 
 | Key | Type | Operations |
 | --- | --- | --- |
@@ -156,46 +154,6 @@ The script writes the vault names, URIs and per-certificate outcomes to
 This makes no Azure calls. It writes every test certificate as a PFX plus a `manifest.json` with the
 expected properties and the throwaway PFX passwords. Delete the folder afterwards.
 
-## Record responses and rebuild the fixtures
-
-The automated tests replay the files under `tests/fixtures/azure`. They were made from this
-sandbox in two steps:
-
-```powershell
-./eng/sandbox/Save-QDaySandboxResponses.ps1 -OutputDirectory ./recordings/<date>
-./eng/sandbox/ConvertTo-QDayFixtures.ps1 -RecordingDirectory ./recordings/<date>
-```
-
-`Save-QDaySandboxResponses.ps1` sends the kinds of request the scanner sends (subscriptions and
-tenants, Resource Graph queries by subscription and by management group, the certificate
-endpoints of all five vaults, including the four that refuse access, and the key endpoints
-`GET /keys` and `GET /keys/{name}`) and saves every response as one JSON file. The key exchanges
-are recorded last, so the numbers in the file names of the other exchanges stay as they were. For
-the `main` vault they are the list without a token, the list, the list in pages of three, every
-key that is not `managed`, one `managed` key (`rsa2048-leaf`), a key that does not exist and an
-unknown API version; for each vault that refuses access, the list without and with a token.
-Every request is a GET,
-except the Resource Graph query, which is a POST that only reads. It never calls a `/secrets`
-endpoint, never writes to `/keys` and never writes a request header to disk. It refuses to write anywhere but below
-a folder named `recordings`, because its output is raw: it holds real subscription, tenant and
-object IDs, vault names and the caller's IP address.
-
-`ConvertTo-QDayFixtures.ps1` replaces all of that with fixed fake values (see
-`tests/fixtures/azure/README.md`), keeps only a short allowlist of response headers and writes
-the fixtures. Before it writes anything it searches its own output for leftovers, and writes
-nothing when it finds one. Review the diff of `tests/fixtures/azure` before committing it all the
-same.
-
-In the key fixtures the recorded key material is replaced too, although it is only the public part
-of throwaway keys: `n` of an RSA key by the modulus of a key of the same size, and `x` and `y` of
-an EC key by the point of a key of the same curve, all generated on your machine during the
-conversion. Where the platform cannot create a curve, random bytes of the same
-length are used and a warning is printed. The generated values differ from run to run, so
-converting the same recording twice changes those values (and only those). Everything else in the
-fixtures is the same from run to run.
-
-Record again after changing what the sandbox holds or which requests the scanner sends.
-
 ## Remove it
 
 ```powershell
@@ -220,7 +178,6 @@ the scripts created, the keys go away with the vault.
 ## Do not commit
 
 Never commit `eng/sandbox/.sandbox.local.json`, generated PFX files or `manifest.json`, or anything
-recorded from a real subscription (raw responses go into a `recordings/` folder, which is
-git-ignored at any depth). Recorded responses contain real subscription IDs, tenant IDs and vault
-names. Only the output of `ConvertTo-QDayFixtures.ps1` goes under `tests/fixtures`. Delete the raw
-recordings when you no longer need them.
+saved from a real subscription. Responses of a real subscription contain real subscription IDs,
+tenant IDs and vault names. A `recordings/` folder is git-ignored at any depth; delete what is in
+it when you no longer need it.
