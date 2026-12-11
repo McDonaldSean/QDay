@@ -22,7 +22,9 @@ public abstract class ReportWriter
     /// <para>
     /// The contract of every writer: on success the whole report was written, the stream was flushed once and it is left open. When
     /// the task fails or is cancelled, the stream holds an incomplete report that must be thrown away, and nothing more is written to
-    /// or flushed on the stream after the failure or the cancellation was noticed.
+    /// or flushed on the stream after the failure or the cancellation was noticed. A cancellation that arrives while the last bytes are
+    /// being written may be too late to be noticed; the call then succeeds and the report in the stream is complete. Whether it is
+    /// noticed depends on the writer.
     /// </para>
     /// </remarks>
     /// <param name="report">The report to write.</param>

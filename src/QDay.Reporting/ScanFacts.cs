@@ -23,6 +23,24 @@ internal static class ScanFacts
         return failed;
     }
 
+    /// <summary>
+    /// Counts the assets of the result that are quantum-safe (<see cref="CryptoAsset.IsQuantumSafe"/>). The count comes from the assets and not
+    /// from the findings: an asset that no finding is about is counted like any other.
+    /// </summary>
+    internal static int QuantumSafeAssets(ScanResult result)
+    {
+        var safe = 0;
+        foreach (var asset in result.Assets)
+        {
+            if (asset.IsQuantumSafe)
+            {
+                safe++;
+            }
+        }
+
+        return safe;
+    }
+
     /// <summary>Tells whether the scan ran to the end: its status is Complete or Partial and no scope failed.</summary>
     internal static bool Succeeded(ScanResult result) =>
         result.Status is ScanStatus.Complete or ScanStatus.Partial && FailedScopes(result) == 0;

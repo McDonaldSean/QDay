@@ -13,7 +13,7 @@ public partial class MarkdownHostileValueTests
     [
         "# QDay report", "### ", "## Summary", "## What to migrate first", "## Details of the top findings", "## All findings", "## Not read",
         "## Not resolved", "## Scopes", "## How to read this report", "Written by ", "> **The scan is incomplete.**", "> read is not",
-        "- Assets found", "- Findings: ", "- Exposure: ", "- Who can fix it: ", "- Scopes scanned: ", "- Not read: ", "The ", "All ", "- Finding: `",
+        "- Quantum-safe assets: ", "- Findings: ", "- Exposure: ", "- Who can fix it: ", "- Scopes scanned: ", "- Not read: ", "The ", "All ", "- Finding: `",
         "- `", "- Priority: ", "- Algorithm: ", "- Exposure: ", "- Resource: ", "- Certificate: subject `", "- SHA-256 thumbprint: `",
         "| ", "QDay reads", "at run time", "does not mean", "A finding's score", "quantum-vulnerable algorithm", "weakened algorithm",
         "exposure ", "authority ", "Priorities start", "40, low",

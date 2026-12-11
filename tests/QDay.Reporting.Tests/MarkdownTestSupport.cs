@@ -72,9 +72,18 @@ internal static class MarkdownTestSupport
     /// <summary>The small fixed result: two findings with certificates, one whose asset is missing, a skipped resource, an unresolved target, a scope.</summary>
     public static ScanReport FixedReport()
     {
-        var a1 = Asset("a1", "web-cert", Certificate("CN=web, O=Example", notAfter: new DateTimeOffset(2031, 3, 4, 23, 59, 0, TimeSpan.Zero)));
+        var a1 = Asset("a1", "web-cert", Certificate("CN=web, O=Example", notAfter: new DateTimeOffset(2031, 3, 4, 23, 59, 0, TimeSpan.Zero))) with
+        {
+            Algorithms = [new AlgorithmUse { Algorithm = AlgorithmCatalog.Rsa(2048), Role = AlgorithmRole.PublicKey }],
+        };
         var apiCertificate = Certificate("CN=api", new DateTimeOffset(2024, 5, 6, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 7, 8, 0, 0, 0, TimeSpan.Zero)) with { IsCertificateAuthority = false };
-        var a2 = Asset("a2", "api-cert", apiCertificate);
+        var a2 = Asset("a2", "api-cert", apiCertificate) with
+        {
+            Algorithms = [new AlgorithmUse { Algorithm = AlgorithmCatalog.EllipticCurve("P-256"), Role = AlgorithmRole.PublicKey }],
+        };
+
+        // The one asset of the report that is quantum-safe: no finding is about it.
+        var a3 = AssetWithSafety("a3", QuantumSafety.Safe) with { Name = "pq-cert" };
         var f1 = Finding("a1", "QDAY1001", 80, "RSA key in a long-lived certificate") with
         {
             Priority = FindingPriority.Critical,
@@ -99,7 +108,7 @@ internal static class MarkdownTestSupport
             Remediability = Remediability.Unknown,
             Description = "The asset is not in the result.",
         };
-        var result = Result([a1, a2], [f1, f2, f3], [Skipped("/skipped/1", "AuthorizationFailed")], [Unresolved()]) with
+        var result = Result([a1, a2, a3], [f1, f2, f3], [Skipped("/skipped/1", "AuthorizationFailed")], [Unresolved()]) with
         {
             Status = ScanStatus.Partial,
             Scopes = [Outcome()],
