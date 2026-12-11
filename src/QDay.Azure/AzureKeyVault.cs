@@ -47,7 +47,7 @@ public sealed record AzureKeyVault
     /// (taken in lower case) whose first label is a valid vault name followed by at least one more label. A vault name is 3 to 24 characters of <c>a</c>-<c>z</c>, <c>0</c>-<c>9</c> and <c>-</c>, starts with a letter,
     /// ends with a letter or a digit and has no two hyphens in a row; each following label is 1 to 63 characters of <c>a</c>-<c>z</c>, <c>0</c>-<c>9</c> and <c>-</c> that neither starts nor ends with <c>-</c>, and the labels are separated by single dots, with no trailing dot. This method cannot know
     /// the DNS suffix of the environment that will be scanned, so it checks the shape only: whether the host belongs to the configured environment is decided where
-    /// the settings are known, when <c>GetVulnerableCertificatesAsync</c> or <c>GetCertificatesAsync</c> is called, which throws an <see cref="ArgumentException"/> for a vault of another suffix.
+    /// the settings are known, when <c>GetCertificatesAsync</c> or <c>GetKeysAsync</c> is called, which throws an <see cref="ArgumentException"/> for a vault of another suffix.
     /// </param>
     /// <returns>The vault. Its <see cref="Name"/> is the first label of the host and its <see cref="VaultUri"/> is <c>https://{host}/</c>. Everything else is <see langword="null"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="vaultUri"/> is <see langword="null"/>.</exception>

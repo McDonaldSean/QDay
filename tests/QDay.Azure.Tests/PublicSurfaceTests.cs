@@ -58,8 +58,6 @@ public class PublicSurfaceTests
                 "GetKeyVaultsAsync(String, CancellationToken)",
                 "GetKeysAsync(AzureKeyVault, CancellationToken)",
                 "GetKeysAsync(Uri, CancellationToken)",
-                "GetVulnerableCertificatesAsync(AzureKeyVault, FindingPriority, CancellationToken)",
-                "GetVulnerableCertificatesAsync(Uri, FindingPriority, CancellationToken)",
             ],
             DeclaredPublicMembers(typeof(AzureKeyVaultScanner)));
     }
@@ -71,7 +69,7 @@ public class PublicSurfaceTests
     [Fact]
     public void The_key_scan_and_the_scanned_key_have_the_properties_of_the_contract_and_nothing_else()
     {
-        Assert.Equal(["CertificateKeysSkipped", "IsComplete", "Keys", "KeysExamined", "Skipped", "Vault"], PublicProperties(typeof(KeyVaultKeyScan)));
+        Assert.Equal(["CertificateKeysSkipped", "IsComplete", "Keys", "Skipped", "Vault"], PublicProperties(typeof(KeyVaultKeyScan)));
         Assert.Equal(["Asset", "Findings", "IsQuantumSafe", "Priority", "Safety", "Score"], PublicProperties(typeof(ScannedKey)));
     }
 

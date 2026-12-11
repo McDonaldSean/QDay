@@ -17,14 +17,13 @@ public sealed record ScannedCertificate
 
     /// <summary>
     /// Gets the findings for the certificate. The list is empty when the certificate has no finding; a certificate that is quantum-safe has none.
-    /// It is never empty in a result of <see cref="AzureKeyVaultScanner.GetVulnerableCertificatesAsync(AzureKeyVault, FindingPriority, CancellationToken)"/>.
     /// It is ordered by score, highest first, then by rule ID.
     /// </summary>
     public required IReadOnlyList<Finding> Findings { get; init; }
 
     /// <summary>
     /// Gets the quantum safety of the certificate, which is <see cref="CryptoAsset.Safety"/> of <see cref="Asset"/>: the worst safety of its public-key algorithm and its signature algorithm.
-    /// It never comes from <see cref="Findings"/>, so a priority that filtered findings away does not change it. It answers "is it safe?", not "which one first?".
+    /// It never comes from <see cref="Findings"/>. It answers "is it safe?", not "which one first?".
     /// </summary>
     public QuantumSafety Safety => Asset.Safety;
 
@@ -38,6 +37,6 @@ public sealed record ScannedCertificate
     /// <summary>Gets the highest score of the <see cref="Findings"/>, or 0 when there is none. With <see cref="Priority"/> it says which certificate to migrate first, not whether one is safe.</summary>
     public int Score => Findings.Count == 0 ? 0 : Findings.Max(finding => finding.Score);
 
-    /// <summary>Gets the highest priority of the <see cref="Findings"/>, or <see cref="FindingPriority.Info"/> when there is none. With <see cref="Score"/> it says which certificate to migrate first, not whether one is safe.</summary>
-    public FindingPriority Priority => Findings.Count == 0 ? FindingPriority.Info : Findings.Max(finding => finding.Priority);
+    /// <summary>Gets the highest priority of the <see cref="Findings"/>, or <see langword="null"/> when there is none: a certificate without a finding has nothing to migrate. With <see cref="Score"/> it says which certificate to migrate first, not whether one is safe.</summary>
+    public FindingPriority? Priority => Findings.Count == 0 ? null : Findings.Max(finding => finding.Priority);
 }

@@ -36,6 +36,6 @@ public sealed record ScannedKey
     /// <summary>Gets the highest score of the <see cref="Findings"/>, or 0 when there is none. With <see cref="Priority"/> it says which key to migrate first, not whether one is safe.</summary>
     public int Score => Findings.Count == 0 ? 0 : Findings.Max(finding => finding.Score);
 
-    /// <summary>Gets the highest priority of the <see cref="Findings"/>, or <see cref="FindingPriority.Info"/> when there is none. With <see cref="Score"/> it says which key to migrate first, not whether one is safe.</summary>
-    public FindingPriority Priority => Findings.Count == 0 ? FindingPriority.Info : Findings.Max(finding => finding.Priority);
+    /// <summary>Gets the highest priority of the <see cref="Findings"/>, or <see langword="null"/> when there is none: a key without a finding has nothing to migrate. With <see cref="Score"/> it says which key to migrate first, not whether one is safe.</summary>
+    public FindingPriority? Priority => Findings.Count == 0 ? null : Findings.Max(finding => finding.Priority);
 }
