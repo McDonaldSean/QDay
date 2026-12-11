@@ -48,13 +48,14 @@ public class HtmlHostileValueTests
         "a" + new string('\u0301', 400),
     ];
 
+    // The places that get every hostile value. The others get the values of every place: HostileData.Cases says why that is enough.
+    private static readonly string[] EveryValueIn = ["title", "subject"];
+
     public static TheoryData<string, int> UnbreakableCases { get; } = UnbreakableData();
 
-    public static TheoryData<string, int> AllCases { get; } = HostileData.Cases();
+    public static TheoryData<string, int> NotEmptyCases { get; } = HostileData.Cases(HostileData.Places, EveryValueIn, v => v.Length > 0);
 
-    public static TheoryData<string, int> NotEmptyCases { get; } = Filtered(HostileData.Places, v => v.Length > 0);
-
-    public static TheoryData<string, int> WrittenCases { get; } = Filtered(WrittenPlaces, v => !string.IsNullOrWhiteSpace(v));
+    public static TheoryData<string, int> WrittenCases { get; } = HostileData.Cases(WrittenPlaces, EveryValueIn, v => !string.IsNullOrWhiteSpace(v));
 
     public static TheoryData<string> NotWritten { get; } = [.. NotWrittenPlaces];
 
@@ -64,26 +65,13 @@ public class HtmlHostileValueTests
 
     private static TheoryData<string, int> UnbreakableData()
     {
+        // Every run in one place and one run in every place: the text of a bdi element is written by the same code in all of them.
         var data = new TheoryData<string, int>();
         foreach (var place in WrittenPlaces)
         {
             for (var i = 0; i < UnbreakableRuns.Length; i++)
             {
-                data.Add(place, i);
-            }
-        }
-
-        return data;
-    }
-
-    private static TheoryData<string, int> Filtered(IEnumerable<string> places, Func<string, bool> keep)
-    {
-        var data = new TheoryData<string, int>();
-        foreach (var place in places)
-        {
-            for (var i = 0; i < HostileData.Values.Length; i++)
-            {
-                if (HostileData.IsPossible(place, HostileData.Values[i]) && keep(HostileData.Values[i]))
+                if (i == 0 || place == EveryValueIn[0])
                 {
                     data.Add(place, i);
                 }
@@ -115,24 +103,19 @@ public class HtmlHostileValueTests
     }
 
     [Theory]
-    [MemberData(nameof(AllCases))]
-    public async Task A_value_in_any_place_leaves_a_document_that_passes_the_checker_with_one_script_and_one_style(string place, int index)
-    {
-        var document = await WriteHtmlAsync(BuildFor(place, HostileData.Values[index]));
-
-        Assert.Equal(1, Count(document, "<script"));
-        Assert.Equal(1, Count(document, "<style"));
-    }
-
-    [Theory]
     [MemberData(nameof(NotEmptyCases))]
     public async Task A_value_changes_the_text_of_bdi_elements_and_nothing_else(string place, int index)
     {
         var expected = Skeleton(await WriteHtmlAsync(BuildFor(place, "x")));
 
-        var actual = Skeleton(await WriteHtmlAsync(BuildFor(place, HostileData.Values[index])));
+        // WriteHtmlAsync also runs the checker on every document it writes.
+        var document = await WriteHtmlAsync(BuildFor(place, HostileData.Values[index]));
 
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, Skeleton(document));
+
+        // The skeleton does not show markup inside a bdi element, so the two elements are counted in the whole document.
+        Assert.Equal(1, Count(document, "<script"));
+        Assert.Equal(1, Count(document, "<style"));
     }
 
     [Theory]

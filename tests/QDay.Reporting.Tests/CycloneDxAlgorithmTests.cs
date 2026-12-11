@@ -54,14 +54,19 @@ public class CycloneDxAlgorithmTests
 
     private static AlgorithmRole[] Roles() => [.. Enum.GetValues<AlgorithmRole>(), (AlgorithmRole)99, (AlgorithmRole)(-1)];
 
+    // Every role for the families whose primitive depends on the role, and for one family whose primitive does not. One role for the others.
     public static TheoryData<AlgorithmFamily, AlgorithmRole> FamiliesAndRoles()
     {
         var data = new TheoryData<AlgorithmFamily, AlgorithmRole>();
         foreach (var family in Families())
         {
+            var everyRole = family == AlgorithmFamily.Aes || PrimitiveTable.Any(row => row.Family == family && row.Special.Length > 0);
             foreach (var role in Roles())
             {
-                data.Add(family, role);
+                if (everyRole || role == AlgorithmRole.PublicKey)
+                {
+                    data.Add(family, role);
+                }
             }
         }
 

@@ -63,7 +63,10 @@ public class SarifHostileValueTests
         ["outcome error code"] = [(Scope + "errorCode", false), (Failed + "properties/errorCode", false)],
     };
 
-    public static TheoryData<string, int> Cases() => HostileData.Cases();
+    // The places that get every value: a string, the name of a property of the model, and the ID of the rule.
+    private static readonly string[] EveryValueIn = ["subject", "property key", "rule id"];
+
+    public static TheoryData<string, int> Cases() => HostileData.Cases(HostileData.Places, EveryValueIn);
 
     private static void CollectNames(JsonElement element, HashSet<string> names)
     {

@@ -31,7 +31,11 @@ public class SarifMessageTextTests
         "scope analyzer", "scope kind", "scope id", "scope error code",
     ];
 
-    public static TheoryData<string, int> Cases() => HostileData.Cases(Places);
+    // The places that get every value: the message of a result and the message of a notification. Every place is cleaned by the same
+    // code, and the theory of the examples below puts each of its values in every place.
+    private static readonly string[] EveryValueIn = ["description", "skipped error code"];
+
+    public static TheoryData<string, int> Cases() => HostileData.Cases(Places, EveryValueIn);
 
     private static IEnumerable<int> HiddenCodePoints(string text)
     {
