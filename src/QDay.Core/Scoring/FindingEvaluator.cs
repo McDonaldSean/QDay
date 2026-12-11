@@ -195,9 +195,11 @@ public sealed class FindingEvaluator
         }
 
         var score = ScoreOf(factors);
+
+        // The description is about the quantum problem only. It does not say when the certificate expires: the score factors say that where it changes the score.
         var description = string.Create(
             CultureInfo.InvariantCulture,
-            $"The certificate '{asset.Name}' uses {algorithmName} as its {RoleText(trigger.Role)}, which {SafetyText(safety)}. It {(expired ? "expired" : "expires")} on {FormatDate(notAfter)}{(certificate.IsCertificateAuthority ? " and is a certificate authority" : string.Empty)}.");
+            $"The certificate '{asset.Name}' uses {algorithmName} as its {RoleText(trigger.Role)}, which {SafetyText(safety)}.{(certificate.IsCertificateAuthority ? " It is a certificate authority." : string.Empty)}");
 
         return
         [

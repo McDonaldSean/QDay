@@ -444,7 +444,7 @@ public class FindingEvaluatorTests
 
         Assert.Equal("Quantum-vulnerable certificate key: web-cert", certificate.Title);
         Assert.Equal(
-            "The certificate 'web-cert' uses RSA-2048 as its public key, which can be broken by a large quantum computer. It expires on 2040-01-01 and is a certificate authority.",
+            "The certificate 'web-cert' uses RSA-2048 as its public key, which can be broken by a large quantum computer. It is a certificate authority.",
             certificate.Description);
         Assert.Equal("Quantum-vulnerable algorithm: my-key", generic.Title);
         Assert.Equal(
@@ -453,11 +453,15 @@ public class FindingEvaluatorTests
     }
 
     [Fact]
-    public void Expired_certificate_description_uses_past_tense()
+    public void A_certificate_description_says_nothing_about_when_the_certificate_expires()
     {
-        var finding = Single(Evaluator().Evaluate(Certificate(Rsa, Rsa, new DateTimeOffset(2025, 3, 4, 0, 0, 0, TimeSpan.Zero))));
+        const string Expected = "The certificate 'web-cert' uses RSA-2048 as its public key, which can be broken by a large quantum computer.";
 
-        Assert.Contains("It expired on 2025-03-04.", finding.Description, StringComparison.Ordinal);
+        var expired = Single(Evaluator().Evaluate(Certificate(Rsa, Rsa, new DateTimeOffset(2025, 3, 4, 0, 0, 0, TimeSpan.Zero))));
+        var valid = Single(Evaluator().Evaluate(Certificate(Rsa, Rsa, FarFuture)));
+
+        Assert.Equal(Expected, expired.Description);
+        Assert.Equal(Expected, valid.Description);
     }
 
     [Fact]
@@ -478,7 +482,8 @@ public class FindingEvaluatorTests
             Assert.Equal(expected.Title, actual.Title);
             Assert.Equal(expected.Description, actual.Description);
             Assert.Equal(expected.Factors.Select(f => f.Reason), actual.Factors.Select(f => f.Reason));
-            Assert.Contains("2040-07-09", actual.Description, StringComparison.Ordinal);
+            // The date is in the reason of the factor only: the description says nothing about when the certificate expires.
+            Assert.DoesNotContain("2040", actual.Description, StringComparison.Ordinal);
             Assert.Contains("2040-07-09", actual.Factors.Single(f => f.Name == "ValidBeyondHorizon").Reason, StringComparison.Ordinal);
         }
         finally
