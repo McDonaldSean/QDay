@@ -400,5 +400,5 @@ dotnet_naming_style.s_camelcase.capitalization = camel_case
 indent_size = 2
 
 # Libraries must use ConfigureAwait(false)
-[src/{QDay.Core,QDay.Azure,QDay.Reporting}/**.cs]
+[src/{QDay.Core,QDay.Azure,QDay.Reporting,QDay.OpenTelemetry}/**.cs]
 dotnet_diagnostic.CA2007.severity = warning

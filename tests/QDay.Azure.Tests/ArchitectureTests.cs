@@ -63,5 +63,9 @@ public class ArchitectureTests
             .ToArray();
 
         Assert.Empty(offending);
+
+        // QDay's libraries write telemetry with System.Diagnostics. The OpenTelemetry link is a project of its own, and a library
+        // references neither an OpenTelemetry package nor that project (QDay.OpenTelemetry), which would bring one along.
+        Assert.DoesNotContain(dependencies, d => d.Contains("OpenTelemetry", StringComparison.Ordinal));
     }
 }
