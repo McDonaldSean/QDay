@@ -41,4 +41,47 @@ public class AzureKeyVaultScannerArgumentTests
         Assert.Empty(harness.Handler.Requests);
         Assert.Empty(harness.Credential.Requests);
     }
+
+    [Fact]
+    public void A_vault_URI_that_is_not_under_the_suffix_of_the_environment_throws_at_the_call_and_sends_nothing()
+    {
+        using var harness = new AzureTestHarness();
+        var custom = harness.CreateScanner(TestEnvironments.Custom, configureOptions: options => options.KeyVaultDnsSuffix = TestEnvironments.CustomSuffix);
+        var publicScanner = harness.CreateScanner();
+
+        var calls = new Action[]
+        {
+            () => _ = custom.GetVulnerableCertificatesAsync(new Uri("https://kv-qday-main.vault.azure.net/"), cancellationToken: TestContext.Current.CancellationToken),
+            () => _ = custom.GetVulnerableCertificatesAsync(AzureKeyVault.FromUri(new Uri("https://kv-qday-main.vault.azure.net/")), cancellationToken: TestContext.Current.CancellationToken),
+            () => _ = custom.GetCertificatesAsync(new Uri("https://kv-qday-main.vault.azure.net/"), TestContext.Current.CancellationToken),
+            () => _ = custom.GetCertificatesAsync(AzureKeyVault.FromUri(new Uri("https://kv-qday-main.vault.azure.net/")), TestContext.Current.CancellationToken),
+            () => _ = custom.GetCertificatesAsync(new Uri("https://kv-qday-main.vault.evil.example/"), TestContext.Current.CancellationToken),
+            () => _ = publicScanner.GetVulnerableCertificatesAsync(new Uri("https://kv-qday-main.vault.contoso.example/"), cancellationToken: TestContext.Current.CancellationToken),
+            () => _ = publicScanner.GetCertificatesAsync(AzureKeyVault.FromUri(new Uri("https://kv-qday-main.vault.contoso.example/")), TestContext.Current.CancellationToken),
+            () => _ = publicScanner.GetCertificatesAsync(new Uri("https://kv-qday-main.vault.contoso.example/"), TestContext.Current.CancellationToken),
+        };
+
+        foreach (var call in calls)
+        {
+            Assert.IsType<ArgumentException>(Record.Exception(call));
+        }
+
+        Assert.Empty(harness.Handler.Requests);
+        Assert.Empty(harness.Credential.Requests);
+    }
+
+    [Fact]
+    public async Task A_vault_URI_under_the_suffix_of_the_environment_passes_the_check_at_the_call()
+    {
+        using var harness = new AzureTestHarness();
+        var custom = harness.CreateScanner(TestEnvironments.Custom, configureOptions: options => options.KeyVaultDnsSuffix = TestEnvironments.CustomSuffix);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        // The call is accepted, and the cancelled token stops the read before anything is sent.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => custom.GetCertificatesAsync(new Uri("https://kv-qday-main.vault.contoso.example/"), cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => custom.GetVulnerableCertificatesAsync(new Uri("https://kv-qday-main.vault.contoso.example/"), cancellationToken: cancelled.Token));
+
+        Assert.Empty(harness.Handler.Requests);
+    }
 }

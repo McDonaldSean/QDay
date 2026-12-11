@@ -20,9 +20,9 @@ namespace QDay.Azure.Internal;
 /// the very moment a client is built from them. The guard checks each request that QDay's pipeline hands to the transport, and nothing more.
 /// </para>
 /// <para>
-/// A guard belongs to one client and allows one host only. <see cref="ForResourceManager"/> allows the Resource Manager host of the cloud and its
+/// A guard belongs to one client and allows one host only. <see cref="ForResourceManager"/> allows the Resource Manager host of the environment and its
 /// routes; <see cref="ForVault"/> allows exactly one vault host and the vault routes; <see cref="DenyAll"/> refuses every request. A client can
-/// therefore not be led to another host, not even to another vault of the same cloud, for example by a paging link in a response.
+/// therefore not be led to another host, not even to another vault of the same environment, for example by a paging link in a response.
 /// </para>
 /// <para>
 /// The rules apply to the URI the pipeline is about to put on the wire. In every case: scheme <c>https</c>, port 443, no user information, no
@@ -84,36 +84,40 @@ internal sealed class ReadOnlyGuard
         DenyAll,
     }
 
-    /// <summary>Creates the guard of a Resource Manager client: it allows only the Resource Manager host of the cloud, with the Resource Manager routes. A vault host is refused.</summary>
-    /// <param name="cloud">The cloud whose Resource Manager host is allowed.</param>
+    /// <summary>Creates the guard of a Resource Manager client: it allows only the Resource Manager host of the environment, with the Resource Manager routes. A vault host is refused.</summary>
+    /// <param name="environment">The environment whose Resource Manager host is allowed.</param>
     /// <returns>The guard.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
-    public static ReadOnlyGuard ForResourceManager(AzureCloud cloud) =>
-        new(GuardKind.ResourceManager, AzureEndpoints.GetResourceManagerHost(cloud));
+    /// <exception cref="ArgumentNullException"><paramref name="environment"/> is <see langword="null"/>.</exception>
+    public static ReadOnlyGuard ForResourceManager(ResolvedEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        return new ReadOnlyGuard(GuardKind.ResourceManager, environment.ResourceManagerHost);
+    }
 
     /// <summary>Creates the guard of the client of one vault: it allows only exactly that host, with the vault routes. The Resource Manager host and every other vault are refused.</summary>
-    /// <param name="cloud">The cloud the vault host must belong to.</param>
+    /// <param name="environment">The environment the vault host must belong to.</param>
     /// <param name="vaultHost">The host of the vault, as <see cref="Uri.IdnHost"/> gives it.</param>
     /// <returns>The guard.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
-    /// <exception cref="ArgumentException"><paramref name="vaultHost"/> is not a vault host of the cloud.</exception>
-    public static ReadOnlyGuard ForVault(AzureCloud cloud, string vaultHost)
+    /// <exception cref="ArgumentNullException"><paramref name="environment"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="vaultHost"/> is not a vault host of the environment.</exception>
+    public static ReadOnlyGuard ForVault(ResolvedEnvironment environment, string vaultHost)
     {
-        if (!VaultNames.IsVaultHost(vaultHost, cloud))
+        ArgumentNullException.ThrowIfNull(environment);
+        if (!VaultNames.IsVaultHost(vaultHost, environment))
         {
-            throw new ArgumentException("The host is not a Key Vault host of the cloud.", nameof(vaultHost));
+            throw new ArgumentException("The host is not a Key Vault host of the environment.", nameof(vaultHost));
         }
 
         return new ReadOnlyGuard(GuardKind.Vault, vaultHost);
     }
 
     /// <summary>Creates a guard that refuses every request. A client whose options sit under it can build its pipeline but can send nothing.</summary>
-    /// <param name="cloud">The cloud. It is only checked to be a defined value.</param>
+    /// <param name="environment">The environment. It is only checked to be set.</param>
     /// <returns>The guard.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cloud"/> is not a defined value.</exception>
-    public static ReadOnlyGuard DenyAll(AzureCloud cloud)
+    /// <exception cref="ArgumentNullException"><paramref name="environment"/> is <see langword="null"/>.</exception>
+    public static ReadOnlyGuard DenyAll(ResolvedEnvironment environment)
     {
-        _ = AzureEndpoints.GetResourceManagerHost(cloud);
+        ArgumentNullException.ThrowIfNull(environment);
         return new ReadOnlyGuard(GuardKind.DenyAll, string.Empty);
     }
 

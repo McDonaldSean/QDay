@@ -33,9 +33,9 @@ public class RefusalTextTests
 
     private static ReadOnlyGuard GuardOf(string kind) => kind switch
     {
-        "resource-manager" => ReadOnlyGuard.ForResourceManager(AzureCloud.Public),
-        "vault" => TestGuards.MainVault(AzureCloud.Public),
-        _ => ReadOnlyGuard.DenyAll(AzureCloud.Public),
+        "resource-manager" => ReadOnlyGuard.ForResourceManager(ResolvedEnvironment.Public),
+        "vault" => TestGuards.MainVault(ResolvedEnvironment.Public),
+        _ => ReadOnlyGuard.DenyAll(ResolvedEnvironment.Public),
     };
 
     [Theory]

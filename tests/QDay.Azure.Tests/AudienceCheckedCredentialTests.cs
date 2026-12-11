@@ -148,52 +148,52 @@ public class AudienceCheckedCredentialTests
         Assert.Same(harness.Credential, factory.Settings.Credential);
     }
 
-    public static TheoryData<AzureCloud, string> ArmScopes() => new()
+    public static TheoryData<string, string> ArmScopes() => new()
     {
-        { AzureCloud.Public, "https://management.azure.com//.default" },
-        { AzureCloud.UsGovernment, "https://management.usgovcloudapi.net/.default" },
-        { AzureCloud.China, "https://management.chinacloudapi.cn/.default" },
+        { TestEnvironments.Public, "https://management.azure.com//.default" },
+        { TestEnvironments.UsGovernment, "https://management.usgovcloudapi.net/.default" },
+        { TestEnvironments.China, "https://management.chinacloudapi.cn/.default" },
     };
 
-    public static TheoryData<AzureCloud, string> VaultScopes() => new()
+    public static TheoryData<string, string> VaultScopes() => new()
     {
-        { AzureCloud.Public, "https://vault.azure.net/.default" },
-        { AzureCloud.UsGovernment, "https://vault.usgovcloudapi.net/.default" },
-        { AzureCloud.China, "https://vault.azure.cn/.default" },
+        { TestEnvironments.Public, "https://vault.azure.net/.default" },
+        { TestEnvironments.UsGovernment, "https://vault.usgovcloudapi.net/.default" },
+        { TestEnvironments.China, "https://vault.azure.cn/.default" },
     };
 
     [Theory]
     [MemberData(nameof(ArmScopes))]
-    public async Task The_real_resource_manager_client_asks_for_exactly_the_default_scope_of_its_environment(AzureCloud cloud, string expectedScope)
+    public async Task The_real_resource_manager_client_asks_for_exactly_the_default_scope_of_its_environment(string environment, string expectedScope)
     {
         using var harness = new AzureTestHarness();
-        var host = AzureEndpoints.GetResourceManagerHost(cloud);
+        var host = TestEnvironments.Resolved(environment).ResourceManagerHost;
         harness.Handler.Override(request => request.Url.IdnHost == host, _ => FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"value\":[]}"));
-        var factory = harness.CreateClients(options => options.Cloud = cloud);
+        var factory = harness.CreateClients(options => options.ArmEnvironment = TestEnvironments.Arm(environment));
 
         await foreach (var unused in factory.ArmClient.GetSubscriptions().GetAllAsync(TestContext.Current.CancellationToken))
         {
             Assert.Fail("The override returns an empty list.");
         }
 
-        Assert.Equal(expectedScope, AzureEndpoints.GetArmEnvironment(cloud).DefaultScope);
+        Assert.Equal(expectedScope, TestEnvironments.Arm(environment).DefaultScope);
         Assert.Equal([expectedScope], harness.Credential.Scopes);
         Assert.Single(harness.Handler.Requests);
     }
 
     [Theory]
     [MemberData(nameof(VaultScopes))]
-    public async Task The_real_vault_client_asks_for_exactly_the_scope_of_the_vault_suffix_of_its_cloud(AzureCloud cloud, string expectedScope)
+    public async Task The_real_vault_client_asks_for_exactly_the_scope_of_the_vault_suffix_of_its_environment(string environment, string expectedScope)
     {
         using var harness = new AzureTestHarness();
-        var suffix = AzureEndpoints.GetVaultSuffix(cloud);
+        var suffix = TestEnvironments.Resolved(environment).VaultSuffix;
         var host = "kv-qday-scope." + suffix;
         harness.Handler.Override(
             request => request.Url.IdnHost == host,
             request => request.Authenticated
                 ? FixtureReplayHandler.JsonResponse(HttpStatusCode.OK, "{\"value\":[]}")
                 : Challenge("resource=\"https://" + suffix + "\""));
-        var factory = harness.CreateClients(options => options.Cloud = cloud);
+        var factory = harness.CreateClients(options => options.ArmEnvironment = TestEnvironments.Arm(environment));
         var reader = new KeyVaultCertificateReader(factory);
 
         var result = await reader.ReadAsync(
@@ -273,29 +273,29 @@ public class AudienceCheckedCredentialTests
     // 4. Section 18.4: which scopes each client may ask for. A challenge for the Resource Manager scope never reaches the Key Vault wrapper, because the Key Vault
     // client refuses it first (18.5), so the allowlists need a direct test: nothing above shows that the Key Vault wrapper refuses the Resource Manager scope.
 
-    public static TheoryData<AzureCloud> Clouds() => new()
+    public static TheoryData<string> Environments() => new()
     {
-        AzureCloud.Public,
-        AzureCloud.UsGovernment,
-        AzureCloud.China,
+        TestEnvironments.Public,
+        TestEnvironments.UsGovernment,
+        TestEnvironments.China,
     };
 
-    private static readonly AzureCloud[] AllClouds = [AzureCloud.Public, AzureCloud.UsGovernment, AzureCloud.China];
+    private static readonly IReadOnlyList<string> AllEnvironments = TestEnvironments.BuiltInNames;
 
-    // The literal values: the Resource Manager scope of each cloud, and the two forms of its Key Vault scope.
-    private static string ArmScopeOf(AzureCloud cloud) => cloud switch
+    // The literal values: the Resource Manager scope of each built-in environment, and the two forms of its Key Vault scope.
+    private static string ArmScopeOf(string environment) => environment switch
     {
-        AzureCloud.Public => "https://management.azure.com//.default",
-        AzureCloud.UsGovernment => "https://management.usgovcloudapi.net/.default",
+        TestEnvironments.Public => "https://management.azure.com//.default",
+        TestEnvironments.UsGovernment => "https://management.usgovcloudapi.net/.default",
         _ => "https://management.chinacloudapi.cn/.default",
     };
 
-    private static string[] VaultScopesOf(AzureCloud cloud)
+    private static string[] VaultScopesOf(string environment)
     {
-        var suffix = cloud switch
+        var suffix = environment switch
         {
-            AzureCloud.Public => "vault.azure.net",
-            AzureCloud.UsGovernment => "vault.usgovcloudapi.net",
+            TestEnvironments.Public => "vault.azure.net",
+            TestEnvironments.UsGovernment => "vault.usgovcloudapi.net",
             _ => "vault.azure.cn",
         };
         return ["https://" + suffix + "/.default", "https://" + suffix + "//.default"];
@@ -322,14 +322,14 @@ public class AudienceCheckedCredentialTests
     }
 
     [Theory]
-    [MemberData(nameof(Clouds))]
-    public async Task The_key_vault_wrapper_accepts_the_two_vault_scopes_of_its_cloud_and_nothing_else_and_the_inner_credential_is_asked_only_when_it_accepts(AzureCloud cloud)
+    [MemberData(nameof(Environments))]
+    public async Task The_key_vault_wrapper_accepts_the_two_vault_scopes_of_its_environment_and_nothing_else_and_the_inner_credential_is_asked_only_when_it_accepts(string environment)
     {
         var inner = new FakeCredential();
-        var wrapper = AzureClientFactory.CreateKeyVaultCredential(inner, cloud);
-        var accepted = VaultScopesOf(cloud);
-        var refused = new List<string> { ArmScopeOf(cloud) };
-        foreach (var other in AllClouds.Where(other => other != cloud))
+        var wrapper = AzureClientFactory.CreateKeyVaultCredential(inner, TestEnvironments.Resolved(environment));
+        var accepted = VaultScopesOf(environment);
+        var refused = new List<string> { ArmScopeOf(environment) };
+        foreach (var other in AllEnvironments.Where(other => other != environment))
         {
             refused.Add(ArmScopeOf(other));
             refused.AddRange(VaultScopesOf(other));
@@ -346,14 +346,14 @@ public class AudienceCheckedCredentialTests
     }
 
     [Theory]
-    [MemberData(nameof(Clouds))]
-    public async Task The_resource_manager_wrapper_accepts_the_scope_of_its_cloud_and_nothing_else_and_the_inner_credential_is_asked_only_when_it_accepts(AzureCloud cloud)
+    [MemberData(nameof(Environments))]
+    public async Task The_resource_manager_wrapper_accepts_the_scope_of_its_environment_and_nothing_else_and_the_inner_credential_is_asked_only_when_it_accepts(string environment)
     {
         var inner = new FakeCredential();
-        var wrapper = AzureClientFactory.CreateResourceManagerCredential(inner, cloud);
-        var accepted = new[] { ArmScopeOf(cloud) };
-        var refused = new List<string>(VaultScopesOf(cloud));
-        foreach (var other in AllClouds.Where(other => other != cloud))
+        var wrapper = AzureClientFactory.CreateResourceManagerCredential(inner, TestEnvironments.Resolved(environment));
+        var accepted = new[] { ArmScopeOf(environment) };
+        var refused = new List<string>(VaultScopesOf(environment));
+        foreach (var other in AllEnvironments.Where(other => other != environment))
         {
             refused.Add(ArmScopeOf(other));
             refused.AddRange(VaultScopesOf(other));
@@ -368,15 +368,15 @@ public class AudienceCheckedCredentialTests
     }
 
     [Theory]
-    [MemberData(nameof(Clouds))]
-    public void The_wrappers_name_their_client_in_the_message_of_a_refusal(AzureCloud cloud)
+    [MemberData(nameof(Environments))]
+    public void The_wrappers_name_their_client_in_the_message_of_a_refusal(string environment)
     {
         var inner = new FakeCredential();
-        var vaultRequest = new TokenRequestContext([ArmScopeOf(cloud)]);
-        var armRequest = new TokenRequestContext([VaultScopesOf(cloud)[0]]);
+        var vaultRequest = new TokenRequestContext([ArmScopeOf(environment)]);
+        var armRequest = new TokenRequestContext([VaultScopesOf(environment)[0]]);
 
-        var vault = Assert.Throws<ReadOnlyGuardException>(() => AzureClientFactory.CreateKeyVaultCredential(inner, cloud).GetToken(vaultRequest, TestContext.Current.CancellationToken));
-        var arm = Assert.Throws<ReadOnlyGuardException>(() => AzureClientFactory.CreateResourceManagerCredential(inner, cloud).GetToken(armRequest, TestContext.Current.CancellationToken));
+        var vault = Assert.Throws<ReadOnlyGuardException>(() => AzureClientFactory.CreateKeyVaultCredential(inner, TestEnvironments.Resolved(environment)).GetToken(vaultRequest, TestContext.Current.CancellationToken));
+        var arm = Assert.Throws<ReadOnlyGuardException>(() => AzureClientFactory.CreateResourceManagerCredential(inner, TestEnvironments.Resolved(environment)).GetToken(armRequest, TestContext.Current.CancellationToken));
 
         Assert.Contains("KeyVaultCertificates", vault.Message, StringComparison.Ordinal);
         Assert.Contains("ResourceManager", arm.Message, StringComparison.Ordinal);

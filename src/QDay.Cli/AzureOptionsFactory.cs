@@ -3,6 +3,7 @@
 
 using Azure.Core;
 using Azure.Identity;
+using Azure.ResourceManager;
 
 using QDay.Azure;
 
@@ -35,7 +36,7 @@ internal static class AzureOptionsFactory
 
         var options = new AzureScanOptions
         {
-            Cloud = ToAzureCloud(settings.Cloud),
+            ArmEnvironment = ToArmEnvironment(settings.Cloud),
             TenantId = settings.Tenant,
             Credential = CreateCredential(PlanCredential(settings, getEnvironmentVariable)),
         };
@@ -124,12 +125,12 @@ internal static class AzureOptionsFactory
         return string.IsNullOrWhiteSpace(clientId) ? null : clientId.Trim();
     }
 
-    // The one place where a word of the command line becomes a value of QDay.Azure's cloud option, which the SDK's ArmEnvironment will replace.
-    private static AzureCloud ToAzureCloud(CloudChoice cloud) => cloud switch
+    // The one place where a word of the command line becomes the SDK's environment. The three are the built-in ones, for which QDay.Azure knows the vault suffix.
+    private static ArmEnvironment ToArmEnvironment(CloudChoice cloud) => cloud switch
     {
-        CloudChoice.UsGovernment => AzureCloud.UsGovernment,
-        CloudChoice.China => AzureCloud.China,
-        _ => AzureCloud.Public,
+        CloudChoice.UsGovernment => ArmEnvironment.AzureGovernment,
+        CloudChoice.China => ArmEnvironment.AzureChina,
+        _ => ArmEnvironment.AzurePublicCloud,
     };
 
     internal static Uri AuthorityHost(CloudChoice cloud) => cloud switch

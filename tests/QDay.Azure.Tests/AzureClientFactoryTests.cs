@@ -19,9 +19,9 @@ public class AzureClientFactoryTests
 {
     private static readonly Uri MainVault = new("https://kv-qday-main.vault.azure.net/");
 
-    private static AzureClientFactory CreateFactory(AzureTestHarness harness, Action<AzureClientKind, ClientOptions>? configure = null, AzureCloud cloud = AzureCloud.Public, string? providerName = null)
+    private static AzureClientFactory CreateFactory(AzureTestHarness harness, Action<AzureClientKind, ClientOptions>? configure = null, ArmEnvironment? environment = null, string? providerName = null)
     {
-        var options = harness.CreateOptions(cloud, configure);
+        var options = harness.CreateOptions(environment, configure);
         if (providerName is not null)
         {
             options.ProviderName = providerName;
@@ -36,7 +36,7 @@ public class AzureClientFactoryTests
         using var harness = new AzureTestHarness();
         var seen = new List<(AzureClientKind Kind, ClientOptions Options)>();
 
-        _ = CreateFactory(harness, (kind, options) => seen.Add((kind, options)), AzureCloud.UsGovernment);
+        _ = CreateFactory(harness, (kind, options) => seen.Add((kind, options)), ArmEnvironment.AzureGovernment);
 
         Assert.Equal([AzureClientKind.ResourceManager, AzureClientKind.KeyVaultCertificates], seen.Select(s => s.Kind));
         var arm = Assert.IsType<ArmClientOptions>(seen[0].Options);

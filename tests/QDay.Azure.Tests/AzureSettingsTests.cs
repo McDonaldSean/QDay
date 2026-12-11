@@ -3,6 +3,7 @@
 
 using Azure.Core;
 using Azure.Identity;
+using Azure.ResourceManager;
 
 using QDay.Azure.Internal;
 
@@ -24,7 +25,7 @@ public class AzureSettingsTests
         var settings = AzureSettings.Create(new AzureScanOptions());
 
         Assert.Equal("azure", settings.ProviderName);
-        Assert.Equal(AzureCloud.Public, settings.Cloud);
+        Assert.Equal(ArmEnvironment.AzurePublicCloud, settings.Environment.ArmEnvironment);
         Assert.IsType<DefaultAzureCredential>(settings.Credential);
         Assert.Null(settings.HttpClient);
         Assert.Null(settings.ConfigureClientOptions);
@@ -34,15 +35,15 @@ public class AzureSettingsTests
     }
 
     [Theory]
-    [InlineData(AzureCloud.Public)]
-    [InlineData(AzureCloud.UsGovernment)]
-    [InlineData(AzureCloud.China)]
-    public void A_null_credential_becomes_a_default_credential_for_every_cloud(AzureCloud cloud)
+    [InlineData(TestEnvironments.Public)]
+    [InlineData(TestEnvironments.UsGovernment)]
+    [InlineData(TestEnvironments.China)]
+    public void A_null_credential_becomes_a_default_credential_for_every_built_in_environment(string environment)
     {
-        var settings = AzureSettings.Create(new AzureScanOptions { Cloud = cloud, TenantId = "22222222-2222-2222-2222-222222222222" });
+        var settings = AzureSettings.Create(new AzureScanOptions { ArmEnvironment = TestEnvironments.Arm(environment), TenantId = "22222222-2222-2222-2222-222222222222" });
 
         Assert.IsType<DefaultAzureCredential>(settings.Credential);
-        Assert.Equal(cloud, settings.Cloud);
+        Assert.Equal(TestEnvironments.Arm(environment), settings.Environment.ArmEnvironment);
     }
 
     [Fact]
@@ -80,11 +81,11 @@ public class AzureSettingsTests
     }
 
     [Fact]
-    public void A_cloud_that_is_not_defined_is_refused()
+    public void An_environment_that_is_not_set_is_refused()
     {
-        var exception = Assert.Throws<ArgumentException>(() => AzureSettings.Create(new AzureScanOptions { Cloud = (AzureCloud)7 }));
+        var exception = Assert.Throws<ArgumentException>(() => AzureSettings.Create(new AzureScanOptions { ArmEnvironment = default }));
 
-        Assert.Contains("Cloud", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("ArmEnvironment", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -133,29 +134,29 @@ public class AzureSettingsTests
     }
 
     [Theory]
-    [InlineData(AzureCloud.UsGovernment, "https://kv-qday-main.vault.azure.net/")]
-    [InlineData(AzureCloud.China, "https://kv-qday-main.vault.azure.net/")]
-    [InlineData(AzureCloud.Public, "https://kv-qday-main.vault.usgovcloudapi.net/")]
-    [InlineData(AzureCloud.China, "https://kv-qday-main.vault.usgovcloudapi.net/")]
-    [InlineData(AzureCloud.Public, "https://kv-qday-main.vault.azure.cn/")]
-    [InlineData(AzureCloud.UsGovernment, "https://kv-qday-main.vault.azure.cn/")]
-    public void A_vault_target_of_another_cloud_is_refused(AzureCloud cloud, string vaultUri)
+    [InlineData(TestEnvironments.UsGovernment, "https://kv-qday-main.vault.azure.net/", "vault.usgovcloudapi.net")]
+    [InlineData(TestEnvironments.China, "https://kv-qday-main.vault.azure.net/", "vault.azure.cn")]
+    [InlineData(TestEnvironments.Public, "https://kv-qday-main.vault.usgovcloudapi.net/", "vault.azure.net")]
+    [InlineData(TestEnvironments.China, "https://kv-qday-main.vault.usgovcloudapi.net/", "vault.azure.cn")]
+    [InlineData(TestEnvironments.Public, "https://kv-qday-main.vault.azure.cn/", "vault.azure.net")]
+    [InlineData(TestEnvironments.UsGovernment, "https://kv-qday-main.vault.azure.cn/", "vault.usgovcloudapi.net")]
+    public void A_vault_target_of_another_environment_is_refused(string environment, string vaultUri, string suffix)
     {
-        var options = new AzureScanOptions { Cloud = cloud };
+        var options = new AzureScanOptions { ArmEnvironment = TestEnvironments.Arm(environment) };
         options.Targets.Add(AzureScanTarget.KeyVault(new Uri(vaultUri)));
 
         var exception = Assert.Throws<ArgumentException>(() => AzureSettings.Create(options));
 
-        Assert.Contains(cloud.ToString(), exception.Message, StringComparison.Ordinal);
+        Assert.Contains(suffix, exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(AzureCloud.Public, "https://kv-qday-main.vault.azure.net/")]
-    [InlineData(AzureCloud.UsGovernment, "https://kv-qday-main.vault.usgovcloudapi.net/")]
-    [InlineData(AzureCloud.China, "https://kv-qday-main.vault.azure.cn/")]
-    public void A_vault_target_of_the_cloud_is_accepted(AzureCloud cloud, string vaultUri)
+    [InlineData(TestEnvironments.Public, "https://kv-qday-main.vault.azure.net/")]
+    [InlineData(TestEnvironments.UsGovernment, "https://kv-qday-main.vault.usgovcloudapi.net/")]
+    [InlineData(TestEnvironments.China, "https://kv-qday-main.vault.azure.cn/")]
+    public void A_vault_target_of_the_environment_is_accepted(string environment, string vaultUri)
     {
-        var options = new AzureScanOptions { Cloud = cloud };
+        var options = new AzureScanOptions { ArmEnvironment = TestEnvironments.Arm(environment) };
         options.Targets.Add(AzureScanTarget.KeyVault(new Uri(vaultUri)));
 
         Assert.Single(AzureSettings.Create(options).Targets);
@@ -186,7 +187,7 @@ public class AzureSettingsTests
         var options = new AzureScanOptions
         {
             ProviderName = "first",
-            Cloud = AzureCloud.Public,
+            ArmEnvironment = ArmEnvironment.AzurePublicCloud,
             Credential = credential,
             MaxConcurrentVaults = 3,
             ResourceGraphPageSize = 2,
@@ -196,7 +197,7 @@ public class AzureSettingsTests
         var settings = AzureSettings.Create(options);
 
         options.ProviderName = "second";
-        options.Cloud = AzureCloud.China;
+        options.ArmEnvironment = ArmEnvironment.AzureChina;
         options.Credential = new FakeCredential();
         options.HttpClient = new HttpClient();
         options.ConfigureClientOptions = static (_, _) => { };
@@ -207,7 +208,7 @@ public class AzureSettingsTests
         options.Targets.Add(AzureScanTarget.ManagementGroup("g"));
 
         Assert.Equal("first", settings.ProviderName);
-        Assert.Equal(AzureCloud.Public, settings.Cloud);
+        Assert.Equal(ArmEnvironment.AzurePublicCloud, settings.Environment.ArmEnvironment);
         Assert.Same(credential, settings.Credential);
         Assert.Null(settings.HttpClient);
         Assert.Null(settings.ConfigureClientOptions);
@@ -245,7 +246,8 @@ public class AzureSettingsTests
         var options = new AzureScanOptions();
 
         Assert.Equal("azure", options.ProviderName);
-        Assert.Equal(AzureCloud.Public, options.Cloud);
+        Assert.Equal(ArmEnvironment.AzurePublicCloud, options.ArmEnvironment);
+        Assert.Null(options.KeyVaultDnsSuffix);
         Assert.Null(options.Credential);
         Assert.Null(options.TenantId);
         Assert.Null(options.HttpClient);

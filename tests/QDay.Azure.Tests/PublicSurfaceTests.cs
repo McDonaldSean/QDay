@@ -27,7 +27,6 @@ public class PublicSurfaceTests
         string[] expected =
         [
             "QDay.Azure.AzureClientKind",
-            "QDay.Azure.AzureCloud",
             "QDay.Azure.AzureKeyVault",
             "QDay.Azure.AzureKeyVaultScanner",
             "QDay.Azure.AzureScanOptions",

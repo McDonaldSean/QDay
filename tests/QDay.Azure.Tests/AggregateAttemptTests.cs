@@ -85,7 +85,7 @@ public class AggregateAttemptTests
         return data;
     }
 
-    private static AudienceCheckedCredential WrapperOf(TokenCredential inner) => AzureClientFactory.CreateKeyVaultCredential(inner, AzureCloud.Public);
+    private static AudienceCheckedCredential WrapperOf(TokenCredential inner) => AzureClientFactory.CreateKeyVaultCredential(inner, ResolvedEnvironment.Public);
 
     [Theory]
     [MemberData(nameof(UnreadableAggregates))]

@@ -16,7 +16,7 @@ internal sealed class AzureSettings
 {
     private AzureSettings(
         string providerName,
-        AzureCloud cloud,
+        ResolvedEnvironment environment,
         TokenCredential credential,
         HttpClient? httpClient,
         Action<AzureClientKind, ClientOptions>? configureClientOptions,
@@ -25,7 +25,7 @@ internal sealed class AzureSettings
         int? resourceGraphPageSize)
     {
         ProviderName = providerName;
-        Cloud = cloud;
+        Environment = environment;
         Credential = credential;
         HttpClient = httpClient;
         ConfigureClientOptions = configureClientOptions;
@@ -37,10 +37,10 @@ internal sealed class AzureSettings
     /// <summary>Gets the provider name.</summary>
     public string ProviderName { get; }
 
-    /// <summary>Gets the cloud.</summary>
-    public AzureCloud Cloud { get; }
+    /// <summary>Gets the validated environment: the SDK environment, the Resource Manager host, the vault suffix and the token scopes.</summary>
+    public ResolvedEnvironment Environment { get; }
 
-    /// <summary>Gets the credential: the caller's, or the default credential of the cloud.</summary>
+    /// <summary>Gets the credential: the caller's, or the default credential of a built-in environment.</summary>
     public TokenCredential Credential { get; }
 
     /// <summary>Gets the HTTP client that carries the requests, if the caller gave one.</summary>
@@ -68,7 +68,6 @@ internal sealed class AzureSettings
         ArgumentNullException.ThrowIfNull(options);
 
         var providerName = options.ProviderName;
-        var cloud = options.Cloud;
         var maxConcurrentVaults = options.MaxConcurrentVaults;
         var pageSize = options.ResourceGraphPageSize;
 
@@ -77,10 +76,7 @@ internal sealed class AzureSettings
             throw new ArgumentException("ProviderName must not be empty or white space.", nameof(options));
         }
 
-        if (!AzureEndpoints.IsDefined(cloud))
-        {
-            throw new ArgumentException("Cloud must be one of the defined AzureCloud values.", nameof(options));
-        }
+        var environment = ResolvedEnvironment.Create(options.ArmEnvironment, options.KeyVaultDnsSuffix, nameof(options));
 
         if (maxConcurrentVaults < 1)
         {
@@ -92,13 +88,13 @@ internal sealed class AzureSettings
             throw new ArgumentException("ResourceGraphPageSize must be at least 1 when it is set.", nameof(options));
         }
 
-        var targets = CopyTargets(options.Targets, cloud);
+        var targets = CopyTargets(options.Targets, environment);
 
-        var credential = options.Credential ?? CreateDefaultCredential(cloud, options.TenantId);
+        var credential = options.Credential ?? CreateDefaultCredential(environment, options.TenantId, nameof(options));
 
         return new AzureSettings(
             providerName,
-            cloud,
+            environment,
             credential,
             options.HttpClient,
             options.ConfigureClientOptions,
@@ -107,7 +103,7 @@ internal sealed class AzureSettings
             pageSize);
     }
 
-    private static ReadOnlyCollection<AzureScanTarget> CopyTargets(IList<AzureScanTarget> targets, AzureCloud cloud)
+    private static ReadOnlyCollection<AzureScanTarget> CopyTargets(IList<AzureScanTarget> targets, ResolvedEnvironment environment)
     {
         if (targets.Count == 0)
         {
@@ -123,10 +119,10 @@ internal sealed class AzureSettings
                 throw new ArgumentException("Targets must not contain null.", nameof(targets));
             }
 
-            if (target.Kind == AzureScanTargetKind.KeyVault && !IsVaultOfCloud(target, cloud))
+            if (target.Kind == AzureScanTargetKind.KeyVault && !IsVaultOfEnvironment(target, environment))
             {
                 throw new ArgumentException(
-                    $"The Key Vault target {target} does not belong to the {cloud} cloud: its host must end with .{AzureEndpoints.GetVaultSuffix(cloud)}.",
+                    $"The Key Vault target {target} does not belong to the configured environment: its host must be a vault name followed by .{environment.VaultSuffix}.",
                     nameof(targets));
             }
 
@@ -139,18 +135,26 @@ internal sealed class AzureSettings
         return copy.AsReadOnly();
     }
 
-    private static bool IsVaultOfCloud(AzureScanTarget target, AzureCloud cloud)
+    private static bool IsVaultOfEnvironment(AzureScanTarget target, ResolvedEnvironment environment)
     {
         const string Prefix = "https://";
         var id = target.Id;
         return id is not null
             && id.StartsWith(Prefix, StringComparison.Ordinal)
-            && VaultNames.IsVaultHost(id[Prefix.Length..], cloud);
+            && VaultNames.IsVaultHost(id[Prefix.Length..], environment);
     }
 
-    private static DefaultAzureCredential CreateDefaultCredential(AzureCloud cloud, string? tenantId)
+    private static DefaultAzureCredential CreateDefaultCredential(ResolvedEnvironment environment, string? tenantId, string paramName)
     {
-        var credentialOptions = new DefaultAzureCredentialOptions { AuthorityHost = AzureEndpoints.GetAuthorityHost(cloud) };
+        // The sign-in authority belongs to the credential, as it does in the SDK: QDay knows it only for the three built-in environments.
+        if (environment.AuthorityHost is null)
+        {
+            throw new ArgumentException(
+                "Credential must be set when ArmEnvironment is not one of the built-in environments (AzurePublicCloud, AzureGovernment, AzureChina): pass a credential that is set up for the environment, because QDay cannot know its sign-in authority.",
+                paramName);
+        }
+
+        var credentialOptions = new DefaultAzureCredentialOptions { AuthorityHost = environment.AuthorityHost };
         if (tenantId is not null)
         {
             credentialOptions.TenantId = tenantId;

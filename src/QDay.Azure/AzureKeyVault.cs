@@ -14,7 +14,7 @@ public sealed record AzureKeyVault
     /// <summary>Gets the vault name, the first label of its host name.</summary>
     public required string Name { get; init; }
 
-    /// <summary>Gets the vault URI, <c>https://{name}.vault.azure.net/</c> in the public cloud. It is <see langword="null"/> when the service gave no usable vault URI.</summary>
+    /// <summary>Gets the vault URI, <c>https://{name}.{suffix}/</c> for the vault suffix of the environment, which is <c>vault.azure.net</c> in the public cloud unless <c>KeyVaultDnsSuffix</c> is set. It is <see langword="null"/> when the service gave no usable vault URI, for example a URI that is not under that suffix.</summary>
     public Uri? VaultUri { get; init; }
 
     /// <summary>Gets the Resource Manager ID of the vault. It is <see langword="null"/> when the vault was made from a URI.</summary>
@@ -43,8 +43,11 @@ public sealed record AzureKeyVault
 
     /// <summary>Makes a vault from its URI, without looking anything up.</summary>
     /// <param name="vaultUri">
-    /// The vault URI: <c>https</c>, the default port, no user information, no path beyond <c>/</c>, no query and no fragment, and a host of the form
-    /// <c>{name}.vault.azure.net</c> (or the US Government or China suffix) with a valid vault name.
+    /// The vault URI: absolute, <c>https</c>, the default port, no user information, no path beyond <c>/</c>, no query and no fragment, only ASCII characters, and a host
+    /// (taken in lower case) whose first label is a valid vault name followed by at least one more label. A vault name is 3 to 24 characters of <c>a</c>-<c>z</c>, <c>0</c>-<c>9</c> and <c>-</c>, starts with a letter,
+    /// ends with a letter or a digit and has no two hyphens in a row; each following label is 1 to 63 characters of <c>a</c>-<c>z</c>, <c>0</c>-<c>9</c> and <c>-</c> that neither starts nor ends with <c>-</c>, and the labels are separated by single dots, with no trailing dot. This method cannot know
+    /// the DNS suffix of the environment that will be scanned, so it checks the shape only: whether the host belongs to the configured environment is decided where
+    /// the settings are known, when <c>GetVulnerableCertificatesAsync</c> or <c>GetCertificatesAsync</c> is called, which throws an <see cref="ArgumentException"/> for a vault of another suffix.
     /// </param>
     /// <returns>The vault. Its <see cref="Name"/> is the first label of the host and its <see cref="VaultUri"/> is <c>https://{host}/</c>. Everything else is <see langword="null"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="vaultUri"/> is <see langword="null"/>.</exception>
@@ -53,10 +56,10 @@ public sealed record AzureKeyVault
     {
         ArgumentNullException.ThrowIfNull(vaultUri);
 
-        if (!VaultNames.TryParseVaultUri(vaultUri, out var host, out _))
+        if (!VaultNames.TryParseVaultUriShape(vaultUri, out var host))
         {
             throw new ArgumentException(
-                "The URI is not the URI of a Key Vault. It must be https on the default port, with no user information, path, query or fragment, and a host of the form {name}.vault.azure.net (or the US Government or China suffix).",
+                "The URI is not the URI of a Key Vault. It must be absolute https on the default port, with no user information, path, query or fragment, only ASCII characters, and a host of a valid vault name followed by a DNS suffix, such as {name}.vault.azure.net.",
                 nameof(vaultUri));
         }
 

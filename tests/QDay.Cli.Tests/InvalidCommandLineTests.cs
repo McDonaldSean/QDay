@@ -11,7 +11,6 @@ public class InvalidCommandLineTests
         { ["scan", "--subscription", "11111111111111111111111111111111"], "--subscription" },
         { ["scan", "--subscription", "11111111-1111-1111-1111-111111111111", "--subscription", "nope"], "--subscription" },
         { ["scan", "--management-group", "not valid!"], "--management-group" },
-        { ["scan", "--vault", "https://example.com"], "--vault" },
         { ["scan", "--vault", "http://kv-qday-main.vault.azure.net"], "--vault" },
         { ["scan", "--vault", "not a uri"], "--vault" },
         { ["scan", "--cloud", "mars"], "mars" },

@@ -100,12 +100,20 @@ internal static class VaultNames
         return true;
     }
 
-    /// <summary>Checks that <paramref name="idnHost"/> is exactly <c>{name}.{suffix}</c> for the cloud's suffix and returns the name.</summary>
+    /// <summary>Checks that <paramref name="idnHost"/> is exactly <c>{name}.{suffix}</c> for the environment's suffix and returns the name.</summary>
     /// <param name="idnHost">The host, as <see cref="Uri.IdnHost"/> gives it.</param>
-    /// <param name="cloud">The cloud whose suffix must match.</param>
+    /// <param name="environment">The environment whose suffix must match.</param>
     /// <param name="name">The vault name, or an empty string.</param>
-    /// <returns><see langword="true"/> when the host is a vault host of the cloud.</returns>
-    public static bool TryGetName(string? idnHost, AzureCloud cloud, out string name)
+    /// <returns><see langword="true"/> when the host is a vault host of the environment.</returns>
+    public static bool TryGetName(string? idnHost, ResolvedEnvironment environment, out string name) =>
+        TryGetName(idnHost, environment.VaultSuffix, out name);
+
+    /// <summary>Checks that <paramref name="idnHost"/> is exactly <c>{name}.{suffix}</c> and returns the name.</summary>
+    /// <param name="idnHost">The host, as <see cref="Uri.IdnHost"/> gives it.</param>
+    /// <param name="suffix">The vault suffix in lower case without a leading dot, as <see cref="ResolvedEnvironment.VaultSuffix"/> holds it.</param>
+    /// <param name="name">The vault name, or an empty string.</param>
+    /// <returns><see langword="true"/> when the host is a vault host of the suffix.</returns>
+    public static bool TryGetName(string? idnHost, string suffix, out string name)
     {
         name = string.Empty;
         if (idnHost is null)
@@ -113,7 +121,6 @@ internal static class VaultNames
             return false;
         }
 
-        var suffix = AzureEndpoints.GetVaultSuffix(cloud);
         var nameLength = idnHost.Length - suffix.Length - 1;
         if (nameLength < MinNameLength
             || idnHost[nameLength] != '.'
@@ -127,43 +134,23 @@ internal static class VaultNames
         return true;
     }
 
-    /// <summary>Returns whether <paramref name="idnHost"/> is a vault host of the cloud.</summary>
+    /// <summary>Returns whether <paramref name="idnHost"/> is a vault host of the environment.</summary>
     /// <param name="idnHost">The host, as <see cref="Uri.IdnHost"/> gives it.</param>
-    /// <param name="cloud">The cloud whose suffix must match.</param>
-    /// <returns><see langword="true"/> when the host is a vault host of the cloud.</returns>
-    public static bool IsVaultHost(string? idnHost, AzureCloud cloud) => TryGetName(idnHost, cloud, out _);
-
-    /// <summary>Finds the cloud whose suffix <paramref name="idnHost"/> carries.</summary>
-    /// <param name="idnHost">The host, as <see cref="Uri.IdnHost"/> gives it.</param>
-    /// <param name="cloud">The cloud.</param>
-    /// <returns><see langword="true"/> when the host is a vault host of one of the clouds.</returns>
-    public static bool TryGetCloud(string? idnHost, out AzureCloud cloud)
-    {
-        foreach (var candidate in AzureEndpoints.Clouds)
-        {
-            if (IsVaultHost(idnHost, candidate))
-            {
-                cloud = candidate;
-                return true;
-            }
-        }
-
-        cloud = default;
-        return false;
-    }
+    /// <param name="environment">The environment whose suffix must match.</param>
+    /// <returns><see langword="true"/> when the host is a vault host of the environment.</returns>
+    public static bool IsVaultHost(string? idnHost, ResolvedEnvironment environment) => TryGetName(idnHost, environment, out _);
 
     /// <summary>
-    /// Checks the rules for a vault URI: absolute, <c>https</c>, the default port, no user information, a path of <c>/</c>, no query, no fragment,
-    /// only ASCII characters, and a host that is a vault host of one of the three clouds. A trailing slash is allowed.
+    /// Checks the shape of a vault URI without knowing the environment: absolute, <c>https</c>, the default port, no user information, a path of <c>/</c>,
+    /// no query, no fragment, only ASCII characters, and a host whose first label is a valid vault name followed by at least one more label (each a valid DNS label).
+    /// A trailing slash is allowed. Whether the host belongs to the configured environment is decided where the settings are known.
     /// </summary>
     /// <param name="uri">The URI to check.</param>
     /// <param name="host">The host, for example <c>kv-example.vault.azure.net</c>.</param>
-    /// <param name="cloud">The cloud the host belongs to.</param>
-    /// <returns><see langword="true"/> when the URI is a vault URI.</returns>
-    public static bool TryParseVaultUri([NotNullWhen(true)] Uri? uri, out string host, out AzureCloud cloud)
+    /// <returns><see langword="true"/> when the URI has the shape of a vault URI.</returns>
+    public static bool TryParseVaultUriShape([NotNullWhen(true)] Uri? uri, out string host)
     {
         host = string.Empty;
-        cloud = default;
 
         if (uri is null
             || !uri.IsAbsoluteUri
@@ -173,24 +160,30 @@ internal static class VaultNames
             || uri.UserInfo.Length != 0
             || !string.Equals(uri.AbsolutePath, "/", StringComparison.Ordinal)
             || uri.Query.Length != 0
-            || uri.Fragment.Length != 0
-            || !TryGetCloud(uri.IdnHost, out cloud))
+            || uri.Fragment.Length != 0)
         {
             return false;
         }
 
-        host = uri.IdnHost;
+        var idnHost = uri.IdnHost;
+        var dot = idnHost.IndexOf('.', StringComparison.Ordinal);
+        if (dot < 0 || !IsValidName(idnHost.AsSpan(0, dot)) || !ResolvedEnvironment.IsDnsName(idnHost.AsSpan(dot + 1), 1))
+        {
+            return false;
+        }
+
+        host = idnHost;
         return true;
     }
 
-    /// <summary>Like <see cref="TryParseVaultUri(Uri?, out string, out AzureCloud)"/>, and also requires the host to belong to <paramref name="expectedCloud"/>.</summary>
+    /// <summary>Like <see cref="TryParseVaultUriShape(Uri?, out string)"/>, and also requires the host to be a vault host of <paramref name="environment"/>.</summary>
     /// <param name="uri">The URI to check.</param>
-    /// <param name="expectedCloud">The cloud the host must belong to.</param>
+    /// <param name="environment">The environment the host must belong to.</param>
     /// <param name="host">The host.</param>
-    /// <returns><see langword="true"/> when the URI is a vault URI of that cloud.</returns>
-    public static bool TryParseVaultUri([NotNullWhen(true)] Uri? uri, AzureCloud expectedCloud, out string host)
+    /// <returns><see langword="true"/> when the URI is a vault URI of that environment.</returns>
+    public static bool TryParseVaultUri([NotNullWhen(true)] Uri? uri, ResolvedEnvironment environment, out string host)
     {
-        if (TryParseVaultUri(uri, out host, out var cloud) && cloud == expectedCloud)
+        if (TryParseVaultUriShape(uri, out host) && IsVaultHost(host, environment))
         {
             return true;
         }

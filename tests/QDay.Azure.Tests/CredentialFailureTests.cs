@@ -40,7 +40,7 @@ public class CredentialFailureTests
         new AggregateException(new CustomFailure()),
     };
 
-    private static AudienceCheckedCredential WrapperOf(TokenCredential inner) => AzureClientFactory.CreateKeyVaultCredential(inner, AzureCloud.Public);
+    private static AudienceCheckedCredential WrapperOf(TokenCredential inner) => AzureClientFactory.CreateKeyVaultCredential(inner, ResolvedEnvironment.Public);
 
     private static readonly TokenRequestContext VaultRequest = new(["https://vault.azure.net/.default"]);
 

@@ -28,32 +28,32 @@ public class ReadOnlyGuardTests
         }
     }
 
-    // method, url, cloud: allowed. The first block is what the clients really send; the rest are the other forms the rules accept.
-    public static TheoryData<string, string, AzureCloud> OtherAllowed() => new()
+    // method, url, environment: allowed. The first block is what the clients really send; the rest are the other forms the rules accept.
+    public static TheoryData<string, string, string> OtherAllowed() => new()
     {
-        { "GET", "https://management.azure.com/tenants?api-version=2022-12-01", AzureCloud.Public },
-        { "GET", "https://management.azure.com/tenants?api-version=2022-12-01&$skiptoken=abc%3D%3D", AzureCloud.Public },
-        { "GET", "https://management.azure.com/subscriptions?api-version=2022-12-01&%24skiptoken=abc", AzureCloud.Public },
-        { "GET", "https://management.azure.com/subscriptions?API-VERSION=2022-12-01", AzureCloud.Public },
-        { "GET", $"https://management.azure.com/subscriptions/{Subscription.ToUpperInvariant()}?api-version=2022-12-01", AzureCloud.Public },
-        { "POST", "https://management.azure.com:443/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01", AzureCloud.Public },
-        { "GET", $"{Vault}/certificates/x/versions?{VaultVersion}&maxresults=25&$skiptoken=abc", AzureCloud.Public },
-        { "GET", $"{Vault}/certificates/x/{Version32.ToUpperInvariant()}?{VaultVersion}", AzureCloud.Public },
-        { "GET", $"{Vault}/certificates?{VaultVersion}&INCLUDEPENDING=true&maxresults=1", AzureCloud.Public },
-        { "GET", $"{Vault}/certificates/create?{VaultVersion}", AzureCloud.Public },
-        { "GET", "https://management.usgovcloudapi.net/subscriptions?api-version=2022-12-01", AzureCloud.UsGovernment },
-        { "POST", "https://management.usgovcloudapi.net/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01", AzureCloud.UsGovernment },
-        { "GET", $"https://kv-qday-main.vault.usgovcloudapi.net/certificates?{VaultVersion}&includePending=false", AzureCloud.UsGovernment },
-        { "GET", "https://management.chinacloudapi.cn/subscriptions?api-version=2022-12-01", AzureCloud.China },
-        { "GET", $"https://kv-qday-main.vault.azure.cn/certificates/x?{VaultVersion}", AzureCloud.China },
+        { "GET", "https://management.azure.com/tenants?api-version=2022-12-01", TestEnvironments.Public },
+        { "GET", "https://management.azure.com/tenants?api-version=2022-12-01&$skiptoken=abc%3D%3D", TestEnvironments.Public },
+        { "GET", "https://management.azure.com/subscriptions?api-version=2022-12-01&%24skiptoken=abc", TestEnvironments.Public },
+        { "GET", "https://management.azure.com/subscriptions?API-VERSION=2022-12-01", TestEnvironments.Public },
+        { "GET", $"https://management.azure.com/subscriptions/{Subscription.ToUpperInvariant()}?api-version=2022-12-01", TestEnvironments.Public },
+        { "POST", "https://management.azure.com:443/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01", TestEnvironments.Public },
+        { "GET", $"{Vault}/certificates/x/versions?{VaultVersion}&maxresults=25&$skiptoken=abc", TestEnvironments.Public },
+        { "GET", $"{Vault}/certificates/x/{Version32.ToUpperInvariant()}?{VaultVersion}", TestEnvironments.Public },
+        { "GET", $"{Vault}/certificates?{VaultVersion}&INCLUDEPENDING=true&maxresults=1", TestEnvironments.Public },
+        { "GET", $"{Vault}/certificates/create?{VaultVersion}", TestEnvironments.Public },
+        { "GET", "https://management.usgovcloudapi.net/subscriptions?api-version=2022-12-01", TestEnvironments.UsGovernment },
+        { "POST", "https://management.usgovcloudapi.net/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01", TestEnvironments.UsGovernment },
+        { "GET", $"https://kv-qday-main.vault.usgovcloudapi.net/certificates?{VaultVersion}&includePending=false", TestEnvironments.UsGovernment },
+        { "GET", "https://management.chinacloudapi.cn/subscriptions?api-version=2022-12-01", TestEnvironments.China },
+        { "GET", $"https://kv-qday-main.vault.azure.cn/certificates/x?{VaultVersion}", TestEnvironments.China },
     };
 
-    // method, url, cloud, header name (or null): each is its own refused case.
-    public static TheoryData<string, string, AzureCloud, string?> Refused()
+    // method, url, environment, header name (or null): each is its own refused case.
+    public static TheoryData<string, string, string, string?> Refused()
     {
-        var data = new TheoryData<string, string, AzureCloud, string?>();
+        var data = new TheoryData<string, string, string, string?>();
 
-        void Add(string method, string url, AzureCloud cloud = AzureCloud.Public, string? header = null) => data.Add(method, url, cloud, header);
+        void Add(string method, string url, string environment = TestEnvironments.Public, string? header = null) => data.Add(method, url, environment, header);
 
         // Every method but GET on every vault route, and GET on the Resource Graph route.
         string[] vaultRoutes = ["/certificates", "/certificates/x", "/certificates/x/versions", $"/certificates/x/{Version32}"];
@@ -125,10 +125,10 @@ public class ReadOnlyGuardTests
         }
 
         Add("GET", "https://management.azure.com.evil.example/subscriptions?api-version=2022-12-01");
-        Add("GET", "https://kv-qday-main.vault.azure.net/certificates?api-version=2026-04-01", AzureCloud.UsGovernment);
-        Add("GET", "https://management.azure.com/subscriptions?api-version=2022-12-01", AzureCloud.UsGovernment);
+        Add("GET", "https://kv-qday-main.vault.azure.net/certificates?api-version=2026-04-01", TestEnvironments.UsGovernment);
+        Add("GET", "https://management.azure.com/subscriptions?api-version=2022-12-01", TestEnvironments.UsGovernment);
         Add("GET", "https://management.usgovcloudapi.net/subscriptions?api-version=2022-12-01");
-        Add("GET", "https://kv-qday-main.vault.usgovcloudapi.net/certificates?api-version=2026-04-01", AzureCloud.China);
+        Add("GET", "https://kv-qday-main.vault.usgovcloudapi.net/certificates?api-version=2026-04-01", TestEnvironments.China);
 
         // Resource Manager paths.
         foreach (var path in new[]
@@ -189,8 +189,8 @@ public class ReadOnlyGuardTests
         // The three method-override headers, in any casing, on an otherwise allowed GET.
         foreach (var header in new[] { "X-HTTP-Method", "X-HTTP-Method-Override", "X-Method-Override", "x-http-method", "X-http-METHOD-override", "X-METHOD-OVERRIDE" })
         {
-            Add("GET", $"{Vault}/certificates?{VaultVersion}", AzureCloud.Public, header);
-            Add("GET", $"https://management.azure.com/subscriptions?api-version=2022-12-01", AzureCloud.Public, header);
+            Add("GET", $"{Vault}/certificates?{VaultVersion}", TestEnvironments.Public, header);
+            Add("GET", $"https://management.azure.com/subscriptions?api-version=2022-12-01", TestEnvironments.Public, header);
         }
 
         return data;
@@ -225,7 +225,7 @@ public class ReadOnlyGuardTests
     public void Allows_the_request_of_every_fixture(string fixtureName)
     {
         var (method, url) = TestRequests.OfFixture(fixtureName);
-        var guard = TestGuards.For(AzureCloud.Public, new Uri(url));
+        var guard = TestGuards.For(ResolvedEnvironment.Public, new Uri(url));
 
         guard.Check(TestRequests.Create(method, url));
     }
@@ -239,7 +239,7 @@ public class ReadOnlyGuardTests
         var withPort = new UriBuilder(uri) { Port = 443 }.Uri;
         Assert.Contains(":443", withPort.OriginalString, StringComparison.Ordinal);
 
-        var guard = TestGuards.For(AzureCloud.Public, uri);
+        var guard = TestGuards.For(ResolvedEnvironment.Public, uri);
 
         guard.Check(method, withPort, []);
         guard.Check(TestRequests.Create(method, withPort.OriginalString));
@@ -247,9 +247,9 @@ public class ReadOnlyGuardTests
 
     [Theory]
     [MemberData(nameof(OtherAllowed))]
-    public void Allows_the_other_forms_the_rules_accept(string method, string url, AzureCloud cloud)
+    public void Allows_the_other_forms_the_rules_accept(string method, string url, string environment)
     {
-        var guard = TestGuards.For(cloud, new Uri(url));
+        var guard = TestGuards.For(TestEnvironments.Resolved(environment), new Uri(url));
 
         guard.Check(method, new Uri(url), []);
         guard.Check(TestRequests.Create(method, url));
@@ -257,11 +257,11 @@ public class ReadOnlyGuardTests
 
     [Theory]
     [MemberData(nameof(Refused))]
-    public void Refuses(string method, string url, AzureCloud cloud, string? header)
+    public void Refuses(string method, string url, string environment, string? header)
     {
         string[] headers = header is null ? [] : [header];
 
-        foreach (var guard in TestGuards.ForRefusal(cloud, new Uri(url)))
+        foreach (var guard in TestGuards.ForRefusal(TestEnvironments.Resolved(environment), new Uri(url)))
         {
             AssertRefused(guard, method, new Uri(url), headers);
         }
@@ -270,13 +270,13 @@ public class ReadOnlyGuardTests
     // The same cases through a real SDK request, where the request can carry the URL (it drops user information and a fragment, and maps a look-alike host).
     [Theory]
     [MemberData(nameof(Refused))]
-    public void Refuses_through_a_real_request(string method, string url, AzureCloud cloud, string? header)
+    public void Refuses_through_a_real_request(string method, string url, string environment, string? header)
     {
         var uri = new Uri(url);
         var request = TestRequests.Create(method, url, header is null ? [] : [header]);
         var onTheWire = request.Uri.ToUri();
 
-        foreach (var guard in TestGuards.ForRefusal(cloud, onTheWire))
+        foreach (var guard in TestGuards.ForRefusal(TestEnvironments.Resolved(environment), onTheWire))
         {
             var rebuilt = onTheWire.OriginalString != uri.OriginalString || request.Method.Method != method;
             if (rebuilt && IsAllowedOnTheWire(guard, request))
@@ -317,7 +317,7 @@ public class ReadOnlyGuardTests
         var request = TestRequests.Create("GET", $"{Vault}/certificates?{VaultVersion}");
         request.Uri.Host = "\u212Av-qday-main.vault.azure.net";
 
-        var exception = Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(AzureCloud.Public).Check(request));
+        var exception = Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(ResolvedEnvironment.Public).Check(request));
 
         Assert.Contains("ASCII", exception.Message, StringComparison.Ordinal);
     }
@@ -328,7 +328,7 @@ public class ReadOnlyGuardTests
         var request = TestRequests.Create("GET", $"{Vault}/certificates?{VaultVersion}");
         request.Uri.Host = null;
 
-        var exception = Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(AzureCloud.Public).Check(request));
+        var exception = Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(ResolvedEnvironment.Public).Check(request));
 
         Assert.Contains("GET", exception.Message, StringComparison.Ordinal);
     }
@@ -336,7 +336,7 @@ public class ReadOnlyGuardTests
     [Fact]
     public void The_message_names_the_method_scheme_host_and_path_and_the_rule()
     {
-        var guard = TestGuards.MainVault(AzureCloud.Public);
+        var guard = TestGuards.MainVault(ResolvedEnvironment.Public);
 
         var exception = Assert.Throws<ReadOnlyGuardException>(
             () => guard.Check("DELETE", new Uri($"{Vault}/certificates/x?{VaultVersion}&secret-parameter=secret-value"), []));
@@ -357,7 +357,7 @@ public class ReadOnlyGuardTests
         var request = TestRequests.Create("GET", $"{Vault}/certificates?{VaultVersion}");
         request.Headers.Add("X-HTTP-Method-Override", "unique-override-value-123");
 
-        var exception = Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(AzureCloud.Public).Check(request));
+        var exception = Assert.Throws<ReadOnlyGuardException>(() => TestGuards.MainVault(ResolvedEnvironment.Public).Check(request));
 
         Assert.DoesNotContain("unique-override-value-123", exception.Message, StringComparison.Ordinal);
     }
@@ -368,13 +368,13 @@ public class ReadOnlyGuardTests
         var request = TestRequests.Create("GET", $"{Vault}/certificates?{VaultVersion}");
         request.Headers.Add("X-Request-Id", "abc");
 
-        TestGuards.MainVault(AzureCloud.Public).Check(request);
+        TestGuards.MainVault(ResolvedEnvironment.Public).Check(request);
     }
 
     [Fact]
     public void The_exception_is_a_scan_integrity_exception()
     {
-        var guard = TestGuards.MainVault(AzureCloud.Public);
+        var guard = TestGuards.MainVault(ResolvedEnvironment.Public);
 
         var exception = Assert.Throws<ReadOnlyGuardException>(() => guard.Check("DELETE", new Uri($"{Vault}/certificates"), []));
 
@@ -382,8 +382,8 @@ public class ReadOnlyGuardTests
     }
 
     [Fact]
-    public void Refuses_a_cloud_that_is_not_defined()
+    public void Refuses_an_environment_that_is_not_there()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => ReadOnlyGuard.ForResourceManager((AzureCloud)99));
+        Assert.Throws<ArgumentNullException>(() => ReadOnlyGuard.ForResourceManager(null!));
     }
 }

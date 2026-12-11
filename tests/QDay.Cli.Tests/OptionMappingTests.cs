@@ -3,6 +3,7 @@
 
 using Azure.Core;
 using Azure.Identity;
+using Azure.ResourceManager;
 
 using QDay.Azure;
 
@@ -35,7 +36,8 @@ public class OptionMappingTests
 
         var options = await OptionsOfAsync(environment);
 
-        Assert.Equal(AzureCloud.Public, options.Cloud);
+        Assert.Equal(ArmEnvironment.AzurePublicCloud, options.ArmEnvironment);
+        Assert.Null(options.KeyVaultDnsSuffix);
         Assert.Empty(options.Targets);
         Assert.Null(options.TenantId);
         Assert.IsType<AzureCliCredential>(options.Credential);
@@ -69,17 +71,27 @@ public class OptionMappingTests
     }
 
     [Theory]
-    [InlineData("public", AzureCloud.Public)]
-    [InlineData("usgov", AzureCloud.UsGovernment)]
-    [InlineData("china", AzureCloud.China)]
-    [InlineData("USGov", AzureCloud.UsGovernment)]
-    public async Task Cloud_word_sets_the_cloud(string word, AzureCloud expected)
+    [InlineData("public", nameof(ArmEnvironment.AzurePublicCloud))]
+    [InlineData("usgov", nameof(ArmEnvironment.AzureGovernment))]
+    [InlineData("china", nameof(ArmEnvironment.AzureChina))]
+    [InlineData("USGov", nameof(ArmEnvironment.AzureGovernment))]
+    public async Task Cloud_word_sets_the_environment_of_the_sdk(string word, string expectedName)
     {
+        // The SDK's environment is a struct and cannot be theory data, so a row names it.
+        var expected = expectedName switch
+        {
+            nameof(ArmEnvironment.AzureGovernment) => ArmEnvironment.AzureGovernment,
+            nameof(ArmEnvironment.AzureChina) => ArmEnvironment.AzureChina,
+            _ => ArmEnvironment.AzurePublicCloud,
+        };
         var environment = new TestEnvironment();
 
         var options = await OptionsOfAsync(environment, "--cloud", word);
 
-        Assert.Equal(expected, options.Cloud);
+        Assert.Equal(expected, options.ArmEnvironment);
+
+        // The tool has no option for another vault suffix: the built-in one of the environment is used.
+        Assert.Null(options.KeyVaultDnsSuffix);
     }
 
     [Fact]
@@ -211,6 +223,31 @@ public class OptionMappingTests
 
         Assert.DoesNotContain("Parameter", environment.ErrorText, StringComparison.Ordinal);
         Assert.DoesNotContain("http", environment.ErrorText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_vault_uri_that_is_well_formed_but_not_under_the_suffix_of_the_cloud_is_refused_by_the_real_provider()
+    {
+        // The command line checks the shape of a vault URI only: which suffix the vaults of the cloud have is known to the provider, which is only constructed here and sends nothing.
+        var environment = new TestEnvironment();
+        environment.Use(e => e with
+        {
+            CreateEngine = (options, loggerFactory) =>
+            {
+                GC.KeepAlive(new AzureScanProvider(options));
+                throw new InvalidOperationException("The provider accepted a vault outside the suffix of the cloud.");
+            },
+        });
+
+        var exitCode = await environment.RunAsync("scan", "--quiet", "--vault", "https://example.com");
+
+        Assert.Equal(ExitCodes.Failed, exitCode);
+        var message = Assert.Single(environment.ErrorLines);
+        Assert.Contains("https://example.com", message, StringComparison.Ordinal);
+        Assert.Contains(".vault.azure.net", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unexpected error", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Parameter", message, StringComparison.Ordinal);
+        Assert.Empty(environment.OutText);
     }
 
     [Fact]

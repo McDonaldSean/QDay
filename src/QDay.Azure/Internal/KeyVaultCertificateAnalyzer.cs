@@ -47,7 +47,7 @@ internal sealed class KeyVaultCertificateAnalyzer : CryptoAnalyzer
     private readonly AnalyzerDescriptor _descriptor;
 
     /// <summary>Initializes a new instance of the <see cref="KeyVaultCertificateAnalyzer"/> class.</summary>
-    /// <param name="clients">The guarded clients. Their settings say which vaults are targets of their own, how many are read at once and which cloud it is.</param>
+    /// <param name="clients">The guarded clients. Their settings say which vaults are targets of their own, how many are read at once and which environment it is.</param>
     /// <param name="reader">Reads one vault.</param>
     /// <param name="cacheKey">The key under which the provider keeps the run cache in the <see cref="ScanRunState"/>.</param>
     /// <param name="permissions">The permissions that the analyzer needs, for its descriptor.</param>
@@ -103,9 +103,9 @@ internal sealed class KeyVaultCertificateAnalyzer : CryptoAnalyzer
 
         if (string.Equals(scope.Kind, "vault", StringComparison.Ordinal))
         {
-            if (!Uri.TryCreate(scope.Id, UriKind.Absolute, out var uri) || !VaultNames.TryParseVaultUri(uri, _clients.Settings.Cloud, out var host))
+            if (!Uri.TryCreate(scope.Id, UriKind.Absolute, out var uri) || !VaultNames.TryParseVaultUri(uri, _clients.Settings.Environment, out var host))
             {
-                throw new ArgumentException("The scope is not the scope of a Key Vault of the configured cloud.", nameof(context));
+                throw new ArgumentException("The scope is not the scope of a Key Vault of the configured environment.", nameof(context));
             }
 
             entries.Add(new Entry(

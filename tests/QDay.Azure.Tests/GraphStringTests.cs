@@ -58,7 +58,7 @@ public class GraphStringTests
             + ",\"resourceGroup\":" + JsonSerializer.Serialize(text) + ",\"tenantId\":" + JsonSerializer.Serialize(text)
             + ",\"subscriptionId\":\"11111111-1111-1111-1111-111111111111\",\"vaultUri\":\"https://kv-qday-main.vault.azure.net/\"}");
 
-        Assert.True(VaultRecord.TryRead(row, AzureCloud.Public, out var record));
+        Assert.True(VaultRecord.TryRead(row, ResolvedEnvironment.Public, out var record));
 
         Assert.Null(record.Location);
         Assert.Null(record.ResourceGroup);
@@ -73,7 +73,7 @@ public class GraphStringTests
     {
         var row = FixtureJson.Parse("{\"id\":" + JsonSerializer.Serialize(text) + ",\"name\":\"kv-a\",\"subscriptionId\":\"11111111-1111-1111-1111-111111111111\"}");
 
-        Assert.False(VaultRecord.TryRead(row, AzureCloud.Public, out _));
+        Assert.False(VaultRecord.TryRead(row, ResolvedEnvironment.Public, out _));
     }
 
     [Theory]

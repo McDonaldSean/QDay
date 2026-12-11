@@ -16,7 +16,7 @@ namespace QDay.Azure.Internal;
 /// <summary>One Key Vault to read, with what is already known about it.</summary>
 internal sealed record VaultToRead
 {
-    /// <summary>Gets the vault URI. It has already been checked: it is a vault URI of the configured cloud.</summary>
+    /// <summary>Gets the vault URI. It has already been checked: it is a vault URI of the configured environment.</summary>
     public required Uri VaultUri { get; init; }
 
     /// <summary>Gets the scope ID that is put on every asset that is read from the vault.</summary>

@@ -8,53 +8,53 @@ namespace QDay.Azure.Tests;
 /// <summary>Picks the read-only guard that belongs to a URL: every client has a guard of its own, built for one host.</summary>
 internal static class TestGuards
 {
-    /// <summary>The vault host that the tests build vault guards for when the URL under test names no vault of the cloud.</summary>
+    /// <summary>The vault host that the tests build vault guards for when the URL under test names no vault of the environment.</summary>
     public const string MainVaultName = "kv-qday-main";
 
     /// <summary>
-    /// Returns the guard that belongs to the host of <paramref name="uri"/>: the Resource Manager guard for the Resource Manager host of the cloud,
-    /// the guard of that vault for a vault host of the cloud. It fails the test for any other host.
+    /// Returns the guard that belongs to the host of <paramref name="uri"/>: the Resource Manager guard for the Resource Manager host of the environment,
+    /// the guard of that vault for a vault host of the environment. It fails the test for any other host.
     /// </summary>
-    /// <param name="cloud">The cloud.</param>
+    /// <param name="environment">The environment.</param>
     /// <param name="uri">The URI.</param>
     /// <returns>The guard.</returns>
-    public static ReadOnlyGuard For(AzureCloud cloud, Uri uri)
+    public static ReadOnlyGuard For(ResolvedEnvironment environment, Uri uri)
     {
         var host = uri.IdnHost;
-        if (string.Equals(host, AzureEndpoints.GetResourceManagerHost(cloud), StringComparison.Ordinal))
+        if (string.Equals(host, environment.ResourceManagerHost, StringComparison.Ordinal))
         {
-            return ReadOnlyGuard.ForResourceManager(cloud);
+            return ReadOnlyGuard.ForResourceManager(environment);
         }
 
-        if (VaultNames.IsVaultHost(host, cloud))
+        if (VaultNames.IsVaultHost(host, environment))
         {
-            return ReadOnlyGuard.ForVault(cloud, host);
+            return ReadOnlyGuard.ForVault(environment, host);
         }
 
-        throw new InvalidOperationException($"No client of {cloud} is built for the host {host}.");
+        throw new InvalidOperationException($"No client of the environment is built for the host {host}.");
     }
 
     /// <summary>
     /// Returns every guard that a request to <paramref name="uri"/> has to be refused by when it is refused: the guard of its host if there is one,
-    /// else the Resource Manager guard and the guard of the main test vault of the cloud, because neither may let a foreign host through.
+    /// else the Resource Manager guard and the guard of the main test vault of the environment, because neither may let a foreign host through.
     /// </summary>
-    /// <param name="cloud">The cloud.</param>
+    /// <param name="environment">The environment.</param>
     /// <param name="uri">The URI.</param>
     /// <returns>The guards.</returns>
-    public static IReadOnlyList<ReadOnlyGuard> ForRefusal(AzureCloud cloud, Uri uri)
+    public static IReadOnlyList<ReadOnlyGuard> ForRefusal(ResolvedEnvironment environment, Uri uri)
     {
         var host = uri.IdnHost;
-        if (string.Equals(host, AzureEndpoints.GetResourceManagerHost(cloud), StringComparison.Ordinal) || VaultNames.IsVaultHost(host, cloud))
+        if (string.Equals(host, environment.ResourceManagerHost, StringComparison.Ordinal) || VaultNames.IsVaultHost(host, environment))
         {
-            return [For(cloud, uri)];
+            return [For(environment, uri)];
         }
 
-        return [ReadOnlyGuard.ForResourceManager(cloud), MainVault(cloud)];
+        return [ReadOnlyGuard.ForResourceManager(environment), MainVault(environment)];
     }
 
-    /// <summary>Returns the guard of the main test vault of a cloud.</summary>
-    /// <param name="cloud">The cloud.</param>
+    /// <summary>Returns the guard of the main test vault of an environment.</summary>
+    /// <param name="environment">The environment.</param>
     /// <returns>The guard.</returns>
-    public static ReadOnlyGuard MainVault(AzureCloud cloud) =>
-        ReadOnlyGuard.ForVault(cloud, MainVaultName + "." + AzureEndpoints.GetVaultSuffix(cloud));
+    public static ReadOnlyGuard MainVault(ResolvedEnvironment environment) =>
+        ReadOnlyGuard.ForVault(environment, MainVaultName + "." + environment.VaultSuffix);
 }
