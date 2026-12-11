@@ -9,7 +9,6 @@ using Azure.ResourceManager;
 
 using Microsoft.Extensions.Logging;
 
-using QDay.Azure.Internal;
 using QDay.Core.Model;
 using QDay.Core.Scoring;
 

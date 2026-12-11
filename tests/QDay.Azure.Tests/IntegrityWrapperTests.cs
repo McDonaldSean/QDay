@@ -10,7 +10,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using QDay.Azure.Internal;
 using QDay.Core.Model;
-using QDay.Core.Scanning;
 
 using static QDay.Azure.Tests.EngineTestHelpers;
 

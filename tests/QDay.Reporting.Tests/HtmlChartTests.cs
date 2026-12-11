@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 
 using QDay.Core.Algorithms;
 using QDay.Core.Model;
-using QDay.Core.Scoring;
 
 using static QDay.Reporting.Tests.CsvTestSupport;
 using static QDay.Reporting.Tests.HtmlTestSupport;

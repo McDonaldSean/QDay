@@ -3,7 +3,6 @@
 
 using System.Net;
 
-using QDay.Azure.Internal;
 using QDay.Core.Algorithms;
 using QDay.Core.Model;
 

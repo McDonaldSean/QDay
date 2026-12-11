@@ -4,8 +4,6 @@
 using System.Globalization;
 using System.Text.Json;
 
-using Azure.Core;
-
 using QDay.Azure.Internal;
 
 namespace QDay.Azure.Tests;

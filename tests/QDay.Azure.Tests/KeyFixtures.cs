@@ -3,8 +3,6 @@
 
 using System.Text.Json;
 
-using QDay.Azure.Internal;
-
 namespace QDay.Azure.Tests;
 
 /// <summary>What the key list and the keys of the recorded vault <c>kv-qday-main</c> hold, read from the fixtures, and helpers that the key tests share.</summary>

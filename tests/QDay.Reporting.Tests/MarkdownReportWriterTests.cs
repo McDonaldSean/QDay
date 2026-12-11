@@ -1,8 +1,6 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Text;
-
 using QDay.Core.Algorithms;
 using QDay.Core.Model;
 
