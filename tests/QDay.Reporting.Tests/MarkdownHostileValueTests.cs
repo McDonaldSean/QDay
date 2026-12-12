@@ -17,7 +17,7 @@ public partial class MarkdownHostileValueTests
         "- `", "- Priority: ", "- Algorithm: ", "- Exposure: ", "- Resource: ", "- Certificate: subject `", "- SHA-256 thumbprint: `",
         "| ", "QDay reads", "at run time", "does not mean", "A finding's score", "quantum-vulnerable algorithm", "weakened algorithm",
         "exposure ", "authority ", "Priorities start", "40, low",
-        "## Executive summary", "- Scan: ", "- Assets examined: ", "- Migrate first, findings by priority: ", "**Dated milestones**", "Each line counts", "Not quantum-safe, and",
+        "## Executive summary", "- Scan: ", "- Assets examined: ", "- Migrate first, findings by priority: ", "**Dated milestones**", "Each line counts", "Assets that are not quantum-safe",
         "Milestones are for", "Sources, checked ", "- NIST IR 8547", "- Executive Order 14412", "- OMB M-26-15",
     ];
 

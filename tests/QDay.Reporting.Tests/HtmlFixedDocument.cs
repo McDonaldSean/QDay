@@ -55,7 +55,7 @@ internal static class HtmlFixedDocument
         </tbody>
         </table>
         </div>
-        <p class="prose">Not quantum-safe, and no dated milestone known for it: 0.</p>
+        <p class="prose">Assets that are not quantum-safe and have no dated milestone: 0.</p>
         <p class="prose">Milestones are for planning and reporting. They do not change whether an asset is quantum-safe, its findings, its score or its priority, and they are not a statement of compliance.</p>
         <p class="prose">Sources, checked 2026-12-12:</p>
         <ul>

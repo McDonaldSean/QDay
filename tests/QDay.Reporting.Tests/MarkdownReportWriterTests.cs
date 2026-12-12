@@ -52,7 +52,7 @@ public class MarkdownReportWriterTests
             "| 2031-12-31 | Post-quantum digital signatures by 2031-12-31 | US federal high value assets and high-impact systems | 2 |",
             "| 2035-12-31 | Quantum-vulnerable public-key algorithms disallowed after 2035 | All systems under NIST standards | 2 |",
             "",
-            "Not quantum-safe, and no dated milestone known for it: 0.",
+            "Assets that are not quantum-safe and have no dated milestone: 0.",
             "",
             "Milestones are for planning and reporting. They do not change whether an asset is quantum-safe, its findings, its score or its priority, and they are not a statement of compliance.",
             "",
