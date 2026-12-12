@@ -31,13 +31,18 @@ internal sealed record VaultCertificateRead
 /// failure that <see cref="AzureErrors"/> knows, is kept, so that two gateways that use the same certificate cause one request. An exception that is not an answer (a cancellation, a
 /// refusal of the read-only guard, a bug) is not kept. The reads are made one at a time, so that no more vaults are read at once than <see cref="AzureScanOptions.MaxConcurrentVaults"/> allows.
 /// A failure is mapped as <see cref="KeyVaultCertificateReader"/> maps one: a caller that cancelled gets the cancellation, a refusal of the guard is thrown as it is, and a not found answer (the
-/// reference is a secret and not a certificate) is <see cref="SkipReason.NotFound"/> with the code <c>KeyVaultCertificateNotFound</c>.
+/// reference is a secret and not a certificate) is <see cref="SkipReason.NotFound"/> with the code <c>KeyVaultCertificateNotFound</c>. A failure that says the next request to that vault would fail
+/// the same way (<see cref="SkipReason.Throttled"/>, <see cref="SkipReason.Unreachable"/>, <see cref="SkipReason.AuthenticationFailed"/>, <see cref="SkipReason.NetworkDenied"/>) is also the answer
+/// for every later certificate of that vault in the run, without a request, as <see cref="KeyVaultCertificateReader"/> stops reading such a vault.
 /// </para>
 /// </summary>
 internal sealed class GatewayVaultCertificates
 {
     private readonly Func<Uri, CertificateClient> _createClient;
     private readonly ConcurrentDictionary<KeyVaultCertificateReference, VaultCertificateRead> _results = new();
+
+    // A vault whose read failed in a way that says the next request would fail the same way: later references to that vault get the same answer without a request, as the Key Vault reader stops reading such a vault.
+    private readonly ConcurrentDictionary<string, VaultCertificateRead> _stoppedVaults = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _chain = new();
 
     // The end of the line of reads that wait for their turn. It only ever completes (it never fails), so waiting for it throws nothing but a cancellation.
@@ -99,8 +104,19 @@ internal sealed class GatewayVaultCertificates
                 return known;
             }
 
+            if (_stoppedVaults.TryGetValue(reference.Host, out var stopped))
+            {
+                _results[reference] = stopped;
+                return stopped;
+            }
+
             var read = await ReadAsync(reference, cancellationToken).ConfigureAwait(false);
             _results[reference] = read;
+            if (StopsTheVault(read.Reason) && read.Cer is null)
+            {
+                _stoppedVaults.TryAdd(reference.Host, read);
+            }
+
             return read;
         }
         finally
@@ -108,6 +124,10 @@ internal sealed class GatewayVaultCertificates
             mine.TrySetResult();
         }
     }
+
+    // The same reasons that make the Key Vault reader stop reading a vault.
+    private static bool StopsTheVault(SkipReason reason) =>
+        reason is SkipReason.Throttled or SkipReason.Unreachable or SkipReason.AuthenticationFailed or SkipReason.NetworkDenied;
 
     private async Task<VaultCertificateRead> ReadAsync(KeyVaultCertificateReference reference, CancellationToken cancellationToken)
     {
