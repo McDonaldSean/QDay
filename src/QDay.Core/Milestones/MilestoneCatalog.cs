@@ -125,13 +125,13 @@ public static class MilestoneCatalog
     /// <remarks>
     /// <para>The rules:</para>
     /// <list type="bullet">
-    /// <item><description>An algorithm use whose <see cref="CryptoAlgorithm.Safety"/> is <see cref="QuantumSafety.Vulnerable"/> brings the two milestones of NIST IR 8547 for such algorithms (deprecated after 2030, disallowed after 2035). It counts whatever the use is: the public key of a certificate and its signature alike.</description></item>
-    /// <item><description>The same use brings one milestone of the executive order: key establishment when its role is <see cref="AlgorithmRole.KeyExchange"/>, <see cref="AlgorithmRole.Encryption"/> or <see cref="AlgorithmRole.KeyWrap"/>, signatures for every other role. This is the split of <see cref="ExposureType.Confidentiality"/> and <see cref="ExposureType.Authentication"/> that the score uses, so a certificate, and a key that has no known role, are signatures.</description></item>
+    /// <item><description>An algorithm use whose <see cref="CryptoAlgorithm.Safety"/> is <see cref="QuantumSafety.Vulnerable"/> brings the two milestones of NIST IR 8547 for such algorithms (deprecated after 2030, disallowed after 2035). It counts whatever the use is: the public key of a certificate and its signature alike. DSA is the exception: IR 8547 does not list it (FIPS 186-5 already retired it for signing), so it brings the federal milestones only. X25519 and X448 are ECDH and keep the NIST milestones.</description></item>
+    /// <item><description>The same use brings the milestones of the executive order. Diffie-Hellman, X25519 and X448 are key establishment whatever their role. For every other algorithm the role decides: <see cref="AlgorithmRole.KeyExchange"/>, <see cref="AlgorithmRole.Encryption"/> and <see cref="AlgorithmRole.KeyWrap"/> are key establishment; <see cref="AlgorithmRole.Unknown"/> is both, because either may apply and fewer would understate; every other role, including <see cref="AlgorithmRole.PublicKey"/> (so a certificate) and <see cref="AlgorithmRole.Integrity"/>, is a signature. This is the split of <see cref="ExposureType.Confidentiality"/> and <see cref="ExposureType.Authentication"/> that the score uses, except for the unknown role.</description></item>
     /// <item><description>A <see cref="AlgorithmRole.Signature"/> use whose hash is SHA-1, SHA-224, SHA-512/224 or SHA3-224 brings the hash milestone, whatever the signature algorithm is.</description></item>
     /// <item><description>An algorithm that QDay does not recognise brings no milestone of the first two kinds: it may be a symmetric key, and a date that is not known to apply must not be stated. Such an asset is still not quantum-safe, and the reports count it separately.</description></item>
     /// <item><description>A quantum-safe asset, a hybrid and a weakened symmetric algorithm bring none of them either.</description></item>
     /// </list>
-    /// <para>An asset has one use for each algorithm in <see cref="CryptoAsset.Algorithms"/>; a Key Vault key has one, the most exposed one, so it gets the milestone of that use only.</para>
+    /// <para>An asset has one use for each algorithm in <see cref="CryptoAsset.Algorithms"/>. A Key Vault key has one, the most exposed one: a key that may both wrap and sign is a key-wrap use, so it gets the key-establishment milestone only, which is the earlier date.</para>
     /// </remarks>
     /// <param name="asset">The asset.</param>
     /// <returns>The milestones, each at most once; empty when none applies.</returns>
@@ -140,7 +140,7 @@ public static class MilestoneCatalog
     {
         ArgumentNullException.ThrowIfNull(asset);
 
-        bool shortHash = false, vulnerable = false, keyEstablishment = false, signature = false;
+        bool shortHash = false, nist = false, keyEstablishment = false, signature = false;
         foreach (var use in asset.Algorithms)
         {
             if (use.Role == AlgorithmRole.Signature && IsShortHash(use.Algorithm.HashAlgorithm))
@@ -153,10 +153,23 @@ public static class MilestoneCatalog
                 continue;
             }
 
-            vulnerable = true;
-            if (use.Role is AlgorithmRole.KeyExchange or AlgorithmRole.Encryption or AlgorithmRole.KeyWrap)
+            // IR 8547 lists RSA, ECDSA, EdDSA, DH and MQV, ECDH and MQV. DSA is not in its tables (FIPS 186-5 already retired it for signing), so it brings the federal milestones only.
+            if (use.Algorithm.Family != AlgorithmFamily.Dsa)
+            {
+                nist = true;
+            }
+
+            // Diffie-Hellman and X25519 and X448 only establish keys, whatever role the asset gives them. For the others the role decides, and a role that is not known
+            // gets both federal milestones, because either may apply.
+            if (use.Algorithm.Family is AlgorithmFamily.DiffieHellman or AlgorithmFamily.MontgomeryDh
+                || use.Role is AlgorithmRole.KeyExchange or AlgorithmRole.Encryption or AlgorithmRole.KeyWrap)
             {
                 keyEstablishment = true;
+            }
+            else if (use.Role == AlgorithmRole.Unknown)
+            {
+                keyEstablishment = true;
+                signature = true;
             }
             else
             {
@@ -170,7 +183,7 @@ public static class MilestoneCatalog
             if (ReferenceEquals(milestone, ShortHashes) ? shortHash
                 : ReferenceEquals(milestone, KeyEstablishment) ? keyEstablishment
                 : ReferenceEquals(milestone, Signatures) ? signature
-                : vulnerable)
+                : nist)
             {
                 found.Add(milestone);
             }
@@ -203,6 +216,26 @@ public static class MilestoneCatalog
         }
 
         return tally;
+    }
+
+    /// <summary>Counts the assets that are not quantum-safe and that no milestone applies to: an algorithm that QDay does not recognise, a weakened one or a hybrid.</summary>
+    /// <param name="assets">The assets.</param>
+    /// <returns>The number of such assets.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="assets"/> is null.</exception>
+    public static int CountNotSafeWithoutMilestone(IEnumerable<CryptoAsset> assets)
+    {
+        ArgumentNullException.ThrowIfNull(assets);
+
+        var count = 0;
+        foreach (var asset in assets)
+        {
+            if (!asset.IsQuantumSafe && For(asset).Count == 0)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private static int IndexOf(Milestone milestone)
