@@ -35,6 +35,7 @@ public class PublicSurfaceTests
             "QDay.Azure.AzureScanTargetKind",
             "QDay.Azure.DependencyInjection.QDayAzureBuilderExtensions",
             "QDay.Azure.KeyVaultCertificateScan",
+            "QDay.Azure.KeyVaultExtensions",
             "QDay.Azure.KeyVaultKeyScan",
             "QDay.Azure.ReadOnlyGuardException",
             "QDay.Azure.ScannedCertificate",

@@ -146,6 +146,29 @@ What you get back:
   [docs/scoring.md][scoring] explains how they are worked out. An item that is safe
   has no finding and no priority.
 
+### A verdict on what the Key Vault SDK returns
+
+If your code already reads certificates and keys with the Azure SDK, ask QDay about the object
+you got. These extension methods are in the `QDay.Azure` namespace:
+
+```csharp
+using Azure.Identity;
+using Azure.Security.KeyVault.Certificates;
+
+using QDay.Azure;
+
+var client = new CertificateClient(vaultUri, new DefaultAzureCredential());
+var certificate = await client.GetCertificateAsync("my-certificate");
+
+bool safe = certificate.Value.IsQuantumSafe();
+ScannedCertificate verdict = certificate.Value.ToScannedCertificate();
+```
+
+`KeyVaultKey` has the same two methods, `IsQuantumSafe()` and `ToScannedKey()`. The SDK call is
+your own: QDay only judges the object it gets and sends no request. The verdict is the same
+one the scanner gives. A certificate without content throws an `ArgumentException`. To read a
+whole vault, use `AzureKeyVaultScanner`.
+
 ### A whole scan, with a report
 
 `AzureKeyVaultScanner` answers questions about one vault at a time. To scan subscriptions,
