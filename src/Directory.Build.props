@@ -9,7 +9,7 @@
     <PackageProjectUrl>https://github.com/McDonaldSean/QDay</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageReleaseNotes>https://github.com/McDonaldSean/QDay/releases</PackageReleaseNotes>
-    <PackageTags>post-quantum;pqc;quantum;cryptography;certificates;keys;cbom</PackageTags>
+    <PackageTags>post-quantum;pqc;quantum;cryptography;certificates;keys;cbom;scanner;security;audit;quantum-readiness;quantum-safe;rsa;ecc;ecdsa;x509;nist;migration</PackageTags>
     <!-- The repository URL and the commit of a package come from git: SourceLink is part of the SDK. -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

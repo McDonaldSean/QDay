@@ -2,10 +2,11 @@
 
 [![NuGet version of QDay.Azure][badge-azure]][nuget-azure]
 
-Find what breaks on Q-Day.
+QDay is an open-source .NET scanner for post-quantum cryptography (PQC) readiness. It finds
+the certificates and keys in Azure Key Vault that a quantum computer will break, says for each
+one whether it is safe, and ranks what to migrate first. It only reads.
 
-QDay is an open-source scanner that shows a team where it still depends on cryptography a
-quantum computer will break, and which of it to migrate first.
+Find what breaks on Q-Day.
 
 ## Why
 
