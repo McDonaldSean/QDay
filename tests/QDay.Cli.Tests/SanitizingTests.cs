@@ -326,8 +326,8 @@ public class SanitizingTests
         Assert.Contains(new string('x', 197) + "...", output, StringComparison.Ordinal);
         Assert.DoesNotContain(new string('x', 198), output, StringComparison.Ordinal);
 
-        // A name cannot start a new line: five lines of summary, the 13 lines of the milestones, an empty line, the title, the header and one row for each of the four findings.
-        Assert.Equal(25, environment.OutLines.Length);
+        // A name cannot start a new line: five lines of summary, the 15 lines of the milestones, an empty line, the title, the header and one row for each of the four findings.
+        Assert.Equal(27, environment.OutLines.Length);
         Assert.All(environment.OutLines, line => Assert.True(line.Length <= LongestPossibleLine, line));
     }
 

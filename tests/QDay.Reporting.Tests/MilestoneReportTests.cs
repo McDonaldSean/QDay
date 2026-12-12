@@ -25,11 +25,11 @@ public class MilestoneReportTests
 
     private static readonly string[] MilestoneRows =
     [
-        "| 2030-12-31 | SHA-1 and 224-bit hashes disallowed after 2030 | All systems under NIST standards | 1 |",
-        "| 2030-12-31 | Quantum-vulnerable public-key algorithms deprecated after 2030 | All systems under NIST standards | 2 |",
+        "| 2030-12-31 | SHA-1 and 224-bit hashes disallowed after 2030 | Systems that follow NIST standards (US federal systems and FIPS-validated modules) | 1 |",
+        "| 2030-12-31 | Quantum-vulnerable public-key algorithms deprecated after 2030 | Systems that follow NIST standards (US federal systems and FIPS-validated modules) | 2 |",
         "| 2030-12-31 | Post-quantum key establishment by 2030-12-31 | US federal high value assets and high-impact systems | 1 |",
         "| 2031-12-31 | Post-quantum digital signatures by 2031-12-31 | US federal high value assets and high-impact systems | 1 |",
-        "| 2035-12-31 | Quantum-vulnerable public-key algorithms disallowed after 2035 | All systems under NIST standards | 2 |",
+        "| 2035-12-31 | Quantum-vulnerable public-key algorithms disallowed after 2035 | Systems that follow NIST standards (US federal systems and FIPS-validated modules) | 2 |",
     ];
 
     [Fact]
@@ -51,12 +51,14 @@ public class MilestoneReportTests
     {
         var text = await MarkdownTestSupport.WriteTextAsync(Report());
 
-        Assert.Contains("Sources, checked 2026-12-12:\n", text, StringComparison.Ordinal);
+        Assert.Contains("Dates as published in these sources; QDay's list was last updated 2026-12-12:\n", text, StringComparison.Ordinal);
         Assert.Contains("- NIST IR 8547 (October 2026): <https://csrc.nist.gov/pubs/ir/8547/final>\n", text, StringComparison.Ordinal);
-        Assert.Contains("- Executive Order 14412 (2026-06-22): <https://www.federalregister.gov/documents/2026/06/25/2026-12909>\n", text, StringComparison.Ordinal);
+        Assert.Contains("- Executive Order 14412 (2026-06-22): <https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks>\n", text, StringComparison.Ordinal);
         Assert.Contains("- OMB M-26-15 (2026-06-24): <https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf>\n", text, StringComparison.Ordinal);
         Assert.Contains("they are not a statement of compliance.\n", text, StringComparison.Ordinal);
-        Assert.Contains("apply only to US federal high value assets and high-impact systems.", text, StringComparison.Ordinal);
+        Assert.Contains("apply only to US federal high value assets and high-impact systems, not to national security systems.", text, StringComparison.Ordinal);
+        Assert.Contains("Deprecated means that use of the algorithm is discouraged and carries risk; disallowed means that it may no longer be used under that standard.", text, StringComparison.Ordinal);
+        Assert.Contains("so its status starts on 2031-01-01.", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -119,11 +121,11 @@ public class MilestoneReportTests
         Assert.True(summary > html.IndexOf("</header>", StringComparison.Ordinal));
         Assert.True(summary < html.IndexOf("<dl class=\"tiles\">", StringComparison.Ordinal));
         Assert.Contains("<li>Assets examined: 4. Quantum-safe: 1. Not quantum-safe: 3.</li>", html, StringComparison.Ordinal);
-        Assert.Contains("<tr><td>2030-12-31</td><td>SHA-1 and 224-bit hashes disallowed after 2030</td><td>All systems under NIST standards</td><td class=\"n\">1</td></tr>", html, StringComparison.Ordinal);
+        Assert.Contains("<tr><td>2030-12-31</td><td>SHA-1 and 224-bit hashes disallowed after 2030</td><td>Systems that follow NIST standards (US federal systems and FIPS-validated modules)</td><td class=\"n\">1</td></tr>", html, StringComparison.Ordinal);
         Assert.Contains("<tr><td>2031-12-31</td><td>Post-quantum digital signatures by 2031-12-31</td><td>US federal high value assets and high-impact systems</td><td class=\"n\">1</td></tr>", html, StringComparison.Ordinal);
-        Assert.Contains("<tr><td>2035-12-31</td><td>Quantum-vulnerable public-key algorithms disallowed after 2035</td><td>All systems under NIST standards</td><td class=\"n\">2</td></tr>", html, StringComparison.Ordinal);
+        Assert.Contains("<tr><td>2035-12-31</td><td>Quantum-vulnerable public-key algorithms disallowed after 2035</td><td>Systems that follow NIST standards (US federal systems and FIPS-validated modules)</td><td class=\"n\">2</td></tr>", html, StringComparison.Ordinal);
         Assert.Contains("Assets that are not quantum-safe and have no dated milestone: 1. These use", html, StringComparison.Ordinal);
-        Assert.Contains("<p class=\"prose\">Sources, checked 2026-12-12:</p>", html, StringComparison.Ordinal);
+        Assert.Contains("<p class=\"prose\">Dates as published in these sources; QDay&#39;s list was last updated 2026-12-12:</p>", html, StringComparison.Ordinal);
         Assert.Contains("<li>NIST IR 8547 (October 2026): <span class=\"id\">https://csrc.nist.gov/pubs/ir/8547/final</span></li>", html, StringComparison.Ordinal);
         Assert.Contains("not a statement of compliance.", html, StringComparison.Ordinal);
     }

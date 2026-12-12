@@ -123,8 +123,11 @@ internal static class ReportText
 
     /// <summary>What the milestones in a summary count, and who they apply to. It is the same in every report for people.</summary>
     internal const string MilestoneIntro =
-        "Each line counts the assets that a dated milestone applies to, and an asset can be counted for several. QDay does not know whether a milestone applies to you: "
-        + "the milestones for US federal systems apply only to US federal high value assets and high-impact systems.";
+        "Each row counts the assets that a dated milestone applies to, and an asset can be counted for several. "
+        + "Deprecated means that use of the algorithm is discouraged and carries risk; disallowed means that it may no longer be used under that standard. "
+        + "A milestone that starts after 2030 has the date 2030-12-31, so its status starts on 2031-01-01. "
+        + "QDay does not know whether a milestone applies to you: the milestones for US federal systems apply only to US federal high value assets and high-impact systems, "
+        + "not to national security systems.";
 
     /// <summary>What a milestone is not. It is the same in every report for people.</summary>
     internal const string MilestoneCaveat =
@@ -132,6 +135,9 @@ internal static class ReportText
 
     /// <summary>Formats the date of a milestone as <c>yyyy-MM-dd</c>, with the invariant culture.</summary>
     internal static string MilestoneDay(Milestone milestone) => milestone.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>The line before the list of sources. It is the same in every report for people.</summary>
+    internal static string SourcesLine() => "Dates as published in these sources; QDay's list was last updated " + MilestoneAsOf() + ":";
 
     /// <summary>Formats the date QDay's list of milestones was last updated as <c>yyyy-MM-dd</c>, with the invariant culture.</summary>
     internal static string MilestoneAsOf() => MilestoneCatalog.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

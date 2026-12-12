@@ -76,7 +76,7 @@ public class MilestoneCatalogTests
 
         Assert.Equal("US federal high value assets and high-impact systems", byId[KeyEstablishment].Scope);
         Assert.Equal("US federal high value assets and high-impact systems", byId[Signatures].Scope);
-        Assert.Equal("All systems under NIST standards", byId[Deprecated].Scope);
+        Assert.Equal("Systems that follow NIST standards (US federal systems and FIPS-validated modules)", byId[Deprecated].Scope);
     }
 
     [Fact]
