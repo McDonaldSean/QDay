@@ -8,7 +8,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/McDonaldSean/QDay</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>https://github.com/McDonaldSean/QDay/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>https://github.com/McDonaldSean/QDay/releases</PackageReleaseNotes>
     <PackageTags>post-quantum;pqc;quantum;cryptography;certificates;keys;cbom</PackageTags>
     <!-- The repository URL and the commit of a package come from git: SourceLink is part of the SDK. -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
