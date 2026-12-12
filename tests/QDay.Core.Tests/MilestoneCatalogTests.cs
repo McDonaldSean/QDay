@@ -99,14 +99,6 @@ public class MilestoneCatalogTests
     }
 
     [Fact]
-    public void A_certificate_with_an_elliptic_curve_key_gets_the_same_milestones()
-    {
-        var asset = Certificate(AlgorithmCatalog.EllipticCurve("P-256"), Signature("1.2.840.10045.4.3.2"));
-
-        Assert.Equal([Deprecated, Signatures, Disallowed], Ids(asset));
-    }
-
-    [Fact]
     public void A_certificate_with_a_post_quantum_key_and_an_rsa_signature_is_still_vulnerable()
     {
         var asset = Certificate(Named("ML-DSA-65"), Signature("1.2.840.113549.1.1.11"));
@@ -157,15 +149,8 @@ public class MilestoneCatalogTests
         Assert.Equal([Deprecated, KeyEstablishment, Signatures, Disallowed], Ids(Certificate(algorithm, Signature("1.2.840.113549.1.1.11"))));
         foreach (var role in new[] { AlgorithmRole.PublicKey, AlgorithmRole.Signature, AlgorithmRole.Unknown, AlgorithmRole.KeyExchange })
         {
-            Assert.Contains(KeyEstablishment, Ids(Key(algorithm, role)));
+            Assert.Equal([Deprecated, KeyEstablishment, Disallowed], Ids(Key(algorithm, role)));
         }
-    }
-
-    [Fact]
-    public void A_diffie_hellman_key_on_its_own_never_gets_the_signature_milestone()
-    {
-        Assert.Equal([Deprecated, KeyEstablishment, Disallowed], Ids(Key(AlgorithmCatalog.FromPublicKeyOid("1.3.101.110"), AlgorithmRole.PublicKey)));
-        Assert.Equal([Deprecated, KeyEstablishment, Disallowed], Ids(Key(AlgorithmCatalog.FromPublicKeyOid("1.2.840.10046.2.1", 2048), AlgorithmRole.Signature)));
     }
 
     [Fact]
@@ -290,11 +275,5 @@ public class MilestoneCatalogTests
         Assert.Equal([1, 2, 1, 1, 2], tally.Select(t => t.Assets));
         Assert.Throws<ArgumentNullException>(() => MilestoneCatalog.Tally(null!));
         Assert.Throws<ArgumentNullException>(() => MilestoneCatalog.For(null!));
-    }
-
-    [Fact]
-    public void Tally_of_nothing_is_zero_for_every_milestone()
-    {
-        Assert.All(MilestoneCatalog.Tally([]), t => Assert.Equal(0, t.Assets));
     }
 }

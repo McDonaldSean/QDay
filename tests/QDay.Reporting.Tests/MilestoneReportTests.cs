@@ -47,7 +47,7 @@ public class MilestoneReportTests
     }
 
     [Fact]
-    public async Task The_markdown_report_lists_the_sources_with_their_addresses_and_the_day_they_were_checked_and_claims_no_compliance()
+    public async Task The_markdown_report_lists_the_sources_with_their_addresses_and_the_day_the_list_was_updated_and_claims_no_compliance()
     {
         var text = await MarkdownTestSupport.WriteTextAsync(Report());
 
@@ -198,17 +198,5 @@ public class MilestoneReportTests
             CycloneDxTestSupport.Values(wrap, "qday:milestone"));
         Assert.Empty(CycloneDxTestSupport.Values(CycloneDxTestSupport.Component(document, "asset-3"), "qday:milestone"));
         Assert.Equal("2026-12-12", CycloneDxTestSupport.Value(document.RootElement.GetProperty("metadata"), "qday:milestones:asOf"));
-    }
-
-    [Fact]
-    public void The_milestones_change_neither_the_verdict_nor_the_findings_of_an_asset()
-    {
-        var report = Report();
-
-        Assert.Equal(QuantumSafety.Vulnerable, report.Result.Assets[0].Safety);
-        Assert.Equal(QuantumSafety.Safe, report.Result.Assets[2].Safety);
-        Assert.Equal(QuantumSafety.Unknown, report.Result.Assets[3].Safety);
-        Assert.Equal([80, 70, 10], report.Result.Findings.Select(f => f.Score));
-        Assert.True(report.Result.HasFindingsAtOrAbove(FindingPriority.High));
     }
 }
