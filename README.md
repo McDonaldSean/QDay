@@ -46,6 +46,9 @@ What QDay does not look at yet, so that a clean result is not read as more than 
 - Application Gateways beyond their TLS listener certificates: the trusted root, trusted client and
   authentication certificates, the SSL policies, and Application Gateway for Containers. A gateway is
   found through a subscription or a management group, never through `--vault`.
+- Azure Front Door as such. A certificate of your own on Front Door must come from Key Vault, so
+  the Key Vault scan judges it there; Front Door's managed certificates are Azure's to renew. What
+  is missing is only which Front Door profile serves a vault certificate.
 - Other Azure services, TLS settings, and other clouds. AWS is planned.
 - Certificates and keys that are stored as Key Vault secrets (PEM or PFX files).
 - Older versions of a certificate or key, certificates that are still pending, and deleted
