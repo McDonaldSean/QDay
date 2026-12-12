@@ -4,6 +4,7 @@
 using System.Collections.ObjectModel;
 
 using QDay.Core.Algorithms;
+using QDay.Core.Milestones;
 
 namespace QDay.Core.Model;
 
@@ -80,6 +81,18 @@ public sealed record CryptoAsset
     /// A caller that accepts a hybrid can test <c>asset.Safety is QuantumSafety.Safe or QuantumSafety.Transitional</c> instead.
     /// </remarks>
     public bool IsQuantumSafe => Safety == QuantumSafety.Safe;
+
+    /// <summary>
+    /// Gets the dated milestones that apply to the asset, earliest first: see <see cref="MilestoneCatalog.For"/> for the rules. It is empty when none applies.
+    /// </summary>
+    /// <remarks>
+    /// The value is computed from <see cref="Algorithms"/> every time it is read; it is not stored and plays no part in equality. A milestone never changes
+    /// <see cref="Safety"/>, the findings, the score or the priority.
+    /// </remarks>
+    public IReadOnlyList<Milestone> Milestones => MilestoneCatalog.For(this);
+
+    /// <summary>Gets the earliest of the <see cref="Milestones"/>, or <see langword="null"/> when none applies. When two share a date, the one that comes first in <see cref="MilestoneCatalog.All"/>.</summary>
+    public Milestone? NextMilestone => Milestones is [var first, ..] ? first : null;
 
     // Worst first. The numeric values of the enum are not in this order (Unknown is 0), so they cannot be compared.
     private static int Rank(QuantumSafety safety) => safety switch
