@@ -29,7 +29,8 @@ dotnet format QDay.slnx --verify-no-changes
 ```
 
 All four must pass with zero warnings before a change is committed. Warnings are errors, so a
-warning fails the build. There is no CI yet: these four commands are the check.
+warning fails the build. The PR workflow runs the same checks on Linux for every pull request
+that is not a draft, and also builds `qday` with Native AOT.
 
 ## Layout
 
@@ -43,6 +44,7 @@ warning fails the build. There is no CI yet: these four commands are the check.
 | `samples/` | Small runnable programs that show the library API, described in `samples/README.md`. |
 | `tests/` | One xUnit v3 project per source project. |
 | `docs/` | User-facing documentation, including `docs/scoring.md`. |
+| `.github/workflows` | `pr.yml` checks pull requests, `official.yml` builds `main` and publishes releases, `build.yml` holds the steps both share. |
 
 ## Rules of the project
 
@@ -147,3 +149,16 @@ nuget.org accepts a version only once.
 - The file gives the version with four numbers, `0.1.0.0-preview.1`. With three, a count of
   commits goes into the version that `qday --version` and the reports show, and it no longer
   matches the version of the packages.
+
+## Releases
+
+Only Sean publishes a release. The packages go to nuget.org from the Official build workflow,
+with Trusted Publishing: nuget.org trusts `official.yml` in the `release` environment of this
+repository, so there is no API key to store or to steal.
+
+1. Set the version of the release in `version.json` and merge that to `main`.
+2. Tag the commit on `main`, for example `v0.1.0-preview.1`, and push the tag.
+3. The workflow builds, tests and packs, checks that the tag is on `main` and matches the
+   version of the packages, and then waits for approval in the `release` environment.
+4. Before approving, look at the packages the run kept. A version published on nuget.org can
+   be hidden but never removed or published again.

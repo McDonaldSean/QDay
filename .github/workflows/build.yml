@@ -1,0 +1,75 @@
+# The steps that the PR and Official build workflows share. It runs only when one of them calls it.
+name: Build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, test and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nerdbank.GitVersioning reads the version from the git history.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the .NET SDK named in global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore the tools
+        run: dotnet tool restore
+
+      - name: Build
+        run: dotnet build QDay.slnx --configuration Release
+
+      - name: Test
+        run: dotnet test --solution QDay.slnx --configuration Release --no-build
+
+      - name: Check the formatting
+        run: dotnet format QDay.slnx --verify-no-changes
+
+      - name: Pack
+        run: dotnet pack QDay.slnx --configuration Release --no-build --output artifacts/packages
+
+      - name: Keep the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+          if-no-files-found: error
+
+  cli:
+    name: Publish the command line tool
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the .NET SDK named in global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Native AOT: a trim or AOT warning fails this step, because warnings are errors.
+      - name: Publish qday for Linux x64
+        run: dotnet publish src/QDay.Cli/QDay.Cli.csproj --configuration Release --runtime linux-x64 --output artifacts/cli
+
+      - name: Keep the executable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qday-linux-x64
+          path: artifacts/cli/qday
+          if-no-files-found: error

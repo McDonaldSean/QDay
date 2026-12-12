@@ -37,7 +37,12 @@ migrate first. Judge every change by whether it serves that.
 - Never call live Azure from an automated test. Never add recorded responses, tests that replay
   them, or a mock server.
 - Never create, change or delete anything in Azure unless Sean asks for it in the conversation.
-- Never push. Never run `dotnet publish` or `dotnet pack`.
+- Never push unless Sean asks for it in the conversation. Never push to `main`, and never create
+  or push a tag: a `v` tag publishes a release.
+- Never run `dotnet publish` or `dotnet pack` on your machine. The workflows in
+  `.github/workflows` build, pack and publish.
+- Never change a workflow in `.github/workflows`, or a setting of the GitHub repository, without
+  asking Sean first.
 - Never state or imply affiliation with, or endorsement by, Microsoft or Amazon.
 - Never silence the build: no `NoWarn` entries, pragmas or severity downgrades. Fix the finding
   in code, or ask.
