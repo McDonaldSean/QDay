@@ -1,7 +1,10 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: MIT
 
+using System.Globalization;
+
 using QDay.Core.Algorithms;
+using QDay.Core.Milestones;
 using QDay.Core.Model;
 
 namespace QDay.Cli;
@@ -31,6 +34,7 @@ internal static class ScanSummary
             MigrateFirst(result),
         };
 
+        AddMilestones(lines, result);
         AddFindings(lines, result, top);
         AddNotRead(lines, result, top);
         AddNotResolved(lines, result);
@@ -132,6 +136,49 @@ internal static class ScanSummary
             Count(FindingPriority.Medium),
             Count(FindingPriority.Low),
             Count(FindingPriority.Info));
+    }
+
+    // The dated milestones: for each, the number of assets it applies to (an asset counts for every milestone that applies to it), then the assets that are not
+    // quantum-safe and have no date, then what the milestones are and where they come from. A scan without assets has nothing to count and prints none of it. The text is the one of the reports for people.
+    private static void AddMilestones(List<string> lines, ScanResult result)
+    {
+        if (result.Assets.Count == 0)
+        {
+            return;
+        }
+
+        var rows = new List<IReadOnlyList<string>>();
+        foreach (var tally in MilestoneCatalog.Tally(result.Assets))
+        {
+            var milestone = tally.Milestone;
+            rows.Add(new[]
+            {
+                milestone.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ConsoleText.Number(tally.Assets),
+                milestone.Title,
+                "(" + milestone.Scope + ")",
+            });
+        }
+
+        var open = 0;
+        foreach (var asset in result.Assets)
+        {
+            if (!asset.IsQuantumSafe && asset.Milestones.Count == 0)
+            {
+                open++;
+            }
+        }
+
+        lines.Add(string.Empty);
+        lines.Add("Dated milestones (assets each one applies to; an asset can count for several):");
+        lines.AddRange(ConsoleText.Table(rows, "  "));
+        lines.Add($"Assets that are not quantum-safe and have no dated milestone: {ConsoleText.Number(open)}");
+        lines.Add("The milestones for US federal systems apply only to US federal high value assets and high-impact systems. They do not change the findings or the scores,");
+        lines.Add("and they are not a statement of compliance. Sources, checked " + MilestoneCatalog.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ":");
+        foreach (var source in MilestoneCatalog.Sources)
+        {
+            lines.Add("  " + source.Name + ": " + source.Url);
+        }
     }
 
     private static void AddFindings(List<string> lines, ScanResult result, int top)
