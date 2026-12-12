@@ -34,6 +34,34 @@ public class MarkdownReportWriterTests
             "> **The scan is incomplete.** 1 resource and 1 target could not be read. What could not be",
             "> read is not in the results: see \"Not read\" and \"Not resolved\" below.",
             "",
+            "## Executive summary",
+            "",
+            "- Scan: **Partial**. 1 resource and 1 target could not be read, so what they hold is not counted below.",
+            "- Assets examined: 3. Quantum-safe: 1. Not quantum-safe: 2.",
+            "- Migrate first, findings by priority: 1 critical, 0 high, 1 medium, 1 low, 0 informational.",
+            "",
+            "**Dated milestones**",
+            "",
+            "Each line counts the assets that a dated milestone applies to, and an asset can be counted for several. QDay does not know whether a milestone applies to you: the milestones for US federal systems apply only to US federal high value assets and high-impact systems.",
+            "",
+            "| Date | Milestone | Applies to | Assets |",
+            "| --- | --- | --- | ---: |",
+            "| 2030-12-31 | SHA-1 and 224-bit hashes disallowed after 2030 | All systems under NIST standards | 0 |",
+            "| 2030-12-31 | Quantum-vulnerable public-key algorithms deprecated after 2030 | All systems under NIST standards | 2 |",
+            "| 2030-12-31 | Post-quantum key establishment by 2030-12-31 | US federal high value assets and high-impact systems | 0 |",
+            "| 2031-12-31 | Post-quantum digital signatures by 2031-12-31 | US federal high value assets and high-impact systems | 2 |",
+            "| 2035-12-31 | Quantum-vulnerable public-key algorithms disallowed after 2035 | All systems under NIST standards | 2 |",
+            "",
+            "Not quantum-safe, and no dated milestone known for it: 0.",
+            "",
+            "Milestones are for planning and reporting. They do not change whether an asset is quantum-safe, its findings, its score or its priority, and they are not a statement of compliance.",
+            "",
+            "Sources, checked 2026-12-12:",
+            "",
+            "- NIST IR 8547 (October 2026): <https://csrc.nist.gov/pubs/ir/8547/final>",
+            "- Executive Order 14412 (2026-06-22): <https://www.federalregister.gov/documents/2026/06/25/2026-12909>",
+            "- OMB M-26-15 (2026-06-24): <https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf>",
+            "",
             "## Summary",
             "",
             "- Quantum-safe assets: 1 of 3",
@@ -160,7 +188,7 @@ public class MarkdownReportWriterTests
         var text = await WriteTextAsync(Report(Result()));
 
         var headings = text.Split('\n').Where(l => l.StartsWith('#')).ToArray();
-        Assert.Equal(["# QDay report", "## Summary", "## How to read this report"], headings);
+        Assert.Equal(["# QDay report", "## Executive summary", "## Summary", "## How to read this report"], headings);
         Assert.Contains("Written by `QDay` `1.2.3`. Scan finished 2030-01-01 00:01 UTC. Status: **Complete**.\n", text, StringComparison.Ordinal);
         Assert.Contains(
             "- Quantum-safe assets: 0 of 0\n- Findings: 0 (0 critical, 0 high, 0 medium, 0 low, 0 informational)\n- Exposure: 0 confidentiality, 0 authentication, 0 unknown\n"

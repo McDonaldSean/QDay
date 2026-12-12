@@ -30,7 +30,7 @@ public class CsvReportWriterTests
 
         var row = Assert.Single(rows);
         Assert.Equal(ExpectedHeader, row);
-        Assert.Equal(28, ExpectedHeader.Length);
+        Assert.Equal(31, ExpectedHeader.Length);
     }
 
     [Fact]
@@ -46,14 +46,14 @@ public class CsvReportWriterTests
         var rows = await WriteRowsAsync(result);
 
         Assert.Equal(5, rows.Count);
-        Assert.All(rows, r => Assert.Equal(28, r.Length));
+        Assert.All(rows, r => Assert.Equal(31, r.Length));
 
         Assert.Equal(
             [
                 "finding", "High", "80", "QDAY1001", "Title", "my cert", "Certificate", "RSA-2048", "PublicKey", "Vulnerable",
                 "Authentication", "CustomerControlled", "azure", "Microsoft.KeyVault/vaults/certificates", "/res/a1", "/res/vault",
                 "tenant-1", "scope-1", "westeurope", "CN=a1", "CN=issuer", "2025-01-02T03:04:05Z", "2035-06-07T08:09:10Z", "true",
-                "AABB", "", "", "QDAY1001/a1",
+                "AABB", "", "", "QDAY1001/a1", "", "", "",
             ],
             rows[1]);
 
@@ -66,14 +66,14 @@ public class CsvReportWriterTests
         Assert.Equal(
             [
                 "skipped", "", "", "", "", "", "", "", "", "", "", "", "azure", "Microsoft.KeyVault/vaults", "/skipped/1", "", "", "", "",
-                "", "", "", "", "", "", "Forbidden", "AuthorizationFailed", "",
+                "", "", "", "", "", "", "Forbidden", "AuthorizationFailed", "", "", "", "",
             ],
             rows[3]);
 
         Assert.Equal(
             [
                 "unresolved", "", "", "", "", "", "", "", "", "", "", "", "azure", "subscription", "sub-1", "", "", "", "",
-                "", "", "", "", "", "", "NotFound", "SubscriptionNotFound", "",
+                "", "", "", "", "", "", "NotFound", "SubscriptionNotFound", "", "", "", "",
             ],
             rows[4]);
     }

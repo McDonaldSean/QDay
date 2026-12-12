@@ -4,6 +4,8 @@
 using System.Globalization;
 using System.Text;
 
+using QDay.Core.Milestones;
+
 namespace QDay.Reporting;
 
 /// <summary>Helpers shared by the text report writers.</summary>
@@ -118,6 +120,21 @@ internal static class ReportText
 
         return cleaned is null ? value : cleaned.ToString();
     }
+
+    /// <summary>What the milestones in a summary count, and who they apply to. It is the same in every report for people.</summary>
+    internal const string MilestoneIntro =
+        "Each line counts the assets that a dated milestone applies to, and an asset can be counted for several. QDay does not know whether a milestone applies to you: "
+        + "the milestones for US federal systems apply only to US federal high value assets and high-impact systems.";
+
+    /// <summary>What a milestone is not. It is the same in every report for people.</summary>
+    internal const string MilestoneCaveat =
+        "Milestones are for planning and reporting. They do not change whether an asset is quantum-safe, its findings, its score or its priority, and they are not a statement of compliance.";
+
+    /// <summary>Formats the date of a milestone as <c>yyyy-MM-dd</c>, with the invariant culture.</summary>
+    internal static string MilestoneDay(Milestone milestone) => milestone.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>Formats the date the catalog was checked as <c>yyyy-MM-dd</c>, with the invariant culture.</summary>
+    internal static string MilestoneAsOf() => MilestoneCatalog.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>Formats a time for the JSON formats: in UTC, as <c>yyyy-MM-ddTHH:mm:ssZ</c>, with the invariant culture.</summary>
     /// <param name="value">The time; a value with another offset is converted to UTC first.</param>

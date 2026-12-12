@@ -28,7 +28,7 @@ public class MissingAssetIdTests
 
         Assert.Equal(3, rows.Count);
         var row = rows[1];
-        Assert.Equal(28, row.Length);
+        Assert.Equal(31, row.Length);
         Assert.Equal("finding", row[0]);
         Assert.Equal("QDAY1001/x", row[27]);
         foreach (var i in AssetFields)

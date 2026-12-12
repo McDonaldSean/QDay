@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
+using QDay.Core.Milestones;
 using QDay.Core.Model;
 using QDay.Core.Scoring;
 
@@ -65,6 +66,11 @@ public sealed class HtmlReportWriter : ReportWriter
 
         await parts.WriteAsync(Head).ConfigureAwait(false);
         await parts.WriteAsync(Header(report, f)).ConfigureAwait(false);
+        foreach (var part in ExecutiveSummary(report, f))
+        {
+            await parts.WriteAsync(part).ConfigureAwait(false);
+        }
+
         await parts.WriteAsync(Tiles(report, f)).ConfigureAwait(false);
         if (report.Result.Findings.Count > 0)
         {
@@ -494,6 +500,47 @@ public sealed class HtmlReportWriter : ReportWriter
         }
 
         return header.Append("</header>\n").ToString();
+    }
+
+    private static IEnumerable<string> ExecutiveSummary(ScanReport report, Facts f)
+    {
+        var result = report.Result;
+        var priorities = ScanFacts.PriorityCounts(result);
+        var open = ScanFacts.NotSafeWithoutMilestone(result);
+        var notSafe = result.Assets.Count - f.SafeAssets;
+
+        var start = new StringBuilder("<section id=\"summary\" aria-labelledby=\"h-summary\">\n<h2 id=\"h-summary\">Executive summary</h2>\n<ul>\n");
+        start.Append("<li>Scan: <strong>").Append(Text(Label(result.Status))).Append("</strong>. ")
+            .Append(f.Incomplete
+                ? Text(Plural(result.Skipped.Count, "resource", "resources") + " and " + Plural(result.UnresolvedTargets.Count, "target", "targets") + " could not be read, so what they hold is not counted below.")
+                : "Everything that was asked for was read.")
+            .Append("</li>\n");
+        start.Append("<li>Assets examined: ").Append(Num(result.Assets.Count)).Append(". Quantum-safe: ").Append(Num(f.SafeAssets)).Append(". Not quantum-safe: ")
+            .Append(Num(notSafe)).Append(".</li>\n");
+        start.Append("<li>Migrate first, findings by priority: ").Append(Num(priorities[0])).Append(" critical, ").Append(Num(priorities[1])).Append(" high, ")
+            .Append(Num(priorities[2])).Append(" medium, ").Append(Num(priorities[3])).Append(" low, ").Append(Num(priorities[4])).Append(" informational.</li>\n");
+        start.Append("</ul>\n<h3>Dated milestones</h3>\n<p class=\"lead\">").Append(Text(ReportText.MilestoneIntro)).Append("</p>\n");
+        start.Append("<div class=\"panel wide\">\n<table class=\"grid c4\">\n<thead><tr><th scope=\"col\">Date</th><th scope=\"col\">Milestone</th><th scope=\"col\">Applies to</th><th scope=\"col\" class=\"n\">Assets</th></tr></thead>\n<tbody>\n");
+        yield return start.ToString();
+
+        foreach (var tally in ScanFacts.MilestoneTally(result))
+        {
+            var milestone = tally.Milestone;
+            yield return "<tr><td>" + Text(ReportText.MilestoneDay(milestone)) + "</td><td>" + Text(milestone.Title) + "</td><td>" + Text(milestone.Scope)
+                + "</td><td class=\"n\">" + Num(tally.Assets) + "</td></tr>\n";
+        }
+
+        var end = new StringBuilder("</tbody>\n</table>\n</div>\n");
+        end.Append("<p class=\"prose\">Not quantum-safe, and no dated milestone known for it: ").Append(Num(open))
+            .Append(open == 0 ? "." : ". These use an algorithm that QDay does not recognise, a weakened one or a hybrid. They still need a person to look at them.").Append("</p>\n");
+        end.Append("<p class=\"prose\">").Append(Text(ReportText.MilestoneCaveat)).Append("</p>\n");
+        end.Append("<p class=\"prose\">Sources, checked ").Append(Text(ReportText.MilestoneAsOf())).Append(":</p>\n<ul>\n");
+        foreach (var source in MilestoneCatalog.Sources)
+        {
+            end.Append("<li>").Append(Text(source.Name)).Append(": <span class=\"id\">").Append(Text(source.Url)).Append("</span></li>\n");
+        }
+
+        yield return end.Append("</ul>\n</section>\n").ToString();
     }
 
     private static string Tile(string name, string value, string? note = null) =>

@@ -367,6 +367,13 @@ internal static class SarifFixedDocument
             "algorithm": "RSA-2048",
             "algorithmRole": "PublicKey",
             "assetId": "a1",
+            "nextMilestoneId": "NIST-IR-8547-DEPRECATED-2030",
+            "nextMilestoneDate": "2030-12-31",
+            "milestoneIds": [
+              "NIST-IR-8547-DEPRECATED-2030",
+              "EO-14412-SIGNATURES-2031",
+              "NIST-IR-8547-DISALLOWED-2035"
+            ],
             "asset": {
               "name": "web-cert",
               "kind": "Certificate",
@@ -452,6 +459,7 @@ internal static class SarifFixedDocument
         "skippedResources": 1,
         "unresolvedTargets": 1,
         "failedScopes": 1,
+        "milestonesAsOf": "2026-12-12",
         "scopes": [
           {
             "provider": "azure",
