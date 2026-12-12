@@ -1,5 +1,7 @@
 # QDay
 
+[![NuGet version of QDay.Azure][badge-azure]][nuget-azure]
+
 Find what breaks on Q-Day.
 
 QDay is an open-source scanner that shows a team where it still depends on cryptography a
@@ -181,13 +183,13 @@ Also there when you need it:
 
 ## The projects
 
-| Project | What it is |
-| --- | --- |
-| `QDay.Core` | The model, the algorithm classification, the scoring and the scan engine. No cloud SDK. |
-| `QDay.Azure` | The Azure provider: Key Vault certificates and keys. |
-| `QDay.Reporting` | The report writers: CycloneDX CBOM, SARIF, Markdown, HTML and CSV. |
-| `QDay.OpenTelemetry` | Optional: connects the telemetry of a scan to OpenTelemetry. |
-| `QDay.Cli` | The `qday` command. |
+| Project | What it is | NuGet |
+| --- | --- | --- |
+| `QDay.Core` | The model, the algorithm classification, the scoring and the scan engine. No cloud SDK. | [QDay.Core][nuget-core] |
+| `QDay.Azure` | The Azure provider: Key Vault certificates and keys. | [QDay.Azure][nuget-azure] |
+| `QDay.Reporting` | The report writers: CycloneDX CBOM, SARIF, Markdown, HTML and CSV. | [QDay.Reporting][nuget-reporting] |
+| `QDay.OpenTelemetry` | Optional: connects the telemetry of a scan to OpenTelemetry. | [QDay.OpenTelemetry][nuget-opentelemetry] |
+| `QDay.Cli` | The `qday` command. | Not packaged yet |
 
 ## Contributing
 
@@ -202,6 +204,11 @@ QDay is an independent open-source project. It is not affiliated with, endorsed 
 sponsored by Microsoft Corporation or Amazon Web Services, Inc. Product names such as Azure and
 AWS are trademarks of their respective owners and are used only to describe compatibility.
 
+[badge-azure]: https://img.shields.io/nuget/v/QDay.Azure
+[nuget-core]: https://www.nuget.org/packages/QDay.Core
+[nuget-azure]: https://www.nuget.org/packages/QDay.Azure
+[nuget-reporting]: https://www.nuget.org/packages/QDay.Reporting
+[nuget-opentelemetry]: https://www.nuget.org/packages/QDay.OpenTelemetry
 [releases]: https://github.com/McDonaldSean/QDay/releases
 [sample]: https://github.com/McDonaldSean/QDay/blob/main/samples/README.md
 [scoring]: https://github.com/McDonaldSean/QDay/blob/main/docs/scoring.md
