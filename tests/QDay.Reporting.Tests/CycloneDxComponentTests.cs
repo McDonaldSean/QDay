@@ -49,7 +49,7 @@ public class CycloneDxComponentTests
         Assert.Equal(
             [
                 "qday:asset:id", "qday:asset:kind", "qday:asset:remediability", "qday:asset:priority", "qday:asset:score",
-                "qday:milestone:next", "qday:milestone:nextDate", "qday:milestone", "qday:milestone", "qday:milestone",
+                "qday:milestone:earliest", "qday:milestone:earliestDate", "qday:milestone", "qday:milestone", "qday:milestone",
                 "qday:location:provider", "qday:location:resourceType", "qday:location:resourceId", "qday:location:parentResourceId",
                 "qday:location:accountId", "qday:location:scopeId", "qday:location:region",
                 "qday:certificate:serialNumber", "qday:certificate:isCertificateAuthority", "qday:certificate:pathLengthConstraint",

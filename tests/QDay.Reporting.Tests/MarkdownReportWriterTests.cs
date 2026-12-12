@@ -36,7 +36,7 @@ public class MarkdownReportWriterTests
             "",
             "## Executive summary",
             "",
-            "- Scan: **Partial**. 1 resource and 1 target could not be read, so what they hold is not counted below.",
+            "- Scan: **Partial**. The scan is incomplete: 1 resource could not be read and 1 target could not be resolved. What could not be read is not counted below.",
             "- Assets examined: 3. Quantum-safe: 1. Not quantum-safe: 2.",
             "- Migrate first, findings by priority: 1 critical, 0 high, 1 medium, 1 low, 0 informational.",
             "",

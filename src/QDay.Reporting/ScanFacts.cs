@@ -63,6 +63,36 @@ internal static class ScanFacts
     /// </summary>
     internal static int NotSafeWithoutMilestone(ScanResult result) => MilestoneCatalog.CountNotSafeWithoutMilestone(result.Assets);
 
+    /// <summary>
+    /// The sentence that says what an incomplete scan did not cover, for the summary of a report for people: what could not be read, what could not be resolved and which scopes failed,
+    /// each only when there is some, and that it is not counted. A scan whose status is not Complete but that has none of the three still says that it is incomplete.
+    /// </summary>
+    internal static string IncompleteSentence(ScanResult result)
+    {
+        var parts = new List<string>();
+        if (result.Skipped.Count > 0)
+        {
+            parts.Add(Count(result.Skipped.Count, "resource", "resources") + " could not be read");
+        }
+
+        if (result.UnresolvedTargets.Count > 0)
+        {
+            parts.Add(Count(result.UnresolvedTargets.Count, "target", "targets") + " could not be resolved");
+        }
+
+        var failed = FailedScopes(result);
+        if (failed > 0)
+        {
+            parts.Add(Count(failed, "scope", "scopes") + " failed");
+        }
+
+        var list = parts.Count < 3 ? string.Join(" and ", parts) : string.Join(", ", parts.GetRange(0, parts.Count - 1)) + " and " + parts[^1];
+        return "The scan is incomplete" + (parts.Count > 0 ? ": " + list + "." : ".") + " What could not be read is not counted below.";
+    }
+
+    private static string Count(int count, string one, string many) =>
+        count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + (count == 1 ? one : many);
+
     /// <summary>Counts the findings of each priority: Critical, High, Medium, Low, Info, in that order. A priority that is not in the enum is not counted.</summary>
     internal static int[] PriorityCounts(ScanResult result)
     {

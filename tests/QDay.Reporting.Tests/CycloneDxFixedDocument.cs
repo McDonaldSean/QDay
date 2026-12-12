@@ -118,6 +118,94 @@ internal static class CycloneDxFixedDocument
       {
         "name": "qday:milestones:asOf",
         "value": "2026-12-12"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-HASH-2030:title",
+        "value": "SHA-1 and 224-bit hashes disallowed after 2030"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-HASH-2030:scope",
+        "value": "All systems under NIST standards"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-HASH-2030:date",
+        "value": "2030-12-31"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-HASH-2030:source",
+        "value": "NIST IR 8547 (October 2026) https://csrc.nist.gov/pubs/ir/8547/final"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-DEPRECATED-2030:title",
+        "value": "Quantum-vulnerable public-key algorithms deprecated after 2030"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-DEPRECATED-2030:scope",
+        "value": "All systems under NIST standards"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-DEPRECATED-2030:date",
+        "value": "2030-12-31"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-DEPRECATED-2030:source",
+        "value": "NIST IR 8547 (October 2026) https://csrc.nist.gov/pubs/ir/8547/final"
+      },
+      {
+        "name": "qday:milestone:EO-14412-KEY-ESTABLISHMENT-2030:title",
+        "value": "Post-quantum key establishment by 2030-12-31"
+      },
+      {
+        "name": "qday:milestone:EO-14412-KEY-ESTABLISHMENT-2030:scope",
+        "value": "US federal high value assets and high-impact systems"
+      },
+      {
+        "name": "qday:milestone:EO-14412-KEY-ESTABLISHMENT-2030:date",
+        "value": "2030-12-31"
+      },
+      {
+        "name": "qday:milestone:EO-14412-KEY-ESTABLISHMENT-2030:source",
+        "value": "Executive Order 14412 (2026-06-22) https://www.federalregister.gov/documents/2026/06/25/2026-12909"
+      },
+      {
+        "name": "qday:milestone:EO-14412-KEY-ESTABLISHMENT-2030:source",
+        "value": "OMB M-26-15 (2026-06-24) https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf"
+      },
+      {
+        "name": "qday:milestone:EO-14412-SIGNATURES-2031:title",
+        "value": "Post-quantum digital signatures by 2031-12-31"
+      },
+      {
+        "name": "qday:milestone:EO-14412-SIGNATURES-2031:scope",
+        "value": "US federal high value assets and high-impact systems"
+      },
+      {
+        "name": "qday:milestone:EO-14412-SIGNATURES-2031:date",
+        "value": "2031-12-31"
+      },
+      {
+        "name": "qday:milestone:EO-14412-SIGNATURES-2031:source",
+        "value": "Executive Order 14412 (2026-06-22) https://www.federalregister.gov/documents/2026/06/25/2026-12909"
+      },
+      {
+        "name": "qday:milestone:EO-14412-SIGNATURES-2031:source",
+        "value": "OMB M-26-15 (2026-06-24) https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-DISALLOWED-2035:title",
+        "value": "Quantum-vulnerable public-key algorithms disallowed after 2035"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-DISALLOWED-2035:scope",
+        "value": "All systems under NIST standards"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-DISALLOWED-2035:date",
+        "value": "2035-12-31"
+      },
+      {
+        "name": "qday:milestone:NIST-IR-8547-DISALLOWED-2035:source",
+        "value": "NIST IR 8547 (October 2026) https://csrc.nist.gov/pubs/ir/8547/final"
       }
     ]
   },
@@ -177,11 +265,11 @@ internal static class CycloneDxFixedDocument
           "value": "65"
         },
         {
-          "name": "qday:milestone:next",
+          "name": "qday:milestone:earliest",
           "value": "NIST-IR-8547-DEPRECATED-2030"
         },
         {
-          "name": "qday:milestone:nextDate",
+          "name": "qday:milestone:earliestDate",
           "value": "2030-12-31"
         },
         {
@@ -319,11 +407,11 @@ internal static class CycloneDxFixedDocument
           "value": "CustomerControlled"
         },
         {
-          "name": "qday:milestone:next",
+          "name": "qday:milestone:earliest",
           "value": "NIST-IR-8547-DEPRECATED-2030"
         },
         {
-          "name": "qday:milestone:nextDate",
+          "name": "qday:milestone:earliestDate",
           "value": "2030-12-31"
         },
         {

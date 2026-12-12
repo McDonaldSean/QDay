@@ -37,7 +37,7 @@ internal static class HtmlFixedDocument
         <section id="summary" aria-labelledby="h-summary">
         <h2 id="h-summary">Executive summary</h2>
         <ul>
-        <li>Scan: <strong>Partial</strong>. 1 resource and 1 target could not be read, so what they hold is not counted below.</li>
+        <li>Scan: <strong>Partial</strong>. The scan is incomplete: 1 resource could not be read and 1 target could not be resolved. What could not be read is not counted below.</li>
         <li>Assets examined: 3. Quantum-safe: 1. Not quantum-safe: 2.</li>
         <li>Migrate first, findings by priority: 1 critical, 0 high, 1 medium, 1 low, 0 informational.</li>
         </ul>

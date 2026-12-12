@@ -354,6 +354,7 @@ public class OutputTests
                 "  2030-12-31  1  Post-quantum key establishment by 2030-12-31                    (US federal high value assets and high-impact systems)",
                 "  2031-12-31  0  Post-quantum digital signatures by 2031-12-31                   (US federal high value assets and high-impact systems)",
                 "  2035-12-31  1  Quantum-vulnerable public-key algorithms disallowed after 2035  (All systems under NIST standards)",
+                "The scan is incomplete: resources that could not be read are not counted.",
                 "Assets that are not quantum-safe and have no dated milestone: 0",
                 "The milestones for US federal systems apply only to US federal high value assets and high-impact systems. They do not change the findings or the scores,",
                 "and they are not a statement of compliance. Sources, checked 2026-12-12:",

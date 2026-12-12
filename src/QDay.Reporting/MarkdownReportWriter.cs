@@ -188,8 +188,8 @@ public sealed class MarkdownReportWriter : ReportWriter
         await lines.LineAsync("## Executive summary").ConfigureAwait(false);
         await lines.LineAsync(string.Empty).ConfigureAwait(false);
         await lines.LineAsync(
-            "- Scan: **" + StatusText(result.Status) + "**. " + (ScanFacts.IsIncomplete(result)
-                ? Resources(result.Skipped.Count) + " and " + Targets(result.UnresolvedTargets.Count) + " could not be read, so what they hold is not counted below."
+            "- Scan: **" + StatusText(result.Status) + "**. " + (result.Status != ScanStatus.Complete
+                ? ScanFacts.IncompleteSentence(result)
                 : "Everything that was asked for was read."))
             .ConfigureAwait(false);
         await lines.LineAsync(

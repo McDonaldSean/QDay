@@ -160,19 +160,15 @@ internal static class ScanSummary
             });
         }
 
-        var open = 0;
-        foreach (var asset in result.Assets)
-        {
-            if (!asset.IsQuantumSafe && asset.Milestones.Count == 0)
-            {
-                open++;
-            }
-        }
-
         lines.Add(string.Empty);
         lines.Add("Dated milestones (assets each one applies to; an asset can count for several):");
         lines.AddRange(ConsoleText.Table(rows, "  "));
-        lines.Add($"Assets that are not quantum-safe and have no dated milestone: {ConsoleText.Number(open)}");
+        if (result.Status != ScanStatus.Complete)
+        {
+            lines.Add("The scan is incomplete: resources that could not be read are not counted.");
+        }
+
+        lines.Add($"Assets that are not quantum-safe and have no dated milestone: {ConsoleText.Number(MilestoneCatalog.CountNotSafeWithoutMilestone(result.Assets))}");
         lines.Add("The milestones for US federal systems apply only to US federal high value assets and high-impact systems. They do not change the findings or the scores,");
         lines.Add("and they are not a statement of compliance. Sources, checked " + MilestoneCatalog.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ":");
         foreach (var source in MilestoneCatalog.Sources)
