@@ -94,16 +94,18 @@ Scopes: 1   Findings: 4
 Migrate first: critical 1, high 1, medium 2, low 0, info 0
 
 Dated milestones (assets each one applies to; an asset can count for several):
-  2030-12-31  0  SHA-1 and 224-bit hashes disallowed after 2030                  (All systems under NIST standards)
-  2030-12-31  4  Quantum-vulnerable public-key algorithms deprecated after 2030  (All systems under NIST standards)
-  2030-12-31  1  Post-quantum key establishment by 2030-12-31                    (US federal high value assets and high-impact systems)
-  2031-12-31  3  Post-quantum digital signatures by 2031-12-31                   (US federal high value assets and high-impact systems)
-  2035-12-31  4  Quantum-vulnerable public-key algorithms disallowed after 2035  (All systems under NIST standards)
+  2030-12-31  0  SHA-1 and 224-bit hashes disallowed after 2030                  Systems that follow NIST standards (US federal systems and FIPS-validated modules)
+  2030-12-31  4  Quantum-vulnerable public-key algorithms deprecated after 2030  Systems that follow NIST standards (US federal systems and FIPS-validated modules)
+  2030-12-31  1  Post-quantum key establishment by 2030-12-31                    US federal high value assets and high-impact systems
+  2031-12-31  3  Post-quantum digital signatures by 2031-12-31                   US federal high value assets and high-impact systems
+  2035-12-31  4  Quantum-vulnerable public-key algorithms disallowed after 2035  Systems that follow NIST standards (US federal systems and FIPS-validated modules)
 Assets that are not quantum-safe and have no dated milestone: 0
-The milestones for US federal systems apply only to US federal high value assets and high-impact systems. They do not change the findings or the scores,
-and they are not a statement of compliance. Sources, checked 2026-12-12:
+Deprecated means use is discouraged and carries risk; disallowed means it may no longer be used under that standard. A date "after 2030" is shown as 2030-12-31: the status starts on 2031-01-01.
+The milestones for US federal systems apply only to US federal high value assets and high-impact systems, not to national security systems.
+They do not change the findings or the scores, and they are not a statement of compliance.
+Dates as published in these sources; QDay's list was last updated 2026-12-12:
   NIST IR 8547 (October 2026): https://csrc.nist.gov/pubs/ir/8547/final
-  Executive Order 14412 (2026-06-22): https://www.federalregister.gov/documents/2026/06/25/2026-12909
+  Executive Order 14412 (2026-06-22): https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks
   OMB M-26-15 (2026-06-24): https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf
 
 Not quantum-safe, in the order to migrate (4 of 4 findings):
@@ -141,12 +143,13 @@ priority, how many assets each dated milestone applies to, how many assets are n
 and the sources of the dates with the day they were checked. The CSV, SARIF and CycloneDX reports carry the next
 milestone of each asset and the IDs of all of them. The console prints the same milestone lines.
 
-The milestones are published ones: NIST IR 8547 (October 2026) deprecates RSA, elliptic-curve, EdDSA and
-Diffie-Hellman algorithms after 2030 and disallows them after 2035, and disallows SHA-1 and the 224-bit hashes after
-2030; Executive Order 14412 (2026-06-22) and OMB M-26-15 (2026-06-24) set 2030-12-31 for post-quantum key
-establishment and 2031-12-31 for post-quantum signatures on US federal high value assets and high-impact systems.
-QDay does not know whether those federal systems include yours, and it makes no claim of compliance. A milestone
-changes no verdict, finding, score, priority or exit code. [docs/scoring.md][scoring] has the rules.
+The milestones are published ones. NIST IR 8547 (October 2026) deprecates RSA, elliptic-curve, EdDSA and Diffie-Hellman
+algorithms after 2030 and disallows them after 2035, and disallows SHA-1 and the 112-bit hashes (SHA-224 and the other
+224-bit hashes) after 2030. Executive Order 14412 (2026-06-22) and OMB M-26-15 (2026-06-24) set 2030-12-31 for post-quantum
+key establishment and 2031-12-31 for post-quantum signatures on US federal high value assets and high-impact systems, not
+national security systems. QDay does not know whether those systems include yours, and it makes no claim of compliance. A
+milestone changes no verdict, finding, score, priority or exit code. [docs/scoring.md][scoring] has the rules, the table of
+milestones with who each applies to, and what the IDs in the CSV, SARIF and CycloneDX reports mean.
 
 ## Use the library
 
@@ -194,7 +197,7 @@ What you get back:
   certificate or key is safe.
 - `Safety` is the reason: `Vulnerable`, `Unknown`, `Weakened`, `Transitional` or `Safe`. An
   algorithm QDay does not recognise is `Unknown`, and it is never called safe.
-- `Asset.Milestones` are the dated milestones that apply to the certificate or key, earliest first (`Asset.NextMilestone`
+- `Asset.Milestones` are the dated milestones that apply to the certificate or key, earliest first (`Asset.EarliestMilestone`
   is the first). They are information for reporting and never change the verdict.
 - `Findings`, `Score` and `Priority` say what to migrate first.
   [docs/scoring.md][scoring] explains how they are worked out. An item that is safe
