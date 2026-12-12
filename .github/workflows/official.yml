@@ -1,11 +1,12 @@
-# Builds main, and publishes the packages to nuget.org for a v tag on main.
+# Builds main on every merge. "Run workflow" on main also publishes the packages to nuget.org,
+# after approval, and then creates the release tag and the GitHub release.
 # nuget.org trusts this file and the "release" environment, and nothing else (Trusted Publishing).
 name: Official build
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,28 +22,21 @@ jobs:
   publish:
     name: Publish to nuget.org
     needs: build
-    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The environment waits for Sean's approval and accepts only v tags.
+    # The environment waits for Sean's approval and accepts only main.
     environment: release
     permissions:
-      contents: read
+      # Creates the release tag and the GitHub release, after the packages are published.
+      contents: write
       # Only this job may ask GitHub for the identity that nuget.org trusts.
       id-token: write
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Check that the tag is on main
-        run: |
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::The tag $GITHUB_REF_NAME points to a commit that is not on main."
-            exit 1
-          fi
 
       - name: Install the .NET SDK named in global.json
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -55,21 +49,33 @@ jobs:
           name: packages
           path: packages
 
-      - name: Check that the tag matches the package version
+      - name: Read the version and check that it was never released
+        id: version
         run: |
-          version="${GITHUB_REF_NAME#v}"
           shopt -s nullglob
-          packages=(packages/*.nupkg)
-          if [ ${#packages[@]} -eq 0 ]; then
-            echo "::error::There are no packages to publish."
+          core=(packages/QDay.Core.*.nupkg)
+          if [ ${#core[@]} -ne 1 ]; then
+            echo "::error::Expected one QDay.Core package, found ${#core[@]}."
             exit 1
           fi
-          for package in "${packages[@]}"; do
+          version="${core[0]#packages/QDay.Core.}"
+          version="${version%.nupkg}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || [[ "$version" =~ -g[0-9a-f]{10}$ ]]; then
+            echo "::error::$version is not the version of a release."
+            exit 1
+          fi
+          for package in packages/*.nupkg; do
             case "$package" in
-              *."$version".nupkg) echo "OK: $package" ;;
-              *) echo "::error::$package does not have the version $version of the tag $GITHUB_REF_NAME."; exit 1 ;;
+              *."$version".nupkg) ;;
+              *) echo "::error::$package does not have the version $version."; exit 1 ;;
             esac
           done
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "::error::v$version is released already."
+            exit 1
+          fi
+          echo "Releasing $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Sign in to nuget.org
         id: login
@@ -77,9 +83,16 @@ jobs:
         with:
           user: ${{ vars.NUGET_USER }}
 
-      # The symbol package (.snupkg) next to each package is pushed with it.
+      # The symbol package (.snupkg) next to each package is pushed with it. --skip-duplicate lets a
+      # rerun finish a push that stopped halfway; the check above makes sure the version is new.
       - name: Push the packages
         working-directory: packages
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push "*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+        run: dotnet nuget push "*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Create the tag and the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "QDay $VERSION" --generate-notes

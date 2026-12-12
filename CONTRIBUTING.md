@@ -124,7 +124,7 @@ on a short branch that is deleted when its pull request is merged.
   `fix/ec-curve-name`.
 - The kinds are `feature`, `fix`, `docs` and `build`. `build` covers the build, packaging and
   versions.
-- A release is a tag, such as `v0.1.0-preview.1`, not a branch.
+- A release is a tag, such as `v0.1.5`, not a branch. The Official build workflow creates it.
 - If you work in a fork, the name of your branch is up to you.
 
 ## Commits
@@ -139,16 +139,15 @@ on a short branch that is deleted when its pull request is merged.
 
 ## Versions
 
-The version of the next release is written by hand in [`version.json`](version.json), and
-Nerdbank.GitVersioning reads it during the build. Each release needs a new version, because
-nuget.org accepts a version only once.
+Every commit has its own version, so nothing has to be bumped by hand before a release.
+[`version.json`](version.json) holds the first two numbers, `0.1`, and Nerdbank.GitVersioning
+adds the third during the build: the number of commits since those two numbers last changed.
 
-- A package built from `main`, or from a tag such as `v0.1.0-preview.1`, has the version
-  `0.1.0-preview.1`. Built from anything else, it has the commit added to it:
-  `0.1.0-preview.1.g1a2b3c4d5e`.
-- The file gives the version with four numbers, `0.1.0.0-preview.1`. With three, a count of
-  commits goes into the version that `qday --version` and the reports show, and it no longer
-  matches the version of the packages.
+- A build of `main` has a version such as `0.1.5`. A build of any other branch has the commit
+  added to it, such as `0.1.5-g1a2b3c4d5e`, so it is never mistaken for a release.
+- A major version of 0 means that QDay is still in development and that anything may change.
+  A change that breaks code that uses QDay moves the second number: `0.1` becomes `0.2`.
+- `1.0` comes when the public API is settled.
 
 ## Releases
 
@@ -156,9 +155,15 @@ Only Sean publishes a release. The packages go to nuget.org from the Official bu
 with Trusted Publishing: nuget.org trusts `official.yml` in the `release` environment of this
 repository, so there is no API key to store or to steal.
 
-1. Set the version of the release in `version.json` and merge that to `main`.
-2. Tag the commit on `main`, for example `v0.1.0-preview.1`, and push the tag.
-3. The workflow builds, tests and packs, checks that the tag is on `main` and matches the
-   version of the packages, and then waits for approval in the `release` environment.
-4. Before approving, look at the packages the run kept. A version published on nuget.org can
-   be hidden but never removed or published again.
+A merge to `main` builds, tests and packs, but publishes nothing. To release what is on
+`main`:
+
+1. On the Actions tab, open Official build and choose "Run workflow" on `main`. Only people
+   with write access to the repository see the button.
+2. The workflow builds, tests and packs, then waits for approval in the `release`
+   environment. Before approving, look at the packages the run kept. A version published on
+   nuget.org can be hidden but never removed or published again.
+3. After approval it publishes the packages, then creates the tag, such as `v0.1.5`, and a
+   GitHub release whose notes list the pull requests merged since the last release.
+
+Nobody creates a release tag by hand. Every tag matches a version on nuget.org.
