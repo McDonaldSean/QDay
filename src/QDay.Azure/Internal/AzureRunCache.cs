@@ -28,12 +28,12 @@ internal sealed record ApplicationGatewayDiscovery
 }
 
 /// <summary>
-/// What one scan run knows: the tenant lookup, the Resource Graph client above it, the subscriptions that scope resolution produced, and the Key Vaults of
+/// What one scan run knows: the tenant lookup, the Resource Graph client above it, the subscriptions that scope resolution produced, and the Key Vaults and Application Gateways of
 /// those subscriptions. It belongs to one run (<see cref="ScanRunState"/>) and never to the provider, because a provider is used for many runs, also at the same
 /// time, and a failure must not be remembered across runs. Everything here is safe for concurrent callers.
 /// <para>
-/// The registered subscriptions are split, in the order they were registered, into batches of at most <see cref="MaxSubscriptionsPerBatch"/>. Each batch is one Resource
-/// Graph query that is sent at most once per run, the first time any subscription of the batch is asked for, and that is shared by all callers. A subscription that was
+/// The registered subscriptions are split, in the order they were registered, into batches of at most <see cref="MaxSubscriptionsPerBatch"/>. Each batch has one Resource
+/// Graph query for the vaults and one for the gateways (<see cref="GetApplicationGatewaysAsync(string, CancellationToken)"/>); each is sent at most once per run, the first time any subscription of the batch is asked for that kind, and is shared by all callers. A subscription that was
 /// never registered gets a batch of its own. The query runs on the thread pool and not on a caller's thread, with a cancellation token of its own (see <see cref="SharedWork{T}"/>),
 /// and each caller waits for it with its own token: a caller that cancelled gets its cancellation and the query goes on for the others. The callers of a batch are counted: when the
 /// last caller that waited for the query has cancelled and the query has not finished, the query is cancelled and forgotten, so that it does not go on sending requests with the
@@ -54,7 +54,7 @@ internal sealed class AzureRunCache
 
     /// <summary>Initializes a new instance of the <see cref="AzureRunCache"/> class.</summary>
     /// <param name="clients">The guarded clients. The cache makes its own <see cref="TenantCache"/> and <see cref="ResourceGraphClient"/> from them.</param>
-    /// <param name="logger">Receives the log lines about the vaults that were found and the rows that were dropped.</param>
+    /// <param name="logger">Receives the log lines about the vaults and gateways that were found and the rows that were dropped.</param>
     public AzureRunCache(AzureClientFactory clients, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(clients);

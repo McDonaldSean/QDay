@@ -113,6 +113,8 @@ The build enforces most of these, so a mistake shows up as a build error.
 Checking the scanner against real Azure is a separate, manual step, and it is optional for
 most changes. Run the sample or `qday scan` against a subscription of your own that holds a Key
 Vault with test certificates and keys. QDay only reads, so the run changes nothing there.
+The Application Gateway analyzer is checked against a gateway that has an uploaded listener
+certificate. Use a Standard_v2 gateway: a Basic gateway did not provision in our test.
 Anything saved from such a run stays out of the repository.
 
 ## Branches
