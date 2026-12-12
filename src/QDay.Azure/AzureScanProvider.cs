@@ -123,7 +123,8 @@ public sealed class AzureScanProvider : ScanProvider
             },
         ];
 
-        // The Application Gateway certificates are read from Resource Graph alone: nothing is sent to a gateway.
+        // The Application Gateway certificates are found with Resource Graph: nothing is sent to a gateway. A listener certificate that a gateway takes from a vault is read from that vault, with the
+        // permission of the Key Vault certificate analyzer, and the vault may be outside the subscriptions in scope.
         PermissionRequirement[] gatewayPermissions =
         [
             new PermissionRequirement
@@ -134,6 +135,16 @@ public sealed class AzureScanProvider : ScanProvider
                 Plane = PermissionPlane.Management,
                 Scope = "each subscription in scope",
                 SuggestedRole = "Reader",
+            },
+            new PermissionRequirement
+            {
+                ProviderId = ProviderId,
+                AnalyzerId = ApplicationGatewayCertificateAnalyzer.Id,
+                Action = "Microsoft.KeyVault/vaults/certificates/read",
+                Plane = PermissionPlane.Data,
+                Scope = "each Key Vault that a listener certificate of an Application Gateway names, also outside the subscriptions in scope",
+                SuggestedRole = "Key Vault Reader",
+                Alternative = "Vault access policy with the certificate permissions Get and List",
             },
         ];
 
@@ -193,7 +204,7 @@ public sealed class AzureScanProvider : ScanProvider
 
     /// <summary>
     /// Describes the permissions the provider needs, in this order: reading the subscriptions, reading the management groups that are named as targets, listing the Key Vaults
-    /// of a subscription and reading the certificates of a Key Vault (the data plane, with the access-policy equivalent), which belong to the certificate analyzer, then, for the key analyzer, listing the Key Vaults again and reading the keys of a Key Vault, and, for the Application Gateway analyzer, reading the Application Gateways of a subscription. It does no I/O.
+    /// of a subscription and reading the certificates of a Key Vault (the data plane, with the access-policy equivalent), which belong to the certificate analyzer, then, for the key analyzer, listing the Key Vaults again and reading the keys of a Key Vault, and, for the Application Gateway analyzer, reading the Application Gateways of a subscription and the certificates of the vaults that their listener certificates name. It does no I/O.
     /// </summary>
     /// <returns>The permissions.</returns>
     public override IReadOnlyList<PermissionRequirement> DescribePermissions() => [.. _providerPermissions, .. base.DescribePermissions()];

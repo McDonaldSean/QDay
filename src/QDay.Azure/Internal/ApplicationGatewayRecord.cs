@@ -19,8 +19,11 @@ internal sealed record ApplicationGatewayCertificateRecord
     /// <summary>Gets the base64 text of <c>publicCertData</c>, or <see langword="null"/> when the entry has none (or it is empty or not text). It is not cleaned here, because base64 of a chain is longer than the text rule of <see cref="GraphJson"/> allows; <see cref="Pkcs7CertificateBundle"/> bounds and checks it.</summary>
     public string? PublicCertData { get; init; }
 
-    /// <summary>Gets a value indicating whether the entry names a Key Vault secret (<c>keyVaultSecretId</c>). The identifier itself is never kept.</summary>
+    /// <summary>Gets a value indicating whether the entry has a <c>keyVaultSecretId</c>, whatever it says.</summary>
     public bool HasKeyVaultSecret { get; init; }
+
+    /// <summary>Gets the <c>keyVaultSecretId</c> as clean text (see <see cref="GraphJson.CleanText(string?)"/>), or <see langword="null"/> when there is none or it is not clean. It is not trusted: <see cref="KeyVaultCertificateReference.TryParse(string?, ResolvedEnvironment, out KeyVaultCertificateReference)"/> checks it before anything is read.</summary>
+    public string? KeyVaultSecretId { get; init; }
 }
 
 /// <summary>One Application Gateway as the query of <see cref="ResourceGraphQueries.ApplicationGateways"/> returns it.</summary>
@@ -129,11 +132,14 @@ internal sealed record ApplicationGatewayRecord
 
             var name = GraphJson.GetString(entry, "name");
             string? publicCertData = null;
+            string? keyVaultSecretId = null;
             var hasKeyVaultSecret = false;
             if (entry.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object)
             {
                 publicCertData = GetLongString(properties, "publicCertData");
-                hasKeyVaultSecret = GetLongString(properties, "keyVaultSecretId") is not null;
+                var secret = GetLongString(properties, "keyVaultSecretId");
+                hasKeyVaultSecret = secret is not null;
+                keyVaultSecretId = GraphJson.CleanText(secret);
             }
 
             certificates.Add(new ApplicationGatewayCertificateRecord
@@ -142,6 +148,7 @@ internal sealed record ApplicationGatewayRecord
                 Name = name is not null && IsValidName(name) ? name : null,
                 PublicCertData = publicCertData,
                 HasKeyVaultSecret = hasKeyVaultSecret,
+                KeyVaultSecretId = keyVaultSecretId,
             });
         }
 

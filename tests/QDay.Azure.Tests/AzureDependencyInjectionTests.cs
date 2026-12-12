@@ -171,7 +171,7 @@ public class AzureDependencyInjectionTests
 
         var rows = provider.DescribePermissions();
 
-        Assert.Equal(7, rows.Count);
+        Assert.Equal(8, rows.Count);
         Assert.All(rows, row => Assert.Equal("azure", row.ProviderId));
         Assert.Equal(
             [
@@ -182,6 +182,7 @@ public class AzureDependencyInjectionTests
                 ("azure.keyvault.keys", "Microsoft.KeyVault/vaults/read", PermissionPlane.Management, "each subscription in scope", "Reader", (string?)null),
                 ("azure.keyvault.keys", "Microsoft.KeyVault/vaults/keys/read", PermissionPlane.Data, "each Key Vault in scope", "Key Vault Reader", "Vault access policy with the key permissions Get and List"),
                 ("azure.applicationgateway.certificates", "Microsoft.Network/applicationGateways/read", PermissionPlane.Management, "each subscription in scope", "Reader", (string?)null),
+                ("azure.applicationgateway.certificates", "Microsoft.KeyVault/vaults/certificates/read", PermissionPlane.Data, "each Key Vault that a listener certificate of an Application Gateway names, also outside the subscriptions in scope", "Key Vault Reader", "Vault access policy with the certificate permissions Get and List"),
             ],
             rows.Select(row => (row.AnalyzerId, row.Action, row.Plane, row.Scope, row.SuggestedRole, row.Alternative)));
     }

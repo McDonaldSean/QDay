@@ -62,11 +62,15 @@ internal sealed class AzureRunCache
 
         Environment = clients.Settings.Environment;
         ResourceGraph = new ResourceGraphClient(new TenantCache(clients.ArmClient), clients.Settings.ResourceGraphPageSize);
+        VaultCertificates = new GatewayVaultCertificates(clients);
         _logger = logger;
     }
 
     /// <summary>Gets the Resource Graph client of the run. It shares the tenant lookup of the run.</summary>
     public ResourceGraphClient ResourceGraph { get; }
+
+    /// <summary>Gets the reader of the certificates that Application Gateway listener certificates take from a vault. It keeps what it read for the whole run.</summary>
+    public GatewayVaultCertificates VaultCertificates { get; }
 
     private ResolvedEnvironment Environment { get; }
 

@@ -155,8 +155,15 @@ example an intermediate and a root); no certificate can be read or the chosen on
 certificates (`CertificateDataTooLarge`, `TooManyCertificatesInBundle`); or the name of the entry is invalid or a
 duplicate (`InvalidCertificateName`, `DuplicateCertificateName`).
 
-A listener certificate that comes from a Key Vault has no public data on the gateway. It is reported as skipped
-(`HeldInKeyVault`), and the Key Vault scan reports the certificate itself when that vault can be read.
+A listener certificate that comes from a Key Vault has no public data on the gateway, only the secret ID of the
+certificate. QDay reads the public part of that certificate from the vault the gateway names, with the Key Vault
+certificate read permission, also when the vault is outside the subscriptions that are scanned, and scores it exactly
+like any other certificate. The asset is reported under the gateway (`azure.applicationGateway.keyVaultCertificate`
+says which vault certificate it was read from), and the same certificate also appears under its vault when that vault is
+scanned. A reference that is not strictly the secret of a certificate of a vault of the cloud is skipped
+(`InvalidKeyVaultReference`) and no host is contacted for it. When the vault cannot be read, the entry is skipped with the
+reason of the failure, for example `Forbidden`, or `NotFound` with `KeyVaultCertificateNotFound` when the reference is a
+secret that is not a certificate. QDay never requests the secret.
 
 ## Key Vault keys
 
