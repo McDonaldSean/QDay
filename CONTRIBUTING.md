@@ -151,7 +151,7 @@ adds the third during the build: the number of commits since those two numbers l
 
 ## Releases
 
-Only Sean publishes a release. The packages go to nuget.org from the Official build workflow,
+Only maintainers publish a release. The packages go to nuget.org from the Official build workflow,
 with Trusted Publishing: nuget.org trusts `official.yml` in the `release` environment of this
 repository, so there is no API key to store or to steal.
 

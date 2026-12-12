@@ -25,7 +25,7 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The environment waits for Sean's approval and accepts only main.
+    # The environment waits for the approval of a maintainer and accepts only main.
     environment: release
     permissions:
       # Creates the release tag and the GitHub release, after the packages are published.
