@@ -32,7 +32,7 @@ public class MilestoneOutputTests
     }
 
     [Fact]
-    public async Task The_sources_are_listed_with_their_addresses_and_the_day_they_were_checked_and_no_compliance_is_claimed()
+    public async Task The_sources_are_listed_with_their_addresses_and_the_day_the_list_was_updated_and_no_compliance_is_claimed()
     {
         var environment = await ScanAsync(scan => scan.Assets.Add(TestAssets.Vulnerable()));
 
