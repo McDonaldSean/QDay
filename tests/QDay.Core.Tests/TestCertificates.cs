@@ -12,6 +12,12 @@ internal sealed class CertificateOptions
 {
     public string Subject { get; init; } = "CN=QDay Test";
 
+    /// <summary>
+    /// Gets the subject as an encoded name, used instead of <see cref="Subject"/> when set. The text form of a name is read differently on
+    /// Windows and Linux for some names, such as one part with several values (<c>CN=a+O=b</c>); the encoded form is the same everywhere.
+    /// </summary>
+    public X500DistinguishedName? SubjectName { get; init; }
+
     public DateTimeOffset NotBefore { get; init; } = new(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     public DateTimeOffset NotAfter { get; init; } = new(2034, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -66,7 +72,7 @@ internal sealed class TestCertificate : IDisposable
         options ??= new CertificateOptions();
         var rsa = RSA.Create(keySizeBits);
         var padding = options.UsePss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
-        var request = new CertificateRequest(options.Subject, rsa, options.Hash, padding);
+        var request = new CertificateRequest(SubjectOf(options), rsa, options.Hash, padding);
         return Finish(request, options, issuer, X509SignatureGenerator.CreateForRSA(rsa, padding), rsa);
     }
 
@@ -74,7 +80,7 @@ internal sealed class TestCertificate : IDisposable
     {
         options ??= new CertificateOptions();
         var ecdsa = ECDsa.Create(curve);
-        var request = new CertificateRequest(options.Subject, ecdsa, options.Hash);
+        var request = new CertificateRequest(SubjectOf(options), ecdsa, options.Hash);
         return Finish(request, options, issuer, X509SignatureGenerator.CreateForECDsa(ecdsa), ecdsa);
     }
 
@@ -93,7 +99,7 @@ internal sealed class TestCertificate : IDisposable
             new Oid(publicKeyOid),
             new AsnEncodedData(encodedParameters ?? NullParameters),
             new AsnEncodedData(publicKeyBytes));
-        var request = new CertificateRequest(new X500DistinguishedName(options.Subject), publicKey, options.Hash);
+        var request = new CertificateRequest(SubjectOf(options), publicKey, options.Hash);
         AddExtensions(request, options);
 
         var signer = SharedSigner.Value;
@@ -116,7 +122,7 @@ internal sealed class TestCertificate : IDisposable
     {
         options ??= new CertificateOptions();
         using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest(options.Subject, rsa, options.Hash, RSASignaturePadding.Pkcs1);
+        var request = new CertificateRequest(SubjectOf(options), rsa, options.Hash, RSASignaturePadding.Pkcs1);
         AddExtensions(request, options);
         var generator = new FixedIdentifierSignatureGenerator(X509SignatureGenerator.CreateForRSA(rsa, RSASignaturePadding.Pkcs1), algorithmIdentifier);
         return request.Create(request.SubjectName, generator, options.NotBefore, options.NotAfter, options.SerialNumber);
@@ -141,6 +147,9 @@ internal sealed class TestCertificate : IDisposable
         var rsa = RSA.Create(2048);
         return (new X500DistinguishedName("CN=QDay Test Signer"), X509SignatureGenerator.CreateForRSA(rsa, RSASignaturePadding.Pkcs1));
     });
+
+    private static X500DistinguishedName SubjectOf(CertificateOptions options) =>
+        options.SubjectName ?? new X500DistinguishedName(options.Subject);
 
     private static TestCertificate Finish(
         CertificateRequest request,
