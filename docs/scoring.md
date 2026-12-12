@@ -209,7 +209,10 @@ does not rate it. The verdict and the score never depend on the hash.
 - A certificate that is signed with RSA or an elliptic curve is already Vulnerable because of
   that signature, whatever the hash.
 - SHA-1 and MD5 are weak against attacks that need no quantum computer. That is a different
-  problem from quantum readiness, and QDay leaves it to the tools that already report it.
+  problem from quantum readiness, and QDay leaves it to the tools that already report it. The one
+  exception is a dated milestone: a certificate signed with SHA-1, SHA-224, SHA-512/224 or SHA3-224 is
+  marked with the date after which NIST disallows that hash (see [Milestones](#milestones)). It still
+  changes no verdict, finding or score.
 - Whether SHA-256 is enough or a longer hash is required depends on the standard you follow.
   CNSA 2.0, for example, requires SHA-384 or SHA-512. QDay does not apply such a profile.
 
@@ -243,6 +246,59 @@ cannot also be valid beyond it.
 
 An expired certificate can still matter if something keeps trusting it, which is why it is
 reduced rather than dropped.
+
+## Milestones
+
+A finding says what is wrong and how urgent it is for you. A milestone says which published date
+applies to an asset, so that a report can say "n assets are affected by the date in 2030". Milestones
+are information for planning and reporting. They never change the quantum-safety verdict, the
+findings, the score, the priority or the exit code of a scan, and they are not a statement that
+anything complies with, or is certified under, a standard. QDay is not affiliated with, and not endorsed by,
+any of the organisations that publish them.
+
+The catalog is in one file, `MilestoneCatalog` in `QDay.Core`, as of 2026-12-12. These are all of its entries.
+Each date is the last day of the year or the day the source gives:
+
+| ID | Date | Applies to | What it says |
+| --- | --- | --- | --- |
+| `NIST-IR-8547-HASH-2030` | 2030-12-31 | All systems under NIST standards | SHA-1 and the 112-bit hashes SHA-224, SHA-512/224 and SHA3-224 are disallowed after 2030. |
+| `NIST-IR-8547-DEPRECATED-2030` | 2030-12-31 | All systems under NIST standards | Quantum-vulnerable public-key algorithms (RSA, ECDSA, EdDSA, finite-field DH and MQV, ECDH and MQV) are deprecated after 2030, at every key size. |
+| `EO-14412-KEY-ESTABLISHMENT-2030` | 2030-12-31 | US federal high value assets and high-impact systems | Post-quantum key establishment by 2030-12-31. |
+| `EO-14412-SIGNATURES-2031` | 2031-12-31 | US federal high value assets and high-impact systems | Post-quantum digital signatures by 2031-12-31. |
+| `NIST-IR-8547-DISALLOWED-2035` | 2035-12-31 | All systems under NIST standards | The same algorithms are disallowed after 2035. |
+
+Sources: NIST IR 8547, "Transition to Post-Quantum Cryptography Standards" (October 2026),
+<https://csrc.nist.gov/pubs/ir/8547/final>; Executive Order 14412 (2026-06-22), Federal Register document
+2026-12909, <https://www.federalregister.gov/documents/2026/06/25/2026-12909>; OMB memorandum M-26-15
+(2026-06-24), <https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf>.
+
+Which milestones apply to an asset:
+
+- An algorithm use that is Vulnerable brings the two NIST milestones for such algorithms, deprecated after 2030
+  and disallowed after 2035. This holds for the public key of a certificate and for its signature alike, so a
+  certificate with a post-quantum key and an RSA signature gets them.
+- The same use brings one federal milestone, by its role, with the split the score uses for exposure: a key
+  exchange, encryption or key-wrap use is key establishment (2030-12-31, Confidentiality); every other role
+  is a signature (2031-12-31, Authentication). So a certificate is a signature, and so is a key that
+  has no known role. QDay models a Key Vault key as one use, the most exposed one, so a key that may both
+  wrap and sign carries the key-establishment milestone only. When an asset has several uses with
+  both roles, it gets both federal milestones.
+- A signature whose hash is SHA-1, SHA-224, SHA-512/224 or SHA3-224 brings the hash milestone, whatever the
+  signature algorithm and whether or not the asset is otherwise quantum-safe. SHA-256 and longer hashes bring none.
+- An algorithm that QDay does not recognise brings no NIST algorithm milestone and no federal one. It may be a symmetric
+  key, and a date that is not known to apply is not stated. Such an asset is still not quantum-safe and has its
+  finding. The reports count assets that are not quantum-safe and have no dated milestone on a line of their own, so that
+  a table of milestones never makes them look fine. A weakened symmetric algorithm and a hybrid bring no
+  milestone either, and neither does an algorithm that is quantum-safe.
+
+The earliest milestone of an asset is its next milestone. When two share a date, the one that comes
+first in the catalog is next, which puts the milestones for all systems before those for US federal systems. The
+reports therefore count the assets each milestone applies to, and an asset can be counted for several.
+QDay cannot tell whether an asset belongs to a US federal high value asset or high-impact system, so the
+federal milestones are listed with their scope and left for the reader to apply.
+
+Not included yet: CNSA 2.0, the dates for TLS 1.3, and the draft revision of NIST SP 800-131A. Dates in other
+standards are not guessed. When a source changes a date, the catalog and this table change together.
 
 ## What the score does not tell you
 
