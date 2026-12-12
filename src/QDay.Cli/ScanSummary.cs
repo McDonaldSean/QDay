@@ -156,7 +156,7 @@ internal static class ScanSummary
                 milestone.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 ConsoleText.Number(tally.Assets),
                 milestone.Title,
-                "(" + milestone.Scope + ")",
+                milestone.Scope,
             });
         }
 

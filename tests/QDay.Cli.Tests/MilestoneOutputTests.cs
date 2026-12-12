@@ -22,11 +22,11 @@ public class MilestoneOutputTests
         Assert.StartsWith("Migrate first: ", lines[4], StringComparison.Ordinal);
         Assert.Equal(string.Empty, lines[5]);
         Assert.Equal("Dated milestones (assets each one applies to; an asset can count for several):", lines[6]);
-        Assert.Matches(@"^  2030-12-31  0  SHA-1 and 224-bit hashes disallowed after 2030 +\(Systems that follow NIST standards \(US federal systems and FIPS-validated modules\)\)$", lines[7]);
-        Assert.Matches(@"^  2030-12-31  2  Quantum-vulnerable public-key algorithms deprecated after 2030 +\(Systems that follow NIST standards \(US federal systems and FIPS-validated modules\)\)$", lines[8]);
-        Assert.Matches(@"^  2030-12-31  1  Post-quantum key establishment by 2030-12-31 +\(US federal high value assets and high-impact systems\)$", lines[9]);
-        Assert.Matches(@"^  2031-12-31  1  Post-quantum digital signatures by 2031-12-31 +\(US federal high value assets and high-impact systems\)$", lines[10]);
-        Assert.Matches(@"^  2035-12-31  2  Quantum-vulnerable public-key algorithms disallowed after 2035 +\(Systems that follow NIST standards \(US federal systems and FIPS-validated modules\)\)$", lines[11]);
+        Assert.Matches(@"^  2030-12-31  0  SHA-1 and 224-bit hashes disallowed after 2030 +Systems that follow NIST standards \(US federal systems and FIPS-validated modules\)$", lines[7]);
+        Assert.Matches(@"^  2030-12-31  2  Quantum-vulnerable public-key algorithms deprecated after 2030 +Systems that follow NIST standards \(US federal systems and FIPS-validated modules\)$", lines[8]);
+        Assert.Matches(@"^  2030-12-31  1  Post-quantum key establishment by 2030-12-31 +US federal high value assets and high-impact systems$", lines[9]);
+        Assert.Matches(@"^  2031-12-31  1  Post-quantum digital signatures by 2031-12-31 +US federal high value assets and high-impact systems$", lines[10]);
+        Assert.Matches(@"^  2035-12-31  2  Quantum-vulnerable public-key algorithms disallowed after 2035 +Systems that follow NIST standards \(US federal systems and FIPS-validated modules\)$", lines[11]);
         Assert.Equal("Assets that are not quantum-safe and have no dated milestone: 1", lines[12]);
         Assert.DoesNotContain("The scan is incomplete: resources that could not be read are not counted.", lines);
     }
