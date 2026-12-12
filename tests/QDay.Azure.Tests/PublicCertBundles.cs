@@ -46,6 +46,31 @@ internal static class PublicCertBundles
         return (leaf.RawData, intermediatePublic.RawData, root.RawData);
     }
 
+    /// <summary>Two leaves that the same intermediate signed, and that intermediate, as DER.</summary>
+    public static (byte[] FirstLeaf, byte[] SecondLeaf, byte[] Intermediate) TwoLeaves()
+    {
+        using var rootKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var intermediateKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+        var rootRequest = new CertificateRequest("CN=example-root", rootKey, HashAlgorithmName.SHA256);
+        rootRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var root = rootRequest.CreateSelfSigned(NotBefore, NotBefore.AddYears(5));
+
+        var intermediateRequest = new CertificateRequest("CN=example-intermediate", intermediateKey, HashAlgorithmName.SHA256);
+        intermediateRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        using var intermediatePublic = intermediateRequest.Create(root, NotBefore, NotBefore.AddYears(3), [1]);
+        using var intermediate = intermediatePublic.CopyWithPrivateKey(intermediateKey);
+
+        byte[] Leaf(string name, byte serial)
+        {
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var leaf = new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256).Create(intermediate, NotBefore, NotBefore.AddYears(1), [serial]);
+            return leaf.RawData;
+        }
+
+        return (Leaf("first.example.test", 2), Leaf("second.example.test", 3), intermediatePublic.RawData);
+    }
+
     /// <summary>Makes the text of <c>publicCertData</c> for these certificates.</summary>
     public static string Of(params byte[][] certificates) => Convert.ToBase64String(Bundle(certificates));
 

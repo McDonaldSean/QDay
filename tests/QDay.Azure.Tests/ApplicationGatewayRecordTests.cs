@@ -34,7 +34,7 @@ public class ApplicationGatewayRecordTests
         Assert.Equal(
             [
                 new ApplicationGatewayCertificateRecord { Name = "uploaded", PublicCertData = "QUJD", HasKeyVaultSecret = false },
-                new ApplicationGatewayCertificateRecord { Name = "from-vault", PublicCertData = null, HasKeyVaultSecret = true },
+                new ApplicationGatewayCertificateRecord { Index = 1, Name = "from-vault", PublicCertData = null, HasKeyVaultSecret = true },
             ],
             record.Certificates);
     }
@@ -87,6 +87,7 @@ public class ApplicationGatewayRecordTests
 
         Assert.NotNull(record);
         Assert.Equal([null, null, null, null, "ok_name-1.0"], record.Certificates.Select(certificate => certificate.Name));
+        Assert.Equal([0, 1, 2, 3, 4], record.Certificates.Select(certificate => certificate.Index));
     }
 
     [Fact]
@@ -121,6 +122,7 @@ public class ApplicationGatewayRecordTests
 
         Assert.NotNull(record);
         Assert.Equal(["a", "b", "c"], record.Certificates.Select(certificate => certificate.Name));
+        Assert.Equal([4, 5, 6], record.Certificates.Select(certificate => certificate.Index));
         Assert.All(record.Certificates, certificate =>
         {
             Assert.Null(certificate.PublicCertData);
