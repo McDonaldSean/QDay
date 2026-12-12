@@ -21,8 +21,9 @@ For each certificate and key it finds, QDay answers two questions:
 
 ## Status
 
-QDay is in preview. The libraries are on nuget.org; the `qday` command is not packaged yet, so
-you run it from source. The [release notes][changelog] say what is in each release.
+QDay is early: a version that starts with 0 may still change in ways that break your code. The
+libraries are on nuget.org; the `qday` command is not packaged yet, so you run it from source.
+The [release notes][releases] say what is in each release.
 
 What it scans today:
 
@@ -96,7 +97,7 @@ empty list is never taken for a safe vault.
 ## Use the library
 
 ```
-dotnet add package QDay.Azure --prerelease
+dotnet add package QDay.Azure
 ```
 
 The same scan from your own code. This is the sample in
@@ -201,7 +202,7 @@ QDay is an independent open-source project. It is not affiliated with, endorsed 
 sponsored by Microsoft Corporation or Amazon Web Services, Inc. Product names such as Azure and
 AWS are trademarks of their respective owners and are used only to describe compatibility.
 
-[changelog]: https://github.com/McDonaldSean/QDay/blob/main/CHANGELOG.md
+[releases]: https://github.com/McDonaldSean/QDay/releases
 [sample]: https://github.com/McDonaldSean/QDay/blob/main/samples/README.md
 [scoring]: https://github.com/McDonaldSean/QDay/blob/main/docs/scoring.md
 [contributing]: https://github.com/McDonaldSean/QDay/blob/main/CONTRIBUTING.md
