@@ -168,4 +168,8 @@ A merge to `main` builds, tests and packs, but publishes nothing. To release wha
 3. After approval it publishes the packages, then creates the tag, such as `v0.1.5`, and a
    GitHub release whose notes list the pull requests merged since the last release.
 
+The release notes on nuget.org are a link to that GitHub release: each package links to the tag of
+its own version. The titles of the pull requests are the release notes, so write them for a reader
+of the release.
+
 Nobody creates a release tag by hand. Every tag matches a version on nuget.org.
