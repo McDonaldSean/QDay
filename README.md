@@ -21,8 +21,8 @@ For each certificate and key it finds, QDay answers two questions:
 
 ## Status
 
-QDay is early and has no release yet. NuGet packages are coming soon. Until then there is no
-package and no download: you build it from source.
+QDay is in preview. The libraries are on nuget.org; the `qday` command is not packaged yet, so
+you run it from source. The [release notes][changelog] say what is in each release.
 
 What it scans today:
 
@@ -95,6 +95,10 @@ empty list is never taken for a safe vault.
 
 ## Use the library
 
+```
+dotnet add package QDay.Azure --prerelease
+```
+
 The same scan from your own code. This is the sample in
 [`samples/QDay.Samples.KeyVaultCertificates`][sample], without its argument check:
 
@@ -143,7 +147,7 @@ What you get back:
 
 `AzureKeyVaultScanner` answers questions about one vault at a time. To scan subscriptions,
 management groups or vaults in one run and write a report, use the scan engine. It is what the
-`qday` command uses.
+`qday` command uses. The report writers are in the `QDay.Reporting` package.
 
 ```csharp
 using Azure.Identity;
@@ -197,6 +201,7 @@ QDay is an independent open-source project. It is not affiliated with, endorsed 
 sponsored by Microsoft Corporation or Amazon Web Services, Inc. Product names such as Azure and
 AWS are trademarks of their respective owners and are used only to describe compatibility.
 
+[changelog]: https://github.com/McDonaldSean/QDay/blob/main/CHANGELOG.md
 [sample]: https://github.com/McDonaldSean/QDay/blob/main/samples/README.md
 [scoring]: https://github.com/McDonaldSean/QDay/blob/main/docs/scoring.md
 [contributing]: https://github.com/McDonaldSean/QDay/blob/main/CONTRIBUTING.md
