@@ -93,6 +93,19 @@ Quantum-safe: 0 of 4 assets
 Scopes: 1   Findings: 4
 Migrate first: critical 1, high 1, medium 2, low 0, info 0
 
+Dated milestones (assets each one applies to; an asset can count for several):
+  2030-12-31  0  SHA-1 and 224-bit hashes disallowed after 2030                  (All systems under NIST standards)
+  2030-12-31  4  Quantum-vulnerable public-key algorithms deprecated after 2030  (All systems under NIST standards)
+  2030-12-31  1  Post-quantum key establishment by 2030-12-31                    (US federal high value assets and high-impact systems)
+  2031-12-31  3  Post-quantum digital signatures by 2031-12-31                   (US federal high value assets and high-impact systems)
+  2035-12-31  4  Quantum-vulnerable public-key algorithms disallowed after 2035  (All systems under NIST standards)
+Assets that are not quantum-safe and have no dated milestone: 0
+The milestones for US federal systems apply only to US federal high value assets and high-impact systems. They do not change the findings or the scores,
+and they are not a statement of compliance. Sources, checked 2026-12-12:
+  NIST IR 8547 (October 2026): https://csrc.nist.gov/pubs/ir/8547/final
+  Executive Order 14412 (2026-06-22): https://www.federalregister.gov/documents/2026/06/25/2026-12909
+  OMB M-26-15 (2026-06-24): https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf
+
 Not quantum-safe, in the order to migrate (4 of 4 findings):
   Safety      Asset          Algorithm  Migrate first  Rule      Resource
   Vulnerable  root-ca        RSA-4096   critical (80)  QDAY1001  https://kv-example.vault.azure.net/certificates/root-ca
@@ -119,6 +132,21 @@ incomplete, `3` the scan could not run, `130` it was cancelled. A vault that the
 allowed to read makes a scan incomplete, and the output says which vault and why, so that an
 empty list is never taken for a safe vault. An Application Gateway certificate that is skipped,
 and a gateway query that fails or is truncated, make a scan incomplete too.
+
+### Reports and dated milestones
+
+The Markdown and HTML reports start with an executive summary for someone who does not read cryptography:
+whether the scan is complete, how many assets were examined and how many are quantum-safe, the findings by
+priority, how many assets each dated milestone applies to, how many assets are not quantum-safe and have no date,
+and the sources of the dates with the day they were checked. The CSV, SARIF and CycloneDX reports carry the next
+milestone of each asset and the IDs of all of them. The console prints the same milestone lines.
+
+The milestones are published ones: NIST IR 8547 (October 2026) deprecates RSA, elliptic-curve, EdDSA and
+Diffie-Hellman algorithms after 2030 and disallows them after 2035, and disallows SHA-1 and the 224-bit hashes after
+2030; Executive Order 14412 (2026-06-22) and OMB M-26-15 (2026-06-24) set 2030-12-31 for post-quantum key
+establishment and 2031-12-31 for post-quantum signatures on US federal high value assets and high-impact systems.
+QDay does not know whether those federal systems include yours, and it makes no claim of compliance. A milestone
+changes no verdict, finding, score, priority or exit code. [docs/scoring.md][scoring] has the rules.
 
 ## Use the library
 
@@ -166,6 +194,8 @@ What you get back:
   certificate or key is safe.
 - `Safety` is the reason: `Vulnerable`, `Unknown`, `Weakened`, `Transitional` or `Safe`. An
   algorithm QDay does not recognise is `Unknown`, and it is never called safe.
+- `Asset.Milestones` are the dated milestones that apply to the certificate or key, earliest first (`Asset.NextMilestone`
+  is the first). They are information for reporting and never change the verdict.
 - `Findings`, `Score` and `Priority` say what to migrate first.
   [docs/scoring.md][scoring] explains how they are worked out. An item that is safe
   has no finding and no priority.
