@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 
+using QDay.Core.Milestones;
 using QDay.Core.Model;
 
 namespace QDay.Reporting;
@@ -45,6 +46,7 @@ public sealed class MarkdownReportWriter : ReportWriter
         var result = report.Result;
 
         await WriteHeaderAsync(lines, report).ConfigureAwait(false);
+        await WriteExecutiveSummaryAsync(lines, result).ConfigureAwait(false);
         await WriteSummaryAsync(lines, result).ConfigureAwait(false);
 
         var shown = Math.Min(TopFindingCount, result.Findings.Count);
@@ -175,6 +177,55 @@ public sealed class MarkdownReportWriter : ReportWriter
                 "> **The scan is incomplete.** " + Resources(result.Skipped.Count) + " and " + Targets(result.UnresolvedTargets.Count)
                 + " could not be read. What could not be").ConfigureAwait(false);
             await lines.LineAsync("> read is not in the results: see \"Not read\" and \"Not resolved\" below.").ConfigureAwait(false);
+        }
+    }
+
+    private static async Task WriteExecutiveSummaryAsync(LineWriter lines, ScanResult result)
+    {
+        var safe = ScanFacts.QuantumSafeAssets(result);
+        var priorities = ScanFacts.PriorityCounts(result);
+        await lines.PartAsync().ConfigureAwait(false);
+        await lines.LineAsync("## Executive summary").ConfigureAwait(false);
+        await lines.LineAsync(string.Empty).ConfigureAwait(false);
+        await lines.LineAsync(
+            "- Scan: **" + StatusText(result.Status) + "**. " + (ScanFacts.IsIncomplete(result)
+                ? Resources(result.Skipped.Count) + " and " + Targets(result.UnresolvedTargets.Count) + " could not be read, so what they hold is not counted below."
+                : "Everything that was asked for was read."))
+            .ConfigureAwait(false);
+        await lines.LineAsync(
+            "- Assets examined: " + Number(result.Assets.Count) + ". Quantum-safe: " + Number(safe) + ". Not quantum-safe: " + Number(result.Assets.Count - safe) + ".")
+            .ConfigureAwait(false);
+        await lines.LineAsync(
+            "- Migrate first, findings by priority: " + Number(priorities[0]) + " critical, " + Number(priorities[1]) + " high, " + Number(priorities[2])
+            + " medium, " + Number(priorities[3]) + " low, " + Number(priorities[4]) + " informational.").ConfigureAwait(false);
+        await lines.LineAsync(string.Empty).ConfigureAwait(false);
+        await lines.LineAsync("**Dated milestones**").ConfigureAwait(false);
+        await lines.LineAsync(string.Empty).ConfigureAwait(false);
+        await lines.LineAsync(ReportText.MilestoneIntro).ConfigureAwait(false);
+        await lines.LineAsync(string.Empty).ConfigureAwait(false);
+        await lines.LineAsync("| Date | Milestone | Applies to | Assets |").ConfigureAwait(false);
+        await lines.LineAsync("| --- | --- | --- | ---: |").ConfigureAwait(false);
+        foreach (var tally in ScanFacts.MilestoneTally(result))
+        {
+            var milestone = tally.Milestone;
+            await lines.LineAsync("| " + ReportText.MilestoneDay(milestone) + " | " + milestone.Title + " | " + milestone.Scope + " | " + Number(tally.Assets) + " |")
+                .ConfigureAwait(false);
+        }
+
+        var open = ScanFacts.NotSafeWithoutMilestone(result);
+        await lines.LineAsync(string.Empty).ConfigureAwait(false);
+        await lines.LineAsync(
+            "Not quantum-safe, and no dated milestone known for it: " + Number(open)
+            + (open == 0 ? "." : ". These use an algorithm that QDay does not recognise, a weakened one or a hybrid. They still need a person to look at them."))
+            .ConfigureAwait(false);
+        await lines.LineAsync(string.Empty).ConfigureAwait(false);
+        await lines.LineAsync(ReportText.MilestoneCaveat).ConfigureAwait(false);
+        await lines.LineAsync(string.Empty).ConfigureAwait(false);
+        await lines.LineAsync("Sources, checked " + ReportText.MilestoneAsOf() + ":").ConfigureAwait(false);
+        await lines.LineAsync(string.Empty).ConfigureAwait(false);
+        foreach (var source in MilestoneCatalog.Sources)
+        {
+            await lines.LineAsync("- " + source.Name + ": <" + source.Url + ">").ConfigureAwait(false);
         }
     }
 

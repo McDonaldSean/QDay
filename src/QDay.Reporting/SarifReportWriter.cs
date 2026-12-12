@@ -34,6 +34,11 @@ namespace QDay.Reporting;
 /// covers only the kinds of resource the scanner supports.
 /// </para>
 /// <para>
+/// The dated milestones that apply to the asset of a result are in its <c>properties</c>: <c>nextMilestoneId</c> and <c>nextMilestoneDate</c> (<c>yyyy-MM-dd</c>) for the earliest, and
+/// <c>milestoneIds</c> for all of them, earliest first. They are left out when none applies. The run properties have <c>milestonesAsOf</c>, the date the catalog was checked.
+/// The milestones are information; they change neither the level, nor the rank, nor any other value of a result.
+/// </para>
+/// <para>
 /// The message texts the writer builds from data are cleaned for people and for viewers: control characters become spaces, characters that are
 /// invisible by default become <c>?</c>, <c>{</c> and <c>}</c> are doubled (a viewer reads <c>{0}</c> as a placeholder) and <c>[</c> and <c>]</c>
 /// become <c>(</c> and <c>)</c> (a viewer reads <c>[text](target)</c> as a link). Every other value, in the property bags, the names and the
@@ -360,6 +365,7 @@ public sealed class SarifReportWriter : ReportWriter
         WriteString(w, "assetId", finding.AssetId);
         if (asset is not null)
         {
+            WriteMilestones(w, asset);
             WriteAsset(w, asset);
         }
 
@@ -393,6 +399,26 @@ public sealed class SarifReportWriter : ReportWriter
 
         w.WriteEndObject();
         w.WriteEndObject();
+    }
+
+    // The dated milestones of the asset: the next one, and all of them by ID, earliest first. Nothing is written when none applies.
+    private static void WriteMilestones(Utf8JsonWriter w, CryptoAsset asset)
+    {
+        var milestones = asset.Milestones;
+        if (milestones.Count == 0)
+        {
+            return;
+        }
+
+        w.WriteString("nextMilestoneId", milestones[0].Id);
+        w.WriteString("nextMilestoneDate", ReportText.MilestoneDay(milestones[0]));
+        w.WriteStartArray("milestoneIds");
+        foreach (var milestone in milestones)
+        {
+            w.WriteStringValue(milestone.Id);
+        }
+
+        w.WriteEndArray();
     }
 
     private static int IndexOf(FindingRule rule)
@@ -500,6 +526,7 @@ public sealed class SarifReportWriter : ReportWriter
         w.WriteNumber("skippedResources", result.Skipped.Count);
         w.WriteNumber("unresolvedTargets", result.UnresolvedTargets.Count);
         w.WriteNumber("failedScopes", ScanFacts.FailedScopes(result));
+        w.WriteString("milestonesAsOf", ReportText.MilestoneAsOf());
 
         w.WriteStartArray("scopes");
         foreach (var outcome in result.Scopes)

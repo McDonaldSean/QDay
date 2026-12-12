@@ -25,7 +25,7 @@ public class SarifPropertyBagTests
 
         var properties = ResultOf(document).GetProperty("properties");
         Assert.Equal(
-            ["findingId", "title", "priority", "score", "quantumSafety", "exposure", "remediability", "algorithm", "algorithmRole", "assetId", "asset", "certificate", "factors"],
+            ["findingId", "title", "priority", "score", "quantumSafety", "exposure", "remediability", "algorithm", "algorithmRole", "assetId", "nextMilestoneId", "nextMilestoneDate", "milestoneIds", "asset", "certificate", "factors"],
             properties.EnumerateObject().Select(p => p.Name));
         Assert.Equal("QDAY1001/a1", properties.GetProperty("findingId").GetString());
         Assert.Equal("Quantum-vulnerable certificate key: web-cert", properties.GetProperty("title").GetString());
@@ -38,6 +38,11 @@ public class SarifPropertyBagTests
         Assert.Equal("RSA-2048", properties.GetProperty("algorithm").GetString());
         Assert.Equal("PublicKey", properties.GetProperty("algorithmRole").GetString());
         Assert.Equal("a1", properties.GetProperty("assetId").GetString());
+        Assert.Equal("NIST-IR-8547-DEPRECATED-2030", properties.GetProperty("nextMilestoneId").GetString());
+        Assert.Equal("2030-12-31", properties.GetProperty("nextMilestoneDate").GetString());
+        Assert.Equal(
+            ["NIST-IR-8547-DEPRECATED-2030", "EO-14412-SIGNATURES-2031", "NIST-IR-8547-DISALLOWED-2035"],
+            properties.GetProperty("milestoneIds").EnumerateArray().Select(e => e.GetString()));
 
         var asset = properties.GetProperty("asset");
         Assert.Equal(
@@ -175,7 +180,7 @@ public class SarifPropertyBagTests
 
         var properties = Run(document).GetProperty("properties");
         Assert.Equal(
-            ["scanStatus", "assets", "findings", "skippedResources", "unresolvedTargets", "failedScopes", "scopes", "weights"],
+            ["scanStatus", "assets", "findings", "skippedResources", "unresolvedTargets", "failedScopes", "milestonesAsOf", "scopes", "weights"],
             properties.EnumerateObject().Select(p => p.Name));
         Assert.Equal("Partial", properties.GetProperty("scanStatus").GetString());
         Assert.Equal(1, properties.GetProperty("assets").GetInt32());
@@ -183,6 +188,7 @@ public class SarifPropertyBagTests
         Assert.Equal(1, properties.GetProperty("skippedResources").GetInt32());
         Assert.Equal(1, properties.GetProperty("unresolvedTargets").GetInt32());
         Assert.Equal(1, properties.GetProperty("failedScopes").GetInt32());
+        Assert.Equal("2026-12-12", properties.GetProperty("milestonesAsOf").GetString());
         Assert.All(
             ["assets", "findings", "skippedResources", "unresolvedTargets", "failedScopes"],
             name => Assert.Equal(JsonValueKind.Number, properties.GetProperty(name).ValueKind));

@@ -17,7 +17,7 @@ internal static class CsvTestSupport
         "record", "priority", "score", "rule_id", "title", "asset_name", "asset_kind", "algorithm", "algorithm_role",
         "quantum_safety", "exposure", "remediability", "provider", "resource_type", "resource_id", "parent_resource_id",
         "account_id", "scope_id", "region", "subject", "issuer", "not_before", "not_after", "is_ca", "sha256_thumbprint",
-        "reason", "error_code", "finding_id",
+        "reason", "error_code", "finding_id", "next_milestone_id", "next_milestone_date", "milestone_ids",
     ];
 
     public static ScanResult Result(
@@ -255,7 +255,7 @@ internal static class CsvTestSupport
         var text = Encoding.UTF8.GetString(bytes);
         var rows = Parse(text);
         Assert.Equal(2, rows.Count);
-        Assert.Equal(28, rows[1].Length);
+        Assert.Equal(31, rows[1].Length);
 
         // The raw field text: everything of the data row between "skipped,azure,<type>," and the next ",Forbidden".
         const string Prefix = "skipped,,,,,,,,,,,,azure,Microsoft.KeyVault/vaults,";

@@ -10,7 +10,8 @@ namespace QDay.Reporting;
 
 /// <summary>
 /// Writes a report as CSV: one header row, then a row for each finding, each skipped resource and each unresolved target.
-/// The file is UTF-8 without a byte order mark and every row ends with CR LF.
+/// The file is UTF-8 without a byte order mark and every row ends with CR LF. The last three columns say which dated milestones apply to the asset of a
+/// finding: the next one (its ID and its date as <c>yyyy-MM-dd</c>) and all of them, their IDs separated by <c>;</c>, earliest first.
 /// </summary>
 /// <remarks>
 /// The file is meant to be opened in spreadsheet programs, which run a value that starts with <c>=</c>, <c>+</c>, <c>-</c>, <c>@</c>,
@@ -22,14 +23,14 @@ namespace QDay.Reporting;
 /// </remarks>
 public sealed class CsvReportWriter : ReportWriter
 {
-    private const int FieldCount = 28;
+    private const int FieldCount = 31;
 
     private static readonly string[] Header =
     [
         "record", "priority", "score", "rule_id", "title", "asset_name", "asset_kind", "algorithm", "algorithm_role",
         "quantum_safety", "exposure", "remediability", "provider", "resource_type", "resource_id", "parent_resource_id",
         "account_id", "scope_id", "region", "subject", "issuer", "not_before", "not_after", "is_ca", "sha256_thumbprint",
-        "reason", "error_code", "finding_id",
+        "reason", "error_code", "finding_id", "next_milestone_id", "next_milestone_date", "milestone_ids",
     ];
 
     /// <inheritdoc/>
@@ -134,6 +135,14 @@ public sealed class CsvReportWriter : ReportWriter
         fields[16] = asset.Location.AccountId;
         fields[17] = asset.Location.ScopeId;
         fields[18] = asset.Location.Region;
+
+        var milestones = asset.Milestones;
+        if (milestones.Count > 0)
+        {
+            fields[28] = milestones[0].Id;
+            fields[29] = ReportText.MilestoneDay(milestones[0]);
+            fields[30] = string.Join(';', milestones.Select(milestone => milestone.Id));
+        }
 
         if (asset.Certificate is { } certificate)
         {

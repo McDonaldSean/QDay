@@ -56,6 +56,11 @@ namespace QDay.Reporting;
 /// <c>version</c> but, whole and unchanged, as the first property of the metadata, <c>qday:tool:version</c>.
 /// </para>
 /// <para>
+/// The dated milestones that apply to a component are in its properties: <c>qday:milestone:next</c> (the ID of the earliest) and <c>qday:milestone:nextDate</c>
+/// (its date, <c>yyyy-MM-dd</c>), then one <c>qday:milestone</c> for each milestone, earliest first. A component without a milestone has none of them. The metadata
+/// has <c>qday:milestones:asOf</c>, the date the catalog was checked. The milestones are information; they change no other value of the document.
+/// </para>
+/// <para>
 /// The document is written in pieces while the report is walked, and one element (a component, a dependency) is never split, so the memory
 /// that is needed is that of the largest element, not of the report. The token is looked at between two elements and before every write
 /// to the stream and before the flush.
@@ -230,6 +235,7 @@ public sealed class CycloneDxReportWriter : ReportWriter
             }
         }
 
+        WriteProperty(w, "qday:milestones:asOf", ReportText.MilestoneAsOf());
         w.WriteEndArray();
         w.WriteEndObject();
     }
@@ -437,6 +443,17 @@ public sealed class CycloneDxReportWriter : ReportWriter
         {
             WriteProperty(w, "qday:asset:priority", ReportText.EnumText(finding.Priority));
             WriteProperty(w, "qday:asset:score", Number(finding.Score));
+        }
+
+        var milestones = asset.Milestones;
+        if (milestones.Count > 0)
+        {
+            WriteProperty(w, "qday:milestone:next", milestones[0].Id);
+            WriteProperty(w, "qday:milestone:nextDate", ReportText.MilestoneDay(milestones[0]));
+            foreach (var milestone in milestones)
+            {
+                WriteProperty(w, "qday:milestone", milestone.Id);
+            }
         }
 
         var location = asset.Location;

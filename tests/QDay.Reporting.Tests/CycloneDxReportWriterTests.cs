@@ -249,6 +249,7 @@ public partial class CycloneDxReportWriterTests
                 ("qday:scan:unresolvedTarget", "sub-9"),
                 ("qday:scan:failedScope", "/scope/bad"),
                 ("qday:scan:failedScope", "/scope/worse"),
+                ("qday:milestones:asOf", "2026-12-12"),
             ],
             properties.EnumerateArray().Select(p => (p.GetProperty("name").GetString()!, p.GetProperty("value").GetString()!)));
     }
@@ -300,7 +301,7 @@ public partial class CycloneDxReportWriterTests
         var tool = metadata.GetProperty("tools").GetProperty("components")[0];
         Assert.False(tool.TryGetProperty("version", out _));
         Assert.Equal(["type", "name"], Names(tool));
-        Assert.Equal(["qday:tool:version", "qday:scan:status", "qday:scan:startedAt", "qday:scan:completedAt"], PropertyNames(metadata));
+        Assert.Equal(["qday:tool:version", "qday:scan:status", "qday:scan:startedAt", "qday:scan:completedAt", "qday:milestones:asOf"], PropertyNames(metadata));
         Assert.Equal(version, Value(metadata, "qday:tool:version"));
     }
 

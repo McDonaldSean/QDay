@@ -114,6 +114,10 @@ internal static class CycloneDxFixedDocument
       {
         "name": "qday:scan:skippedResource",
         "value": "/subscriptions/1/vaults/locked"
+      },
+      {
+        "name": "qday:milestones:asOf",
+        "value": "2026-12-12"
       }
     ]
   },
@@ -171,6 +175,26 @@ internal static class CycloneDxFixedDocument
         {
           "name": "qday:asset:score",
           "value": "65"
+        },
+        {
+          "name": "qday:milestone:next",
+          "value": "NIST-IR-8547-DEPRECATED-2030"
+        },
+        {
+          "name": "qday:milestone:nextDate",
+          "value": "2030-12-31"
+        },
+        {
+          "name": "qday:milestone",
+          "value": "NIST-IR-8547-DEPRECATED-2030"
+        },
+        {
+          "name": "qday:milestone",
+          "value": "EO-14412-SIGNATURES-2031"
+        },
+        {
+          "name": "qday:milestone",
+          "value": "NIST-IR-8547-DISALLOWED-2035"
         },
         {
           "name": "qday:location:provider",
@@ -293,6 +317,26 @@ internal static class CycloneDxFixedDocument
         {
           "name": "qday:asset:remediability",
           "value": "CustomerControlled"
+        },
+        {
+          "name": "qday:milestone:next",
+          "value": "NIST-IR-8547-DEPRECATED-2030"
+        },
+        {
+          "name": "qday:milestone:nextDate",
+          "value": "2030-12-31"
+        },
+        {
+          "name": "qday:milestone",
+          "value": "NIST-IR-8547-DEPRECATED-2030"
+        },
+        {
+          "name": "qday:milestone",
+          "value": "EO-14412-SIGNATURES-2031"
+        },
+        {
+          "name": "qday:milestone",
+          "value": "NIST-IR-8547-DISALLOWED-2035"
         },
         {
           "name": "qday:location:provider",

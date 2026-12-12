@@ -1,6 +1,7 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: MIT
 
+using QDay.Core.Milestones;
 using QDay.Core.Model;
 
 namespace QDay.Reporting;
@@ -55,6 +56,42 @@ internal static class ScanFacts
 
         return safe;
     }
+
+    /// <summary>
+    /// Counts the assets that are not quantum-safe and that no dated milestone applies to: an algorithm that QDay does not recognise, a weakened symmetric algorithm, a hybrid.
+    /// They are counted apart so that a summary of milestones does not make them look fine.
+    /// </summary>
+    internal static int NotSafeWithoutMilestone(ScanResult result)
+    {
+        var count = 0;
+        foreach (var asset in result.Assets)
+        {
+            if (!asset.IsQuantumSafe && asset.Milestones.Count == 0)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Counts the findings of each priority: Critical, High, Medium, Low, Info, in that order. A priority that is not in the enum is not counted.</summary>
+    internal static int[] PriorityCounts(ScanResult result)
+    {
+        var counts = new int[5];
+        foreach (var finding in result.Findings)
+        {
+            if (finding.Priority is >= FindingPriority.Info and <= FindingPriority.Critical)
+            {
+                counts[4 - (int)finding.Priority]++;
+            }
+        }
+
+        return counts;
+    }
+
+    /// <summary>The milestones of the catalog with the number of assets of the result that each applies to.</summary>
+    internal static IReadOnlyList<MilestoneTally> MilestoneTally(ScanResult result) => MilestoneCatalog.Tally(result.Assets);
 
     /// <summary>Tells whether the scan ran to the end: its status is Complete or Partial and no scope failed.</summary>
     internal static bool Succeeded(ScanResult result) =>

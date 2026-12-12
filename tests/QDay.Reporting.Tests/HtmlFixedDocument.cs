@@ -34,6 +34,36 @@ internal static class HtmlFixedDocument
         <p class="meta">Written by <bdi>QDay</bdi> <bdi>1.2.3</bdi>. Scan finished 2030-01-01 00:01 UTC. Status: <strong>Partial</strong>.</p>
         <p class="note"><strong>The scan is incomplete.</strong> 1 resource could not be read and 1 target could not be resolved. What could not be read is not in the results. See <a href="#not-read">Not read</a> and <a href="#not-resolved">Not resolved</a>.</p>
         </header>
+        <section id="summary" aria-labelledby="h-summary">
+        <h2 id="h-summary">Executive summary</h2>
+        <ul>
+        <li>Scan: <strong>Partial</strong>. 1 resource and 1 target could not be read, so what they hold is not counted below.</li>
+        <li>Assets examined: 3. Quantum-safe: 1. Not quantum-safe: 2.</li>
+        <li>Migrate first, findings by priority: 1 critical, 0 high, 1 medium, 1 low, 0 informational.</li>
+        </ul>
+        <h3>Dated milestones</h3>
+        <p class="lead">Each line counts the assets that a dated milestone applies to, and an asset can be counted for several. QDay does not know whether a milestone applies to you: the milestones for US federal systems apply only to US federal high value assets and high-impact systems.</p>
+        <div class="panel wide">
+        <table class="grid c4">
+        <thead><tr><th scope="col">Date</th><th scope="col">Milestone</th><th scope="col">Applies to</th><th scope="col" class="n">Assets</th></tr></thead>
+        <tbody>
+        <tr><td>2030-12-31</td><td>SHA-1 and 224-bit hashes disallowed after 2030</td><td>All systems under NIST standards</td><td class="n">0</td></tr>
+        <tr><td>2030-12-31</td><td>Quantum-vulnerable public-key algorithms deprecated after 2030</td><td>All systems under NIST standards</td><td class="n">2</td></tr>
+        <tr><td>2030-12-31</td><td>Post-quantum key establishment by 2030-12-31</td><td>US federal high value assets and high-impact systems</td><td class="n">0</td></tr>
+        <tr><td>2031-12-31</td><td>Post-quantum digital signatures by 2031-12-31</td><td>US federal high value assets and high-impact systems</td><td class="n">2</td></tr>
+        <tr><td>2035-12-31</td><td>Quantum-vulnerable public-key algorithms disallowed after 2035</td><td>All systems under NIST standards</td><td class="n">2</td></tr>
+        </tbody>
+        </table>
+        </div>
+        <p class="prose">Not quantum-safe, and no dated milestone known for it: 0.</p>
+        <p class="prose">Milestones are for planning and reporting. They do not change whether an asset is quantum-safe, its findings, its score or its priority, and they are not a statement of compliance.</p>
+        <p class="prose">Sources, checked 2026-12-12:</p>
+        <ul>
+        <li>NIST IR 8547 (October 2026): <span class="id">https://csrc.nist.gov/pubs/ir/8547/final</span></li>
+        <li>Executive Order 14412 (2026-06-22): <span class="id">https://www.federalregister.gov/documents/2026/06/25/2026-12909</span></li>
+        <li>OMB M-26-15 (2026-06-24): <span class="id">https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf</span></li>
+        </ul>
+        </section>
         <dl class="tiles">
         <div class="tile"><dt>Quantum-safe assets</dt><dd class="tv">1 of 3</dd><dd>2 not quantum-safe</dd></div>
         <div class="tile"><dt>Findings</dt><dd class="tv">3</dd></div>
