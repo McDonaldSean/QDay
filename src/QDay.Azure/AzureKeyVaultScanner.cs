@@ -328,8 +328,7 @@ public sealed class AzureKeyVaultScanner
         var certificates = new List<ScannedCertificate>();
         foreach (var asset in read.Assets)
         {
-            var findings = CertificateOrdering.OrderFindings(_evaluator.Evaluate(asset));
-            certificates.Add(new ScannedCertificate { Asset = asset, Findings = findings });
+            certificates.Add(KeyVaultVerdicts.Certificate(asset, _evaluator));
         }
         var ordered = CertificateOrdering.OrderCertificates(certificates);
 
@@ -373,7 +372,7 @@ public sealed class AzureKeyVaultScanner
         var keys = new List<ScannedKey>();
         foreach (var asset in read.Assets)
         {
-            keys.Add(new ScannedKey { Asset = asset, Findings = CertificateOrdering.OrderFindings(_evaluator.Evaluate(asset)) });
+            keys.Add(KeyVaultVerdicts.Key(asset, _evaluator));
         }
 
         return new KeyVaultKeyScan

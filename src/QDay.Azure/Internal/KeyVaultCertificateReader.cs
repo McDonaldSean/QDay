@@ -1,14 +1,12 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: MIT
 
-using System.Globalization;
 using System.Security.Cryptography;
 
 using Azure.Security.KeyVault.Certificates;
 
 using Microsoft.Extensions.Logging;
 
-using QDay.Core.Certificates;
 using QDay.Core.Model;
 
 namespace QDay.Azure.Internal;
@@ -82,7 +80,6 @@ internal sealed class KeyVaultCertificateReader
     private const string VaultResourceType = "Microsoft.KeyVault/vaults";
     private const string CertificateResourceType = "Microsoft.KeyVault/vaults/certificates";
     private const string InvalidNameForLog = "(invalid)";
-    private const int MaxIssuerLength = 256;
 
     /// <summary>The default for the number of certificates a vault may list before the list is cut off.</summary>
     public const int DefaultMaxListedCertificates = 100_000;
@@ -287,7 +284,7 @@ internal sealed class KeyVaultCertificateReader
             CryptoAsset asset;
             try
             {
-                asset = CertificateInspector.Inspect(cer, location, name);
+                asset = KeyVaultCertificateAssets.Create(cer, location, name, certificate);
             }
             catch (CryptographicException)
             {
@@ -295,7 +292,7 @@ internal sealed class KeyVaultCertificateReader
                 continue;
             }
 
-            assets.Add(asset with { Properties = WithVaultProperties(asset.Properties, certificate) });
+            assets.Add(asset);
         }
 
         return new VaultReadResult { Assets = assets, Skipped = skipped, Completed = listCompleted && !stopped };
@@ -344,27 +341,4 @@ internal sealed class KeyVaultCertificateReader
     // These reasons say that the next request would fail the same way, so the rest of the vault is not read.
     private static bool StopsTheVault(SkipReason reason) =>
         reason is SkipReason.Throttled or SkipReason.Unreachable or SkipReason.AuthenticationFailed or SkipReason.NetworkDenied;
-
-    private static Dictionary<string, string> WithVaultProperties(IReadOnlyDictionary<string, string> existing, KeyVaultCertificateWithPolicy certificate)
-    {
-        var properties = new Dictionary<string, string>(existing, StringComparer.Ordinal);
-
-        if (certificate.Properties.Enabled is { } enabled)
-        {
-            properties["azure.keyVault.enabled"] = enabled.ToString(CultureInfo.InvariantCulture).ToLowerInvariant();
-        }
-
-        // Both values come from the service and end up in the asset: they are left out unless they have the expected shape.
-        if (certificate.Properties.Version is { } version && VaultNames.IsValidCertificateVersion(version))
-        {
-            properties["azure.keyVault.version"] = version;
-        }
-
-        if (certificate.Policy?.IssuerName is { Length: > 0 and <= MaxIssuerLength } issuer && !issuer.Any(char.IsControl))
-        {
-            properties["azure.keyVault.issuer"] = issuer;
-        }
-
-        return properties;
-    }
 }
