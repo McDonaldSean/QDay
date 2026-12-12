@@ -435,6 +435,7 @@ public class ApplicationGatewayCertificateReaderTests
     public async Task A_chain_certificate_that_is_well_formed_but_cannot_be_loaded_is_never_loaded()
     {
         // The intermediate has its dates damaged. The names and the flag are read from it, and the platform is never asked to load it.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Another system loads a certificate with damaged dates.");
         var (leaf, intermediate, _) = PublicCertBundles.Chain();
         var damaged = intermediate.ToArray();
         var at = damaged.AsSpan().IndexOf("260101000000Z"u8);
