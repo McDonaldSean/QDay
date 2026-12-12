@@ -113,6 +113,18 @@ most changes. Run the sample or `qday scan` against a subscription of your own t
 Vault with test certificates and keys. QDay only reads, so the run changes nothing there.
 Anything saved from such a run stays out of the repository.
 
+## Branches
+
+`main` is the only branch that stays, and it changes only through a pull request. Work happens
+on a short branch that is deleted when its pull request is merged.
+
+- Name the branch `<kind>/<short-name>`, in lowercase with hyphens, for example
+  `fix/ec-curve-name`.
+- The kinds are `feature`, `fix`, `docs` and `build`. `build` covers the build, packaging and
+  versions.
+- A release is a tag, such as `v0.1.0-preview.1`, not a branch.
+- If you work in a fork, the name of your branch is up to you.
+
 ## Commits
 
 - Small commits, each with one purpose.
