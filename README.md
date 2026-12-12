@@ -140,8 +140,8 @@ and a gateway query that fails or is truncated, make a scan incomplete too.
 The Markdown and HTML reports start with an executive summary for someone who does not read cryptography:
 whether the scan is complete, how many assets were examined and how many are quantum-safe, the findings by
 priority, how many assets each dated milestone applies to, how many assets are not quantum-safe and have no date,
-and the sources of the dates with the day they were checked. The CSV, SARIF and CycloneDX reports carry the next
-milestone of each asset and the IDs of all of them. The console prints the same milestone lines.
+and the sources of the dates with the day QDay's list was last updated. The CSV, SARIF and CycloneDX reports carry
+the earliest milestone of each asset and the IDs of all of them. The console prints the same milestone lines.
 
 The milestones are published ones. NIST IR 8547 (October 2026) deprecates RSA, elliptic-curve, EdDSA and Diffie-Hellman
 algorithms after 2030 and disallows them after 2035, and disallows SHA-1 and the 112-bit hashes (SHA-224 and the other
