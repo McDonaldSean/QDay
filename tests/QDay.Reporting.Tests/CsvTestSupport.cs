@@ -17,7 +17,7 @@ internal static class CsvTestSupport
         "record", "priority", "score", "rule_id", "title", "asset_name", "asset_kind", "algorithm", "algorithm_role",
         "quantum_safety", "exposure", "remediability", "provider", "resource_type", "resource_id", "parent_resource_id",
         "account_id", "scope_id", "region", "subject", "issuer", "not_before", "not_after", "is_ca", "sha256_thumbprint",
-        "reason", "error_code", "finding_id", "next_milestone_id", "next_milestone_date", "milestone_ids",
+        "reason", "error_code", "finding_id", "earliest_milestone_id", "earliest_milestone_date", "milestone_ids",
     ];
 
     public static ScanResult Result(

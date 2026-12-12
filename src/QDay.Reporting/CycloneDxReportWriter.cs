@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 
 using QDay.Core.Algorithms;
+using QDay.Core.Milestones;
 using QDay.Core.Model;
 
 namespace QDay.Reporting;
@@ -56,9 +57,9 @@ namespace QDay.Reporting;
 /// <c>version</c> but, whole and unchanged, as the first property of the metadata, <c>qday:tool:version</c>.
 /// </para>
 /// <para>
-/// The dated milestones that apply to a component are in its properties: <c>qday:milestone:next</c> (the ID of the earliest) and <c>qday:milestone:nextDate</c>
+/// The dated milestones that apply to a component are in its properties: <c>qday:milestone:earliest</c> (the ID of the earliest, which does not depend on today's date) and <c>qday:milestone:earliestDate</c>
 /// (its date, <c>yyyy-MM-dd</c>), then one <c>qday:milestone</c> for each milestone, earliest first. A component without a milestone has none of them. The metadata
-/// has <c>qday:milestones:asOf</c>, the date the catalog was checked. The milestones are information; they change no other value of the document.
+/// has <c>qday:milestones:asOf</c>, the date QDay's list was last updated, and for every milestone <c>qday:milestone:&lt;id&gt;:title</c>, <c>:scope</c> (who it applies to), <c>:date</c> and <c>:source</c>, so that an ID can be looked up. The milestones are information; they change no other value of the document.
 /// </para>
 /// <para>
 /// The document is written in pieces while the report is walked, and one element (a component, a dependency) is never split, so the memory
@@ -236,6 +237,19 @@ public sealed class CycloneDxReportWriter : ReportWriter
         }
 
         WriteProperty(w, "qday:milestones:asOf", ReportText.MilestoneAsOf());
+
+        // Every milestone of the catalog, so that an ID on a component says who it applies to: the scope travels with the ID.
+        foreach (var milestone in MilestoneCatalog.All)
+        {
+            var prefix = "qday:milestone:" + milestone.Id + ":";
+            WriteProperty(w, prefix + "title", milestone.Title);
+            WriteProperty(w, prefix + "scope", milestone.Scope);
+            WriteProperty(w, prefix + "date", ReportText.MilestoneDay(milestone));
+            foreach (var source in milestone.Sources)
+            {
+                WriteProperty(w, prefix + "source", source.Name + " " + source.Url);
+            }
+        }
         w.WriteEndArray();
         w.WriteEndObject();
     }
@@ -448,8 +462,8 @@ public sealed class CycloneDxReportWriter : ReportWriter
         var milestones = asset.Milestones;
         if (milestones.Count > 0)
         {
-            WriteProperty(w, "qday:milestone:next", milestones[0].Id);
-            WriteProperty(w, "qday:milestone:nextDate", ReportText.MilestoneDay(milestones[0]));
+            WriteProperty(w, "qday:milestone:earliest", milestones[0].Id);
+            WriteProperty(w, "qday:milestone:earliestDate", ReportText.MilestoneDay(milestones[0]));
             foreach (var milestone in milestones)
             {
                 WriteProperty(w, "qday:milestone", milestone.Id);

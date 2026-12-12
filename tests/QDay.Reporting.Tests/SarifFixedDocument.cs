@@ -367,8 +367,8 @@ internal static class SarifFixedDocument
             "algorithm": "RSA-2048",
             "algorithmRole": "PublicKey",
             "assetId": "a1",
-            "nextMilestoneId": "NIST-IR-8547-DEPRECATED-2030",
-            "nextMilestoneDate": "2030-12-31",
+            "earliestMilestoneId": "NIST-IR-8547-DEPRECATED-2030",
+            "earliestMilestoneDate": "2030-12-31",
             "milestoneIds": [
               "NIST-IR-8547-DEPRECATED-2030",
               "EO-14412-SIGNATURES-2031",
@@ -460,6 +460,81 @@ internal static class SarifFixedDocument
         "unresolvedTargets": 1,
         "failedScopes": 1,
         "milestonesAsOf": "2026-12-12",
+        "milestones": [
+          {
+            "id": "NIST-IR-8547-HASH-2030",
+            "title": "SHA-1 and 224-bit hashes disallowed after 2030",
+            "scope": "All systems under NIST standards",
+            "kind": "Disallowed",
+            "date": "2030-12-31",
+            "sources": [
+              {
+                "name": "NIST IR 8547 (October 2026)",
+                "url": "https://csrc.nist.gov/pubs/ir/8547/final"
+              }
+            ]
+          },
+          {
+            "id": "NIST-IR-8547-DEPRECATED-2030",
+            "title": "Quantum-vulnerable public-key algorithms deprecated after 2030",
+            "scope": "All systems under NIST standards",
+            "kind": "Deprecated",
+            "date": "2030-12-31",
+            "sources": [
+              {
+                "name": "NIST IR 8547 (October 2026)",
+                "url": "https://csrc.nist.gov/pubs/ir/8547/final"
+              }
+            ]
+          },
+          {
+            "id": "EO-14412-KEY-ESTABLISHMENT-2030",
+            "title": "Post-quantum key establishment by 2030-12-31",
+            "scope": "US federal high value assets and high-impact systems",
+            "kind": "MigrateBy",
+            "date": "2030-12-31",
+            "sources": [
+              {
+                "name": "Executive Order 14412 (2026-06-22)",
+                "url": "https://www.federalregister.gov/documents/2026/06/25/2026-12909"
+              },
+              {
+                "name": "OMB M-26-15 (2026-06-24)",
+                "url": "https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf"
+              }
+            ]
+          },
+          {
+            "id": "EO-14412-SIGNATURES-2031",
+            "title": "Post-quantum digital signatures by 2031-12-31",
+            "scope": "US federal high value assets and high-impact systems",
+            "kind": "MigrateBy",
+            "date": "2031-12-31",
+            "sources": [
+              {
+                "name": "Executive Order 14412 (2026-06-22)",
+                "url": "https://www.federalregister.gov/documents/2026/06/25/2026-12909"
+              },
+              {
+                "name": "OMB M-26-15 (2026-06-24)",
+                "url": "https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf"
+              }
+            ]
+          },
+          {
+            "id": "NIST-IR-8547-DISALLOWED-2035",
+            "title": "Quantum-vulnerable public-key algorithms disallowed after 2035",
+            "scope": "All systems under NIST standards",
+            "kind": "Disallowed",
+            "date": "2035-12-31",
+            "sources": [
+              {
+                "name": "NIST IR 8547 (October 2026)",
+                "url": "https://csrc.nist.gov/pubs/ir/8547/final"
+              }
+            ]
+          }
+        ],
         "scopes": [
           {
             "provider": "azure",

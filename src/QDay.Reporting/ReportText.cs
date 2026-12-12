@@ -133,7 +133,7 @@ internal static class ReportText
     /// <summary>Formats the date of a milestone as <c>yyyy-MM-dd</c>, with the invariant culture.</summary>
     internal static string MilestoneDay(Milestone milestone) => milestone.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    /// <summary>Formats the date the catalog was checked as <c>yyyy-MM-dd</c>, with the invariant culture.</summary>
+    /// <summary>Formats the date QDay's list of milestones was last updated as <c>yyyy-MM-dd</c>, with the invariant culture.</summary>
     internal static string MilestoneAsOf() => MilestoneCatalog.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>Formats a time for the JSON formats: in UTC, as <c>yyyy-MM-ddTHH:mm:ssZ</c>, with the invariant culture.</summary>

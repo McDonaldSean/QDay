@@ -71,7 +71,33 @@ public class MilestoneReportTests
 
         var text = await MarkdownTestSupport.WriteTextAsync(new ScanReport(result, "1.2.3"));
 
-        Assert.Contains("- Scan: **Partial**. 2 resources and 1 target could not be read, so what they hold is not counted below.\n", text, StringComparison.Ordinal);
+        Assert.Contains("- Scan: **Partial**. The scan is incomplete: 2 resources could not be read and 1 target could not be resolved. What could not be read is not counted below.\n", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_summary_of_a_scan_with_a_failed_scope_and_nothing_skipped_does_not_say_that_nothing_could_not_be_read()
+    {
+        var result = Report().Result with
+        {
+            Status = ScanStatus.Partial,
+            Scopes = [JsonTestSupport.Outcome(ScopeStatus.Failed, JsonTestSupport.Scope("/scope/bad"), "Boom")],
+        };
+
+        var markdown = await MarkdownTestSupport.WriteTextAsync(new ScanReport(result, "1.2.3"));
+        var html = await HtmlTestSupport.WriteHtmlAsync(new ScanReport(result, "1.2.3"));
+
+        Assert.Contains("- Scan: **Partial**. The scan is incomplete: 1 scope failed. What could not be read is not counted below.\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("<li>Scan: <strong>Partial</strong>. The scan is incomplete: 1 scope failed. What could not be read is not counted below.</li>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_summary_of_a_scan_that_read_nothing_says_that_it_is_incomplete()
+    {
+        var result = CsvTestSupport.Result() with { Status = ScanStatus.NothingScanned };
+
+        var text = await MarkdownTestSupport.WriteTextAsync(new ScanReport(result, "1.2.3"));
+
+        Assert.Contains("- Scan: **Nothing scanned**. The scan is incomplete. What could not be read is not counted below.\n", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -103,11 +129,11 @@ public class MilestoneReportTests
     }
 
     [Fact]
-    public async Task The_csv_row_of_a_finding_has_the_next_milestone_and_all_milestone_ids_and_a_safe_asset_has_none()
+    public async Task The_csv_row_of_a_finding_has_the_earliest_milestone_and_all_milestone_ids_and_a_safe_asset_has_none()
     {
         var rows = await CsvTestSupport.WriteRowsAsync(Report().Result);
 
-        Assert.Equal(["next_milestone_id", "next_milestone_date", "milestone_ids"], rows[0][28..]);
+        Assert.Equal(["earliest_milestone_id", "earliest_milestone_date", "milestone_ids"], rows[0][28..]);
         Assert.Equal(
             [
                 "NIST-IR-8547-HASH-2030", "2030-12-31",
@@ -128,13 +154,13 @@ public class MilestoneReportTests
         var results = SarifTestSupport.Results(document);
 
         var first = results[0].GetProperty("properties");
-        Assert.Equal("NIST-IR-8547-HASH-2030", first.GetProperty("nextMilestoneId").GetString());
-        Assert.Equal("2030-12-31", first.GetProperty("nextMilestoneDate").GetString());
+        Assert.Equal("NIST-IR-8547-HASH-2030", first.GetProperty("earliestMilestoneId").GetString());
+        Assert.Equal("2030-12-31", first.GetProperty("earliestMilestoneDate").GetString());
         Assert.Equal(
             ["NIST-IR-8547-HASH-2030", "NIST-IR-8547-DEPRECATED-2030", "EO-14412-SIGNATURES-2031", "NIST-IR-8547-DISALLOWED-2035"],
             first.GetProperty("milestoneIds").EnumerateArray().Select(e => e.GetString()));
         var safe = results[2].GetProperty("properties");
-        Assert.False(safe.TryGetProperty("nextMilestoneId", out _));
+        Assert.False(safe.TryGetProperty("earliestMilestoneId", out _));
         Assert.False(safe.TryGetProperty("milestoneIds", out _));
 
         // The level and the rank of a result come from the finding alone.
@@ -144,13 +170,27 @@ public class MilestoneReportTests
     }
 
     [Fact]
+    public async Task The_cbom_metadata_says_who_every_milestone_applies_to()
+    {
+        using var document = await CycloneDxTestSupport.WriteAsync(Report());
+
+        var metadata = document.RootElement.GetProperty("metadata");
+        Assert.Equal(
+            "US federal high value assets and high-impact systems",
+            CycloneDxTestSupport.Value(metadata, "qday:milestone:EO-14412-KEY-ESTABLISHMENT-2030:scope"));
+        Assert.Equal("2031-12-31", CycloneDxTestSupport.Value(metadata, "qday:milestone:EO-14412-SIGNATURES-2031:date"));
+        Assert.Equal(2, CycloneDxTestSupport.Values(metadata, "qday:milestone:EO-14412-SIGNATURES-2031:source").Length);
+        Assert.Equal(5, CycloneDxTestSupport.PropertyNames(metadata).Count(name => name.EndsWith(":scope", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task The_cbom_component_has_the_milestones_in_the_property_namespace_of_qday()
     {
         using var document = await CycloneDxTestSupport.WriteAsync(Report());
 
         var wrap = CycloneDxTestSupport.Component(document, "asset-2");
-        Assert.Equal("NIST-IR-8547-DEPRECATED-2030", CycloneDxTestSupport.Value(wrap, "qday:milestone:next"));
-        Assert.Equal("2030-12-31", CycloneDxTestSupport.Value(wrap, "qday:milestone:nextDate"));
+        Assert.Equal("NIST-IR-8547-DEPRECATED-2030", CycloneDxTestSupport.Value(wrap, "qday:milestone:earliest"));
+        Assert.Equal("2030-12-31", CycloneDxTestSupport.Value(wrap, "qday:milestone:earliestDate"));
         Assert.Equal(
             ["NIST-IR-8547-DEPRECATED-2030", "EO-14412-KEY-ESTABLISHMENT-2030", "NIST-IR-8547-DISALLOWED-2035"],
             CycloneDxTestSupport.Values(wrap, "qday:milestone"));

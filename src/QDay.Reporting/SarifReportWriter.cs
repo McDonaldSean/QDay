@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 
 using QDay.Core.Algorithms;
+using QDay.Core.Milestones;
 using QDay.Core.Model;
 using QDay.Core.Scoring;
 
@@ -34,8 +35,8 @@ namespace QDay.Reporting;
 /// covers only the kinds of resource the scanner supports.
 /// </para>
 /// <para>
-/// The dated milestones that apply to the asset of a result are in its <c>properties</c>: <c>nextMilestoneId</c> and <c>nextMilestoneDate</c> (<c>yyyy-MM-dd</c>) for the earliest, and
-/// <c>milestoneIds</c> for all of them, earliest first. They are left out when none applies. The run properties have <c>milestonesAsOf</c>, the date the catalog was checked.
+/// The dated milestones that apply to the asset of a result are in its <c>properties</c>: <c>earliestMilestoneId</c> and <c>earliestMilestoneDate</c> (<c>yyyy-MM-dd</c>) for the earliest (it does not depend on today's date), and
+/// <c>milestoneIds</c> for all of them, earliest first. They are left out when none applies. The run properties have <c>milestonesAsOf</c>, the date QDay's list was last updated, and <c>milestones</c>, every milestone with its title, scope (who it applies to), kind, date and sources, so that an ID in a result can be looked up.
 /// The milestones are information; they change neither the level, nor the rank, nor any other value of a result.
 /// </para>
 /// <para>
@@ -410,8 +411,8 @@ public sealed class SarifReportWriter : ReportWriter
             return;
         }
 
-        w.WriteString("nextMilestoneId", milestones[0].Id);
-        w.WriteString("nextMilestoneDate", ReportText.MilestoneDay(milestones[0]));
+        w.WriteString("earliestMilestoneId", milestones[0].Id);
+        w.WriteString("earliestMilestoneDate", ReportText.MilestoneDay(milestones[0]));
         w.WriteStartArray("milestoneIds");
         foreach (var milestone in milestones)
         {
@@ -517,6 +518,34 @@ public sealed class SarifReportWriter : ReportWriter
         w.WriteEndObject();
     }
 
+    // Every milestone of the catalog, so that an ID in a result says who it applies to: the scope travels with the ID.
+    private static void WriteMilestoneCatalog(Utf8JsonWriter w)
+    {
+        w.WriteStartArray("milestones");
+        foreach (var milestone in MilestoneCatalog.All)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", milestone.Id);
+            w.WriteString("title", milestone.Title);
+            w.WriteString("scope", milestone.Scope);
+            w.WriteString("kind", ReportText.EnumText(milestone.Kind));
+            w.WriteString("date", ReportText.MilestoneDay(milestone));
+            w.WriteStartArray("sources");
+            foreach (var source in milestone.Sources)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", source.Name);
+                w.WriteString("url", source.Url);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
     private static async Task WriteRunPropertiesAsync(ReportJson json, ScanResult result, CancellationToken cancellationToken)
     {
         var w = json.Writer;
@@ -527,6 +556,7 @@ public sealed class SarifReportWriter : ReportWriter
         w.WriteNumber("unresolvedTargets", result.UnresolvedTargets.Count);
         w.WriteNumber("failedScopes", ScanFacts.FailedScopes(result));
         w.WriteString("milestonesAsOf", ReportText.MilestoneAsOf());
+        WriteMilestoneCatalog(w);
 
         w.WriteStartArray("scopes");
         foreach (var outcome in result.Scopes)

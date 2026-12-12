@@ -251,7 +251,10 @@ public partial class CycloneDxReportWriterTests
                 ("qday:scan:failedScope", "/scope/worse"),
                 ("qday:milestones:asOf", "2026-12-12"),
             ],
-            properties.EnumerateArray().Select(p => (p.GetProperty("name").GetString()!, p.GetProperty("value").GetString()!)));
+            properties.EnumerateArray().Select(p => (p.GetProperty("name").GetString()!, p.GetProperty("value").GetString()!)).Take(9));
+
+        // After them come the milestones of the catalog, with their scope (see MilestoneReportTests).
+        Assert.All(properties.EnumerateArray().Skip(9), p => Assert.StartsWith("qday:milestone:", p.GetProperty("name").GetString(), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -301,7 +304,7 @@ public partial class CycloneDxReportWriterTests
         var tool = metadata.GetProperty("tools").GetProperty("components")[0];
         Assert.False(tool.TryGetProperty("version", out _));
         Assert.Equal(["type", "name"], Names(tool));
-        Assert.Equal(["qday:tool:version", "qday:scan:status", "qday:scan:startedAt", "qday:scan:completedAt", "qday:milestones:asOf"], PropertyNames(metadata));
+        Assert.Equal(["qday:tool:version", "qday:scan:status", "qday:scan:startedAt", "qday:scan:completedAt", "qday:milestones:asOf"], PropertyNames(metadata).Take(5));
         Assert.Equal(version, Value(metadata, "qday:tool:version"));
     }
 

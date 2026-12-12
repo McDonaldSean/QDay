@@ -512,7 +512,7 @@ public sealed class HtmlReportWriter : ReportWriter
         var start = new StringBuilder("<section id=\"summary\" aria-labelledby=\"h-summary\">\n<h2 id=\"h-summary\">Executive summary</h2>\n<ul>\n");
         start.Append("<li>Scan: <strong>").Append(Text(Label(result.Status))).Append("</strong>. ")
             .Append(f.Incomplete
-                ? Text(Plural(result.Skipped.Count, "resource", "resources") + " and " + Plural(result.UnresolvedTargets.Count, "target", "targets") + " could not be read, so what they hold is not counted below.")
+                ? Text(ScanFacts.IncompleteSentence(result))
                 : "Everything that was asked for was read.")
             .Append("</li>\n");
         start.Append("<li>Assets examined: ").Append(Num(result.Assets.Count)).Append(". Quantum-safe: ").Append(Num(f.SafeAssets)).Append(". Not quantum-safe: ")
