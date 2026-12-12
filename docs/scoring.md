@@ -138,6 +138,18 @@ The verdict of a certificate covers its own public key and the signature on it. 
 cover the certificates of its issuers: a certificate with a post-quantum key and signature is
 called Safe even when a certificate further up its chain is not.
 
+## Application Gateway listener certificates
+
+QDay reads the TLS listener certificates (`sslCertificates`) of the Application Gateways in a subscription from
+Azure Resource Graph. The gateway returns the public part of each one as a PKCS#7 bundle that may also hold the
+certificates of the chain. QDay reports one asset per listener certificate: the end-entity certificate of the
+bundle, which is the one that is not the issuer of another certificate in it. It is inspected and scored exactly
+like a Key Vault certificate, with the rules above. A bundle with no certificate, with more than one candidate for
+the end entity, or that cannot be read is reported as skipped, with a reason, and is not scored.
+
+A listener certificate that comes from a Key Vault has no public data on the gateway. It is reported as skipped
+(`HeldInKeyVault`), and the Key Vault scan reports the certificate itself when that vault can be read.
+
 ## Key Vault keys
 
 A key in a Key Vault is scored by what it is allowed to do, which the vault reports as the key's
@@ -235,6 +247,8 @@ reduced rather than dropped.
   for them:
   - keys in a Managed HSM (only Key Vaults are scanned);
   - certificates and keys that are stored as secrets;
+  - on an Application Gateway, the trusted root, trusted client and authentication certificates, the SSL policies and
+    the chain certificates of a listener certificate (Application Gateway for Containers is not scanned either);
   - older versions of a certificate or key (the current version is read);
   - certificates that are still pending, and deleted items;
   - the certificates of the issuers of a certificate.

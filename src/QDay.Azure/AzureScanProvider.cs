@@ -16,7 +16,7 @@ namespace QDay.Azure;
 
 /// <summary>
 /// The Azure provider of the scan engine. It turns the targets of <see cref="AzureScanOptions.Targets"/> into scopes (subscriptions and Key Vaults) and owns the analyzers that
-/// read the certificates and the keys of a scope. Register it with <c>AddAzure</c> on a <c>QDayBuilder</c>, or pass an instance to a <see cref="ScanEngine"/>.
+/// read the certificates and the keys of a scope, and the TLS listener certificates of the Application Gateways of a subscription. Register it with <c>AddAzure</c> on a <c>QDayBuilder</c>, or pass an instance to a <see cref="ScanEngine"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -123,11 +123,26 @@ public sealed class AzureScanProvider : ScanProvider
             },
         ];
 
-        // The key analyzer comes after the certificate analyzer. Both take the vaults of a run from the same run cache, so the vaults are listed once.
+        // The Application Gateway certificates are read from Resource Graph alone: nothing is sent to a gateway.
+        PermissionRequirement[] gatewayPermissions =
+        [
+            new PermissionRequirement
+            {
+                ProviderId = ProviderId,
+                AnalyzerId = ApplicationGatewayCertificateAnalyzer.Id,
+                Action = "Microsoft.Network/applicationGateways/read",
+                Plane = PermissionPlane.Management,
+                Scope = "each subscription in scope",
+                SuggestedRole = "Reader",
+            },
+        ];
+
+        // The key analyzer comes after the certificate analyzer. Both take the vaults of a run from the same run cache, so the vaults are listed once. The gateway analyzer comes last.
         _analyzers =
         [
             new KeyVaultCertificateAnalyzer(_clients, new KeyVaultCertificateReader(_clients), _cacheKey, analyzerPermissions),
             new KeyVaultKeyAnalyzer(_clients, new KeyVaultKeyReader(_clients), _cacheKey, keyPermissions),
+            new ApplicationGatewayCertificateAnalyzer(_clients, _cacheKey, gatewayPermissions),
         ];
     }
 
@@ -137,7 +152,7 @@ public sealed class AzureScanProvider : ScanProvider
     /// <summary>Gets the name of the provider: <see cref="AzureScanOptions.ProviderName"/>. It is unique within one engine.</summary>
     public override string Name => _settings.ProviderName;
 
-    /// <summary>Gets the analyzers of the provider: the one that reads the certificates of Key Vaults, then the one that reads their keys.</summary>
+    /// <summary>Gets the analyzers of the provider: the one that reads the certificates of Key Vaults, then the one that reads their keys, then the one that reads the TLS listener certificates of Application Gateways.</summary>
     public override IReadOnlyList<CryptoAnalyzer> Analyzers => _analyzers;
 
     /// <summary>
@@ -178,7 +193,7 @@ public sealed class AzureScanProvider : ScanProvider
 
     /// <summary>
     /// Describes the permissions the provider needs, in this order: reading the subscriptions, reading the management groups that are named as targets, listing the Key Vaults
-    /// of a subscription and reading the certificates of a Key Vault (the data plane, with the access-policy equivalent), which belong to the certificate analyzer, and then, for the key analyzer, listing the Key Vaults again and reading the keys of a Key Vault. It does no I/O.
+    /// of a subscription and reading the certificates of a Key Vault (the data plane, with the access-policy equivalent), which belong to the certificate analyzer, then, for the key analyzer, listing the Key Vaults again and reading the keys of a Key Vault, and, for the Application Gateway analyzer, reading the Application Gateways of a subscription. It does no I/O.
     /// </summary>
     /// <returns>The permissions.</returns>
     public override IReadOnlyList<PermissionRequirement> DescribePermissions() => [.. _providerPermissions, .. base.DescribePermissions()];
