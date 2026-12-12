@@ -225,7 +225,26 @@ public class CertificateInspectorEncodingTests
     [Fact]
     public void A_multi_valued_common_name_is_not_used_as_the_name()
     {
-        using var test = TestCertificate.Rsa(2048, new CertificateOptions { Subject = "CN=multi+O=org" });
+        // One part of the name holds a common name and an organization: CN=multi+O=org.
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        using (writer.PushSetOf())
+        {
+            using (writer.PushSequence())
+            {
+                writer.WriteObjectIdentifier("2.5.4.3");
+                writer.WriteCharacterString(UniversalTagNumber.UTF8String, "multi");
+            }
+
+            using (writer.PushSequence())
+            {
+                writer.WriteObjectIdentifier("2.5.4.10");
+                writer.WriteCharacterString(UniversalTagNumber.UTF8String, "org");
+            }
+        }
+
+        using var test = TestCertificate.Rsa(2048, new CertificateOptions { SubjectName = new X500DistinguishedName(writer.Encode()) });
+        Assert.True(Assert.Single(test.Certificate.SubjectName.EnumerateRelativeDistinguishedNames()).HasMultipleElements);
 
         var asset = CertificateInspector.Inspect(test.Certificate, AssetLocation.Local("x"));
 
