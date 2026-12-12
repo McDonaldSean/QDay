@@ -191,7 +191,7 @@ work in this repository start with [AGENTS.md][agents].
 
 ## License
 
-Apache License 2.0. See [LICENSE][license] and [NOTICE][notice].
+MIT License. See [LICENSE][license].
 
 QDay is an independent open-source project. It is not affiliated with, endorsed by, or
 sponsored by Microsoft Corporation or Amazon Web Services, Inc. Product names such as Azure and
@@ -202,4 +202,3 @@ AWS are trademarks of their respective owners and are used only to describe comp
 [contributing]: https://github.com/McDonaldSean/QDay/blob/main/CONTRIBUTING.md
 [agents]: https://github.com/McDonaldSean/QDay/blob/main/AGENTS.md
 [license]: https://github.com/McDonaldSean/QDay/blob/main/LICENSE
-[notice]: https://github.com/McDonaldSean/QDay/blob/main/NOTICE

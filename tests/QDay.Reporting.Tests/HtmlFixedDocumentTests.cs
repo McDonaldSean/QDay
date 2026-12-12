@@ -1,5 +1,5 @@
 // Copyright (c) Sean McDonald
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 
 using static QDay.Reporting.Tests.HtmlTestSupport;
 using static QDay.Reporting.Tests.MarkdownTestSupport;

@@ -5,7 +5,7 @@
   <!-- The four libraries are NuGet packages. The command line is not: it ships as an executable. -->
   <PropertyGroup Condition="'$(MSBuildProjectName)' != 'QDay.Cli'">
     <IsPackable>true</IsPackable>
-    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/McDonaldSean/QDay</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>post-quantum;pqc;quantum;cryptography;certificates;keys;cbom</PackageTags>
