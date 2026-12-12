@@ -61,19 +61,7 @@ internal static class ScanFacts
     /// Counts the assets that are not quantum-safe and that no dated milestone applies to: an algorithm that QDay does not recognise, a weakened symmetric algorithm, a hybrid.
     /// They are counted apart so that a summary of milestones does not make them look fine.
     /// </summary>
-    internal static int NotSafeWithoutMilestone(ScanResult result)
-    {
-        var count = 0;
-        foreach (var asset in result.Assets)
-        {
-            if (!asset.IsQuantumSafe && asset.Milestones.Count == 0)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
+    internal static int NotSafeWithoutMilestone(ScanResult result) => MilestoneCatalog.CountNotSafeWithoutMilestone(result.Assets);
 
     /// <summary>Counts the findings of each priority: Critical, High, Medium, Low, Info, in that order. A priority that is not in the enum is not counted.</summary>
     internal static int[] PriorityCounts(ScanResult result)

@@ -95,7 +95,7 @@ public class MilestoneCatalogTests
         var asset = Certificate(AlgorithmCatalog.Rsa(2048), Signature("1.2.840.113549.1.1.11"));
 
         Assert.Equal([Deprecated, Signatures, Disallowed], Ids(asset));
-        Assert.Equal(Deprecated, asset.NextMilestone?.Id);
+        Assert.Equal(Deprecated, asset.EarliestMilestone?.Id);
     }
 
     [Fact]
@@ -127,12 +127,56 @@ public class MilestoneCatalogTests
 
     [Theory]
     [InlineData(AlgorithmRole.Signature)]
-    [InlineData(AlgorithmRole.Unknown)]
-    public void A_key_that_signs_or_has_no_known_role_gets_the_federal_signature_milestone(AlgorithmRole role)
+    [InlineData(AlgorithmRole.PublicKey)]
+    [InlineData(AlgorithmRole.Integrity)]
+    public void A_key_that_signs_gets_the_federal_signature_milestone_only(AlgorithmRole role)
     {
         var asset = Key(AlgorithmCatalog.EllipticCurve("P-384"), role);
 
         Assert.Equal([Deprecated, Signatures, Disallowed], Ids(asset));
+    }
+
+    [Fact]
+    public void A_key_with_no_known_role_gets_both_federal_milestones_because_either_may_apply()
+    {
+        var asset = Key(AlgorithmCatalog.Rsa(2048), AlgorithmRole.Unknown);
+
+        Assert.Equal([Deprecated, KeyEstablishment, Signatures, Disallowed], Ids(asset));
+    }
+
+    [Theory]
+    [InlineData("1.2.840.10046.2.1")]
+    [InlineData("1.3.101.110")]
+    [InlineData("1.3.101.111")]
+    public void Diffie_hellman_and_x25519_and_x448_establish_keys_whatever_their_role(string oid)
+    {
+        var algorithm = AlgorithmCatalog.FromPublicKeyOid(oid, 2048);
+        Assert.Equal(QuantumSafety.Vulnerable, algorithm.Safety);
+
+        // As the public key of a certificate: key establishment next to the signature, whatever the role.
+        Assert.Equal([Deprecated, KeyEstablishment, Signatures, Disallowed], Ids(Certificate(algorithm, Signature("1.2.840.113549.1.1.11"))));
+        foreach (var role in new[] { AlgorithmRole.PublicKey, AlgorithmRole.Signature, AlgorithmRole.Unknown, AlgorithmRole.KeyExchange })
+        {
+            Assert.Contains(KeyEstablishment, Ids(Key(algorithm, role)));
+        }
+    }
+
+    [Fact]
+    public void A_diffie_hellman_key_on_its_own_never_gets_the_signature_milestone()
+    {
+        Assert.Equal([Deprecated, KeyEstablishment, Disallowed], Ids(Key(AlgorithmCatalog.FromPublicKeyOid("1.3.101.110"), AlgorithmRole.PublicKey)));
+        Assert.Equal([Deprecated, KeyEstablishment, Disallowed], Ids(Key(AlgorithmCatalog.FromPublicKeyOid("1.2.840.10046.2.1", 2048), AlgorithmRole.Signature)));
+    }
+
+    [Fact]
+    public void Dsa_gets_the_federal_milestones_but_not_the_two_nist_ones()
+    {
+        var algorithm = AlgorithmCatalog.FromPublicKeyOid("1.2.840.10040.4.1", 2048);
+        Assert.Equal(AlgorithmFamily.Dsa, algorithm.Family);
+
+        Assert.Equal([Signatures], Ids(Key(algorithm, AlgorithmRole.Signature)));
+        // A DSA certificate signed with SHA-1 gets the hash milestone, which is about the hash and not about the algorithm.
+        Assert.Equal([Hash, Signatures], Ids(Certificate(algorithm, Signature("1.2.840.10040.4.3"))));
     }
 
     [Fact]
@@ -160,7 +204,7 @@ public class MilestoneCatalogTests
         var asset = Certificate(AlgorithmCatalog.Rsa(2048), Signature(oid, hash));
 
         Assert.Equal([Hash, Deprecated, Signatures, Disallowed], Ids(asset));
-        Assert.Equal(Hash, asset.NextMilestone?.Id);
+        Assert.Equal(Hash, asset.EarliestMilestone?.Id);
     }
 
     [Theory]
@@ -196,7 +240,7 @@ public class MilestoneCatalogTests
         Assert.Empty(Key(Named("ML-DSA-65"), AlgorithmRole.Signature).Milestones);
         Assert.Empty(Key(Named("ML-KEM-768"), AlgorithmRole.KeyExchange).Milestones);
         Assert.Empty(Certificate(Named("ML-DSA-65"), Named("ML-DSA-65")).Milestones);
-        Assert.Null(Key(Named("ML-DSA-65"), AlgorithmRole.Signature).NextMilestone);
+        Assert.Null(Key(Named("ML-DSA-65"), AlgorithmRole.Signature).EarliestMilestone);
     }
 
     [Fact]

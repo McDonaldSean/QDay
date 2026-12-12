@@ -91,8 +91,11 @@ public sealed record CryptoAsset
     /// </remarks>
     public IReadOnlyList<Milestone> Milestones => MilestoneCatalog.For(this);
 
-    /// <summary>Gets the earliest of the <see cref="Milestones"/>, or <see langword="null"/> when none applies. When two share a date, the one that comes first in <see cref="MilestoneCatalog.All"/>.</summary>
-    public Milestone? NextMilestone => Milestones is [var first, ..] ? first : null;
+    /// <summary>
+    /// Gets the earliest of the <see cref="Milestones"/>, or <see langword="null"/> when none applies. When two share a date, the one that comes first in <see cref="MilestoneCatalog.All"/>.
+    /// It does not depend on today's date: a milestone whose date has passed can still be the earliest.
+    /// </summary>
+    public Milestone? EarliestMilestone => Milestones is [var first, ..] ? first : null;
 
     // Worst first. The numeric values of the enum are not in this order (Unknown is 0), so they cannot be compared.
     private static int Rank(QuantumSafety safety) => safety switch
