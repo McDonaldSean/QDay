@@ -19,6 +19,9 @@ internal static partial class AzureLog
     [LoggerMessage(EventId = 101, Level = LogLevel.Information, Message = "Resolved {SubscriptionCount} subscription(s).")]
     public static partial void SubscriptionsResolved(ILogger logger, int subscriptionCount);
 
+    [LoggerMessage(EventId = 102, Level = LogLevel.Information, Message = "Discovered {GatewayCount} Application Gateway(s) in {SubscriptionCount} subscription(s).")]
+    public static partial void ApplicationGatewaysDiscovered(ILogger logger, int gatewayCount, int subscriptionCount);
+
     [LoggerMessage(EventId = 110, Level = LogLevel.Warning, Message = "The certificates of Key Vault {VaultHost} were not read completely: {Reason} ({ErrorCode}).")]
     public static partial void VaultSkipped(ILogger logger, string vaultHost, SkipReason reason, string errorCode);
 
@@ -42,4 +45,7 @@ internal static partial class AzureLog
 
     [LoggerMessage(EventId = 122, Level = LogLevel.Warning, Message = "The keys of Key Vault {VaultHost} were not read completely: {Reason} ({ErrorCode}).")]
     public static partial void KeyVaultSkipped(ILogger logger, string vaultHost, SkipReason reason, string errorCode);
+
+    [LoggerMessage(EventId = 123, Level = LogLevel.Debug, Message = "Certificate {CertificateName} of Application Gateway {GatewayName} was skipped: {Reason} ({ErrorCode}).")]
+    public static partial void ApplicationGatewayCertificateSkipped(ILogger logger, string gatewayName, string certificateName, SkipReason reason, string errorCode);
 }

@@ -17,6 +17,16 @@ internal sealed record VaultDiscovery
     public required bool Truncated { get; init; }
 }
 
+/// <summary>The Application Gateways that Resource Graph listed for one subscription.</summary>
+internal sealed record ApplicationGatewayDiscovery
+{
+    /// <summary>Gets the gateways of the subscription, in the order the service returned them.</summary>
+    public required IReadOnlyList<ApplicationGatewayRecord> Gateways { get; init; }
+
+    /// <summary>Gets a value indicating whether the query of the batch that the subscription was in may have returned fewer rows than there are.</summary>
+    public required bool Truncated { get; init; }
+}
+
 /// <summary>
 /// What one scan run knows: the tenant lookup, the Resource Graph client above it, the subscriptions that scope resolution produced, and the Key Vaults of
 /// those subscriptions. It belongs to one run (<see cref="ScanRunState"/>) and never to the provider, because a provider is used for many runs, also at the same
@@ -95,7 +105,7 @@ internal sealed class AzureRunCache
                 }
 
                 var last = _batches.Count > 0 ? _batches[^1] : null;
-                if (last is null || last.Query is not null || last.SubscriptionIds.Count >= MaxSubscriptionsPerBatch)
+                if (last is null || last.QuerySent || last.SubscriptionIds.Count >= MaxSubscriptionsPerBatch)
                 {
                     last = new Batch();
                     _batches.Add(last);
@@ -193,6 +203,117 @@ internal sealed class AzureRunCache
         return new VaultDiscovery { Vaults = vaults, Truncated = result.Truncated };
     }
 
+    /// <summary>
+    /// Returns the Application Gateways of one subscription: the rows of its batch whose subscription is this one. It works exactly like <see cref="GetVaultsAsync(string, CancellationToken)"/>, with a query of its own:
+    /// the first call for any subscription of a batch sends the gateway query of the batch, once per run, and every caller of the batch shares it.
+    /// </summary>
+    /// <param name="subscriptionId">The subscription ID, a GUID written with hyphens.</param>
+    /// <param name="cancellationToken">Stops the wait of this caller. The query itself is shared and goes on, unless this was the last caller that waited for it.</param>
+    /// <returns>The gateways, and whether the answer of the batch may be incomplete.</returns>
+    /// <exception cref="ArgumentException"><paramref name="subscriptionId"/> is not a GUID in the <c>D</c> format.</exception>
+    /// <exception cref="OperationCanceledException">The same as for <see cref="GetVaultsAsync(string, CancellationToken)"/>.</exception>
+    public Task<ApplicationGatewayDiscovery> GetApplicationGatewaysAsync(string subscriptionId, CancellationToken cancellationToken)
+    {
+        if (!GuidText.TryNormalize(subscriptionId, out var normalized))
+        {
+            throw new ArgumentException("The subscription ID must be a GUID written with hyphens.", nameof(subscriptionId));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Batch batch;
+        SharedWork<GatewayBatchResult> query;
+        lock (_gate)
+        {
+            if (!_batchOf.TryGetValue(normalized, out var found))
+            {
+                found = new Batch();
+                found.SubscriptionIds.Add(normalized);
+                _batches.Add(found);
+                _batchOf[normalized] = found;
+            }
+
+            batch = found;
+
+            if (batch.GatewayQuery is null)
+            {
+                var ids = batch.SubscriptionIds.ToArray();
+                batch.GatewayQuery = SharedWork<GatewayBatchResult>.Start(token => RunGatewayBatchAsync(ids, token));
+            }
+
+            query = batch.GatewayQuery;
+            query.Join();
+        }
+
+        return SelectGatewaysAsync(batch, query, normalized, cancellationToken);
+    }
+
+    private async Task<ApplicationGatewayDiscovery> SelectGatewaysAsync(Batch batch, SharedWork<GatewayBatchResult> query, string subscriptionId, CancellationToken cancellationToken)
+    {
+        GatewayBatchResult result;
+        try
+        {
+            result = await query.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The same rule as in SelectAsync: counting out, forgetting and cancelling happen under the lock that Join runs under.
+            lock (_gate)
+            {
+                if (query.Leave())
+                {
+                    if (ReferenceEquals(batch.GatewayQuery, query))
+                    {
+                        batch.GatewayQuery = null;
+                    }
+
+                    query.Cancel();
+                }
+            }
+
+            throw;
+        }
+
+        var gateways = new List<ApplicationGatewayRecord>();
+        foreach (var gateway in result.Gateways)
+        {
+            if (string.Equals(gateway.SubscriptionId, subscriptionId, StringComparison.Ordinal))
+            {
+                gateways.Add(gateway);
+            }
+        }
+
+        return new ApplicationGatewayDiscovery { Gateways = gateways, Truncated = result.Truncated };
+    }
+
+    private async Task<GatewayBatchResult> RunGatewayBatchAsync(string[] subscriptionIds, CancellationToken cancellationToken)
+    {
+        var rows = await ResourceGraph.QueryAsync(ResourceGraphQueries.ApplicationGateways, subscriptionIds, cancellationToken).ConfigureAwait(false);
+
+        var gateways = new List<ApplicationGatewayRecord>(rows.Rows.Count);
+        var dropped = 0;
+        foreach (var row in rows.Rows)
+        {
+            if (ApplicationGatewayRecord.TryRead(row, out var record))
+            {
+                gateways.Add(record);
+            }
+            else
+            {
+                dropped++;
+            }
+        }
+
+        if (dropped > 0)
+        {
+            AzureLog.RowsDropped(_logger, dropped);
+        }
+
+        AzureLog.ApplicationGatewaysDiscovered(_logger, gateways.Count, subscriptionIds.Length);
+
+        return new GatewayBatchResult(gateways, rows.Truncated);
+    }
+
     // The query of one batch. It runs with the token of the query, which is cancelled when the last caller that waited for it has cancelled; it is not the token of any caller.
     private async Task<BatchResult> RunBatchAsync(string[] subscriptionIds, CancellationToken cancellationToken)
     {
@@ -224,11 +345,19 @@ internal sealed class AzureRunCache
 
     private sealed record BatchResult(IReadOnlyList<VaultRecord> Vaults, bool Truncated);
 
+    private sealed record GatewayBatchResult(IReadOnlyList<ApplicationGatewayRecord> Gateways, bool Truncated);
+
     private sealed class Batch
     {
         public List<string> SubscriptionIds { get; } = [];
 
         // Set under the lock, the first time any subscription of the batch is asked for, and set to null again under the lock when the query was cancelled because nobody waited.
         public SharedWork<BatchResult>? Query { get; set; }
+
+        // The same for the query of the Application Gateways of the batch, which is sent on its own, the first time a gateway analyzer asks.
+        public SharedWork<GatewayBatchResult>? GatewayQuery { get; set; }
+
+        // True once any query of the batch has been started: the batch then keeps its subscriptions, so that every query of the run is about the same ones.
+        public bool QuerySent => Query is not null || GatewayQuery is not null;
     }
 }
