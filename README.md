@@ -44,10 +44,8 @@ What QDay does not look at yet, so that a clean result is not read as more than 
   the Application Gateways that the credential cannot read.
 - Keys in a Managed HSM. Only Key Vaults are scanned.
 - Application Gateways beyond their TLS listener certificates: the trusted root, trusted client and
-  authentication certificates, the SSL policies, and Application Gateway for Containers. A listener
-  certificate that comes from Key Vault has no public data on the gateway and is reported as skipped;
-  the Key Vault scan reports it when that vault can be read. A gateway is found through a
-  subscription or a management group, never through `--vault`.
+  authentication certificates, the SSL policies, and Application Gateway for Containers. A gateway is
+  found through a subscription or a management group, never through `--vault`.
 - Other Azure services, TLS settings, and other clouds. AWS is planned.
 - Certificates and keys that are stored as Key Vault secrets (PEM or PFX files).
 - Older versions of a certificate or key, certificates that are still pending, and deleted
@@ -64,8 +62,16 @@ Every request it sends goes through a guard that allows a fixed list of reads an
 everything else. `qday permissions` prints the exact permissions a scan needs. Besides the
 permissions for Key Vault, a scan of a subscription needs `Microsoft.Network/applicationGateways/read`
 on it, which the `Reader` role covers. QDay reads the gateways through Azure Resource Graph and
-never sends a request to a gateway. Each batch of up to 100 subscriptions sends two Resource
+never sends a request to a gateway, though it may read a certificate from a vault that a gateway names. Each batch of up to 100 subscriptions sends two Resource
 Graph queries: one for the vaults and one for the gateways.
+
+A listener certificate that comes from Key Vault has no public data on the gateway, only the secret ID
+of the certificate. QDay reads the public part of that certificate from the vault the gateway names, with
+the same Key Vault certificate read permission as the Key Vault scan (`Microsoft.KeyVault/vaults/certificates/read`),
+also when the vault is outside the subscriptions that are scanned. It never requests the secret. The same
+certificate then appears both under the vault and under the gateway. When that vault cannot be read (no
+permission, a network rule, a secret that is not a certificate), the listener certificate is reported as
+skipped, with the reason. Each such certificate is read once per run, however many gateways use it.
 
 ## Run a scan
 

@@ -31,11 +31,22 @@ public class ApplicationGatewayCertificateAnalyzerTests
 
     private static ApplicationGatewayCertificateRecord Listener(string name) => new() { Name = name, PublicCertData = PublicCertBundles.Of(RsaCertificate) };
 
-    private static ApplicationGatewayCertificateAnalyzer Analyzer(Func<Task<ApplicationGatewayDiscovery>> discover, IReadOnlyList<PermissionRequirement>? permissions = null) =>
-        new(ProviderName, (_, _, _) => discover(), permissions ?? []);
+    private static ApplicationGatewayCertificateAnalyzer Analyzer(Func<Task<ApplicationGatewayDiscovery>> discover, IReadOnlyList<PermissionRequirement>? permissions = null, GatewayVaultCertificates? vault = null) =>
+        new(
+            ProviderName,
+            ResolvedEnvironment.Public,
+            (_, _, _) => discover(),
+            (_, reference, token) => vault is null ? throw new InvalidOperationException("No vault is read in this test.") : vault.GetAsync(reference, token),
+            permissions ?? []);
 
     private static ApplicationGatewayCertificateAnalyzer Analyzer(bool truncated, params ApplicationGatewayRecord[] gateways) =>
         Analyzer(() => Task.FromResult(new ApplicationGatewayDiscovery { Gateways = gateways, Truncated = truncated }));
+
+    private static ApplicationGatewayCertificateAnalyzer AnalyzerWithVault(FakeVaultCertificateClient client, params ApplicationGatewayRecord[] gateways) =>
+        Analyzer(() => Task.FromResult(new ApplicationGatewayDiscovery { Gateways = gateways, Truncated = false }), null, new GatewayVaultCertificates(_ => client));
+
+    private static ApplicationGatewayCertificateRecord FromVault(string name, string certificate) =>
+        new() { Name = name, HasKeyVaultSecret = true, KeyVaultSecretId = "https://kv-example.vault.azure.net/secrets/" + certificate };
 
     private static async Task<AnalyzerContext> RunAsync(ApplicationGatewayCertificateAnalyzer analyzer, ScanScope? scope = null)
     {
@@ -86,7 +97,7 @@ public class ApplicationGatewayCertificateAnalyzerTests
         var rows = new[]
         {
             Gateway("gw-b", Listener("x")),
-            Gateway("gw-c", new ApplicationGatewayCertificateRecord { Name = "held", HasKeyVaultSecret = true }),
+            Gateway("gw-c", new ApplicationGatewayCertificateRecord { Name = "held" }),
             Gateway("gw-a", Listener("x"), Listener("y")),
         };
 
@@ -101,9 +112,9 @@ public class ApplicationGatewayCertificateAnalyzerTests
     }
 
     [Fact]
-    public async Task A_key_vault_entry_is_skipped_with_its_reason_and_the_scope_is_not_otherwise_affected()
+    public async Task An_entry_with_nothing_to_read_is_skipped_and_the_scope_is_not_otherwise_affected()
     {
-        var analyzer = Analyzer(false, Gateway("gw-one", new ApplicationGatewayCertificateRecord { Name = "held", HasKeyVaultSecret = true }, Listener("plain")));
+        var analyzer = Analyzer(false, Gateway("gw-one", new ApplicationGatewayCertificateRecord { Name = "held" }, Listener("plain")));
 
         var context = await RunAsync(analyzer);
 
@@ -115,7 +126,7 @@ public class ApplicationGatewayCertificateAnalyzerTests
                 ResourceId = GatewayId("gw-one") + "/sslCertificates/held",
                 ResourceType = "Microsoft.Network/applicationGateways/sslCertificates",
                 Reason = SkipReason.Unsupported,
-                ErrorCode = "HeldInKeyVault",
+                ErrorCode = "NoCertificateContent",
             },
             Assert.Single(context.Skipped));
     }
@@ -167,7 +178,7 @@ public class ApplicationGatewayCertificateAnalyzerTests
         using var source = new CancellationTokenSource();
 
         // The first gateway logs a skipped entry, and the logger cancels: the second gateway is never read.
-        var analyzer = Analyzer(true, Gateway("gw-a", Listener("a"), new ApplicationGatewayCertificateRecord { Name = "held", HasKeyVaultSecret = true }), Gateway("gw-b", Listener("b")));
+        var analyzer = Analyzer(true, Gateway("gw-a", Listener("a"), new ApplicationGatewayCertificateRecord { Name = "held" }), Gateway("gw-b", Listener("b")));
         var context = new AnalyzerContext(Scope(), new CancellingLogger(source));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => analyzer.AnalyzeAsync(context, source.Token));
@@ -175,6 +186,44 @@ public class ApplicationGatewayCertificateAnalyzerTests
         Assert.Empty(context.Assets);
         Assert.Empty(context.Skipped);
         Assert.Equal(0, context.ResourcesExamined);
+    }
+
+    [Fact]
+    public async Task Two_gateways_that_use_the_same_vault_certificate_cause_one_request_and_both_report_it()
+    {
+        var client = new FakeVaultCertificateClient(new() { ["shared"] = RsaCertificate });
+
+        var context = await RunAsync(AnalyzerWithVault(client, Gateway("gw-a", FromVault("l1", "shared")), Gateway("gw-b", FromVault("l2", "shared"))));
+
+        Assert.Equal(["shared"], client.Requested);
+        Assert.Equal([GatewayId("gw-a") + "/sslCertificates/l1", GatewayId("gw-b") + "/sslCertificates/l2"], context.Assets.Select(asset => asset.Id));
+        Assert.Empty(context.Skipped);
+    }
+
+    [Fact]
+    public async Task A_vault_that_refuses_the_caller_skips_that_listener_certificate_only()
+    {
+        var client = new FakeVaultCertificateClient(new() { ["good"] = RsaCertificate }, new() { ["locked"] = KeyVaultTestData.Failure(403, "ForbiddenByRbac") });
+
+        var context = await RunAsync(AnalyzerWithVault(client, Gateway("gw-a", FromVault("a", "good"), FromVault("b", "locked"), Listener("c"))));
+
+        Assert.Equal([GatewayId("gw-a") + "/sslCertificates/a", GatewayId("gw-a") + "/sslCertificates/c"], context.Assets.Select(asset => asset.Id));
+        Assert.Equal(
+            new SkippedResource { ProviderName = ProviderName, ResourceId = GatewayId("gw-a") + "/sslCertificates/b", ResourceType = "Microsoft.Network/applicationGateways/sslCertificates", Reason = SkipReason.Forbidden, ErrorCode = "ForbiddenByRbac" },
+            Assert.Single(context.Skipped));
+    }
+
+    [Fact]
+    public async Task A_refusal_of_the_guard_while_a_vault_is_read_is_thrown_and_nothing_is_reported()
+    {
+        var client = new FakeVaultCertificateClient(new() { ["good"] = RsaCertificate }, new() { ["refused"] = new ReadOnlyGuardException("refused") });
+        var analyzer = AnalyzerWithVault(client, Gateway("gw-a", FromVault("a", "good"), FromVault("b", "refused")));
+        var context = new AnalyzerContext(Scope());
+
+        await Assert.ThrowsAsync<ReadOnlyGuardException>(() => analyzer.AnalyzeAsync(context, TestContext.Current.CancellationToken));
+
+        Assert.Empty(context.Assets);
+        Assert.Empty(context.Skipped);
     }
 
     [Fact]

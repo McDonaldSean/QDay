@@ -9,7 +9,10 @@ namespace QDay.Azure.Internal;
 /// <summary>
 /// The analyzer that the scan engine runs for the TLS listener certificates of the Application Gateways of a <c>subscription</c> scope. The gateways come from the run cache (one Resource
 /// Graph query per batch of subscriptions, shared by the whole run, and sent only when this analyzer asks); a <c>vault</c> scope is not its business. Nothing is sent to a gateway or to
-/// Microsoft.Network: the certificates are the public data that Resource Graph holds, which <see cref="ApplicationGatewayCertificateReader"/> turns into assets.
+/// Microsoft.Network: the certificates are the public data that Resource Graph holds, which <see cref="ApplicationGatewayCertificateReader"/> turns into assets. A listener certificate that a gateway takes from a
+/// Key Vault has no public data there; it is read from the vault the gateway names (the public part only, never the secret) through <see cref="GatewayVaultCertificates"/>, which the run cache holds, so that a certificate
+/// that several gateways use is read once per run. That vault may be outside the subscriptions in scope. A failure of such a read is a skipped entry for that listener certificate; a refusal of the read-only guard
+/// and a bug are thrown, and a caller that cancelled gets the cancellation (see <see cref="MappedCall"/>).
 /// <para>
 /// Cancellation follows the rule of <see cref="KeyVaultCertificateAnalyzer"/>: a caller that cancelled gets an <see cref="OperationCanceledException"/> for any failure of the discovery that
 /// <see cref="AzureErrors"/> knows, a refusal of the read-only guard is thrown as it is (also when it is wrapped), an exception that is not mapped (a bug) is thrown as it is, and a failure
@@ -28,7 +31,9 @@ internal sealed class ApplicationGatewayCertificateAnalyzer : CryptoAnalyzer
     private const string SubscriptionPrefix = "/subscriptions/";
 
     private readonly string _providerName;
+    private readonly ResolvedEnvironment _environment;
     private readonly Func<AnalyzerContext, string, CancellationToken, Task<ApplicationGatewayDiscovery>> _discover;
+    private readonly Func<AnalyzerContext, KeyVaultCertificateReference, CancellationToken, Task<VaultCertificateRead>> _readFromVault;
     private readonly AnalyzerDescriptor _descriptor;
 
     /// <summary>Initializes a new instance of the <see cref="ApplicationGatewayCertificateAnalyzer"/> class.</summary>
@@ -36,22 +41,28 @@ internal sealed class ApplicationGatewayCertificateAnalyzer : CryptoAnalyzer
     /// <param name="cacheKey">The key under which the provider keeps the run cache in the <see cref="ScanRunState"/>.</param>
     /// <param name="permissions">The permissions that the analyzer needs, for its descriptor.</param>
     public ApplicationGatewayCertificateAnalyzer(AzureClientFactory clients, object cacheKey, IReadOnlyList<PermissionRequirement> permissions)
-        : this(ProviderNameOf(clients), DiscoveryFrom(clients, cacheKey), permissions)
+        : this(ProviderNameOf(clients), clients.Settings.Environment, DiscoveryFrom(clients, cacheKey), VaultFrom(clients, cacheKey), permissions)
     {
     }
 
     // For tests: the caller says where the gateways come from. Production code uses the other constructor, so that every request comes from the factory and goes through its read-only guard.
     internal ApplicationGatewayCertificateAnalyzer(
         string providerName,
+        ResolvedEnvironment environment,
         Func<AnalyzerContext, string, CancellationToken, Task<ApplicationGatewayDiscovery>> discover,
+        Func<AnalyzerContext, KeyVaultCertificateReference, CancellationToken, Task<VaultCertificateRead>> readFromVault,
         IReadOnlyList<PermissionRequirement> permissions)
     {
         ArgumentNullException.ThrowIfNull(providerName);
+        ArgumentNullException.ThrowIfNull(environment);
         ArgumentNullException.ThrowIfNull(discover);
+        ArgumentNullException.ThrowIfNull(readFromVault);
         ArgumentNullException.ThrowIfNull(permissions);
 
         _providerName = providerName;
+        _environment = environment;
         _discover = discover;
+        _readFromVault = readFromVault;
         _descriptor = new AnalyzerDescriptor
         {
             Id = Id,
@@ -74,6 +85,14 @@ internal sealed class ApplicationGatewayCertificateAnalyzer : CryptoAnalyzer
         ArgumentNullException.ThrowIfNull(cacheKey);
 
         return (context, subscriptionId, cancellationToken) => AzureRunCache.GetFor(context.RunState, cacheKey, clients, context.Logger).GetApplicationGatewaysAsync(subscriptionId, cancellationToken);
+    }
+
+    private static Func<AnalyzerContext, KeyVaultCertificateReference, CancellationToken, Task<VaultCertificateRead>> VaultFrom(AzureClientFactory clients, object cacheKey)
+    {
+        ArgumentNullException.ThrowIfNull(clients);
+        ArgumentNullException.ThrowIfNull(cacheKey);
+
+        return (context, reference, cancellationToken) => AzureRunCache.GetFor(context.RunState, cacheKey, clients, context.Logger).VaultCertificates.GetAsync(reference, cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -117,7 +136,15 @@ internal sealed class ApplicationGatewayCertificateAnalyzer : CryptoAnalyzer
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            results.Add(ApplicationGatewayCertificateReader.Read(gateway, _providerName, scope.Id, scope.AccountId, context.Logger, cancellationToken));
+            results.Add(await ApplicationGatewayCertificateReader.ReadAsync(
+                gateway,
+                _providerName,
+                scope.Id,
+                scope.AccountId,
+                _environment,
+                (reference, token) => _readFromVault(context, reference, token),
+                context.Logger,
+                cancellationToken).ConfigureAwait(false));
         }
 
         if (discovery.Value!.Truncated)

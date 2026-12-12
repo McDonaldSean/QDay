@@ -34,7 +34,7 @@ public class ApplicationGatewayRecordTests
         Assert.Equal(
             [
                 new ApplicationGatewayCertificateRecord { Name = "uploaded", PublicCertData = "QUJD", HasKeyVaultSecret = false },
-                new ApplicationGatewayCertificateRecord { Index = 1, Name = "from-vault", PublicCertData = null, HasKeyVaultSecret = true },
+                new ApplicationGatewayCertificateRecord { Index = 1, Name = "from-vault", PublicCertData = null, HasKeyVaultSecret = true, KeyVaultSecretId = "https://example-vault.vault.azure.net/secrets/example" },
             ],
             record.Certificates);
     }
@@ -127,6 +127,7 @@ public class ApplicationGatewayRecordTests
         {
             Assert.Null(certificate.PublicCertData);
             Assert.False(certificate.HasKeyVaultSecret);
+            Assert.Null(certificate.KeyVaultSecretId);
         });
     }
 
