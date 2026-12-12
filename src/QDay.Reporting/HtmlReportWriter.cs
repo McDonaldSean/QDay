@@ -534,7 +534,7 @@ public sealed class HtmlReportWriter : ReportWriter
         end.Append("<p class=\"prose\">Assets that are not quantum-safe and have no dated milestone: ").Append(Num(open))
             .Append(open == 0 ? "." : ". These use an algorithm that QDay does not recognise, a weakened one or a hybrid. They still need a person to look at them.").Append("</p>\n");
         end.Append("<p class=\"prose\">").Append(Text(ReportText.MilestoneCaveat)).Append("</p>\n");
-        end.Append("<p class=\"prose\">Sources, checked ").Append(Text(ReportText.MilestoneAsOf())).Append(":</p>\n<ul>\n");
+        end.Append("<p class=\"prose\">").Append(Text(ReportText.SourcesLine())).Append("</p>\n<ul>\n");
         foreach (var source in MilestoneCatalog.Sources)
         {
             end.Append("<li>").Append(Text(source.Name)).Append(": <span class=\"id\">").Append(Text(source.Url)).Append("</span></li>\n");

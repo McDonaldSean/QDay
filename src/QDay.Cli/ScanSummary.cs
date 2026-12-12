@@ -169,8 +169,10 @@ internal static class ScanSummary
         }
 
         lines.Add($"Assets that are not quantum-safe and have no dated milestone: {ConsoleText.Number(MilestoneCatalog.CountNotSafeWithoutMilestone(result.Assets))}");
-        lines.Add("The milestones for US federal systems apply only to US federal high value assets and high-impact systems. They do not change the findings or the scores,");
-        lines.Add("and they are not a statement of compliance. Sources, checked " + MilestoneCatalog.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ":");
+        lines.Add("Deprecated means use is discouraged and carries risk; disallowed means it may no longer be used under that standard. A date \"after 2030\" is shown as 2030-12-31: the status starts on 2031-01-01.");
+        lines.Add("The milestones for US federal systems apply only to US federal high value assets and high-impact systems, not to national security systems.");
+        lines.Add("They do not change the findings or the scores, and they are not a statement of compliance.");
+        lines.Add("Dates as published in these sources; QDay's list was last updated " + MilestoneCatalog.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ":");
         foreach (var source in MilestoneCatalog.Sources)
         {
             lines.Add("  " + source.Name + ": " + source.Url);

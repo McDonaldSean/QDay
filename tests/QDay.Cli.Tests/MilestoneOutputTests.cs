@@ -22,11 +22,11 @@ public class MilestoneOutputTests
         Assert.StartsWith("Migrate first: ", lines[4], StringComparison.Ordinal);
         Assert.Equal(string.Empty, lines[5]);
         Assert.Equal("Dated milestones (assets each one applies to; an asset can count for several):", lines[6]);
-        Assert.Matches(@"^  2030-12-31  0  SHA-1 and 224-bit hashes disallowed after 2030 +\(All systems under NIST standards\)$", lines[7]);
-        Assert.Matches(@"^  2030-12-31  2  Quantum-vulnerable public-key algorithms deprecated after 2030 +\(All systems under NIST standards\)$", lines[8]);
+        Assert.Matches(@"^  2030-12-31  0  SHA-1 and 224-bit hashes disallowed after 2030 +\(Systems that follow NIST standards \(US federal systems and FIPS-validated modules\)\)$", lines[7]);
+        Assert.Matches(@"^  2030-12-31  2  Quantum-vulnerable public-key algorithms deprecated after 2030 +\(Systems that follow NIST standards \(US federal systems and FIPS-validated modules\)\)$", lines[8]);
         Assert.Matches(@"^  2030-12-31  1  Post-quantum key establishment by 2030-12-31 +\(US federal high value assets and high-impact systems\)$", lines[9]);
         Assert.Matches(@"^  2031-12-31  1  Post-quantum digital signatures by 2031-12-31 +\(US federal high value assets and high-impact systems\)$", lines[10]);
-        Assert.Matches(@"^  2035-12-31  2  Quantum-vulnerable public-key algorithms disallowed after 2035 +\(All systems under NIST standards\)$", lines[11]);
+        Assert.Matches(@"^  2035-12-31  2  Quantum-vulnerable public-key algorithms disallowed after 2035 +\(Systems that follow NIST standards \(US federal systems and FIPS-validated modules\)\)$", lines[11]);
         Assert.Equal("Assets that are not quantum-safe and have no dated milestone: 1", lines[12]);
         Assert.DoesNotContain("The scan is incomplete: resources that could not be read are not counted.", lines);
     }
@@ -36,9 +36,10 @@ public class MilestoneOutputTests
     {
         var environment = await ScanAsync(scan => scan.Assets.Add(TestAssets.Vulnerable()));
 
-        Assert.Contains("and they are not a statement of compliance. Sources, checked 2026-12-12:", environment.OutLines);
+        Assert.Contains("They do not change the findings or the scores, and they are not a statement of compliance.", environment.OutLines);
+        Assert.Contains("Dates as published in these sources; QDay's list was last updated 2026-12-12:", environment.OutLines);
         Assert.Contains("  NIST IR 8547 (October 2026): https://csrc.nist.gov/pubs/ir/8547/final", environment.OutLines);
-        Assert.Contains("  Executive Order 14412 (2026-06-22): https://www.federalregister.gov/documents/2026/06/25/2026-12909", environment.OutLines);
+        Assert.Contains("  Executive Order 14412 (2026-06-22): https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks", environment.OutLines);
         Assert.Contains(environment.OutLines, line => line.StartsWith("  OMB M-26-15 (2026-06-24): https://www.whitehouse.gov/", StringComparison.Ordinal));
     }
 

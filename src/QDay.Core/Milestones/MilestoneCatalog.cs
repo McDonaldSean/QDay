@@ -18,7 +18,7 @@ namespace QDay.Core.Milestones;
 /// Sources, as of <see cref="AsOf"/>:
 /// NIST IR 8547, "Transition to Post-Quantum Cryptography Standards" (https://csrc.nist.gov/pubs/ir/8547/final): the quantum-vulnerable public-key algorithms
 /// (RSA signatures and key establishment, ECDSA, EdDSA, finite-field DH and MQV, ECDH and MQV) are deprecated after 2030 and disallowed after 2035 under NIST standards, at every key size;
-/// SHA-1 and the 112-bit hashes SHA-224, SHA-512/224 and SHA3-224 are disallowed after 2030.
+/// SHA-1 and the 112-bit hashes SHA-224, SHA-512/224 and SHA3-224 are disallowed after 2030 in FIPS-validated cryptographic modules.
 /// Executive Order 14412 (2026-06-22, Federal Register document 2026-12909) and OMB memorandum M-26-15 (2026-06-24): US federal high value assets and high-impact systems
 /// use post-quantum key establishment by 2030-12-31 and post-quantum digital signatures by 2031-12-31.
 /// </para>
@@ -34,7 +34,7 @@ public static class MilestoneCatalog
     private static readonly MilestoneSource ExecutiveOrder14412 = new()
     {
         Name = "Executive Order 14412 (2026-06-22)",
-        Url = "https://www.federalregister.gov/documents/2026/06/25/2026-12909",
+        Url = "https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks",
     };
 
     private static readonly MilestoneSource OmbM2615 = new()
@@ -43,7 +43,7 @@ public static class MilestoneCatalog
         Url = "https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf",
     };
 
-    private const string NistScope = "All systems under NIST standards";
+    private const string NistScope = "Systems that follow NIST standards (US federal systems and FIPS-validated modules)";
     private const string FederalScope = "US federal high value assets and high-impact systems";
 
     private static readonly Milestone ShortHashes = new()

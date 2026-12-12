@@ -125,7 +125,7 @@ internal static class CycloneDxFixedDocument
       },
       {
         "name": "qday:milestone:NIST-IR-8547-HASH-2030:scope",
-        "value": "All systems under NIST standards"
+        "value": "Systems that follow NIST standards (US federal systems and FIPS-validated modules)"
       },
       {
         "name": "qday:milestone:NIST-IR-8547-HASH-2030:date",
@@ -141,7 +141,7 @@ internal static class CycloneDxFixedDocument
       },
       {
         "name": "qday:milestone:NIST-IR-8547-DEPRECATED-2030:scope",
-        "value": "All systems under NIST standards"
+        "value": "Systems that follow NIST standards (US federal systems and FIPS-validated modules)"
       },
       {
         "name": "qday:milestone:NIST-IR-8547-DEPRECATED-2030:date",
@@ -165,7 +165,7 @@ internal static class CycloneDxFixedDocument
       },
       {
         "name": "qday:milestone:EO-14412-KEY-ESTABLISHMENT-2030:source",
-        "value": "Executive Order 14412 (2026-06-22) https://www.federalregister.gov/documents/2026/06/25/2026-12909"
+        "value": "Executive Order 14412 (2026-06-22) https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks"
       },
       {
         "name": "qday:milestone:EO-14412-KEY-ESTABLISHMENT-2030:source",
@@ -185,7 +185,7 @@ internal static class CycloneDxFixedDocument
       },
       {
         "name": "qday:milestone:EO-14412-SIGNATURES-2031:source",
-        "value": "Executive Order 14412 (2026-06-22) https://www.federalregister.gov/documents/2026/06/25/2026-12909"
+        "value": "Executive Order 14412 (2026-06-22) https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks"
       },
       {
         "name": "qday:milestone:EO-14412-SIGNATURES-2031:source",
@@ -197,7 +197,7 @@ internal static class CycloneDxFixedDocument
       },
       {
         "name": "qday:milestone:NIST-IR-8547-DISALLOWED-2035:scope",
-        "value": "All systems under NIST standards"
+        "value": "Systems that follow NIST standards (US federal systems and FIPS-validated modules)"
       },
       {
         "name": "qday:milestone:NIST-IR-8547-DISALLOWED-2035:date",

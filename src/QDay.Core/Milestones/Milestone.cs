@@ -6,10 +6,10 @@ namespace QDay.Core.Milestones;
 /// <summary>What a <see cref="Milestone"/> asks for.</summary>
 public enum MilestoneKind
 {
-    /// <summary>The algorithm is deprecated after <see cref="Milestone.Date"/>: it may still be used, but it is not to be used for new designs.</summary>
+    /// <summary>The algorithm is deprecated after <see cref="Milestone.Date"/>: its use is discouraged and carries risk. In NIST IR 8547 a deprecated algorithm may still be used, and it is on the way to being disallowed.</summary>
     Deprecated = 1,
 
-    /// <summary>The algorithm is disallowed after <see cref="Milestone.Date"/>: it may no longer be used.</summary>
+    /// <summary>The algorithm is disallowed after <see cref="Milestone.Date"/>: it may no longer be used under that standard.</summary>
     Disallowed = 2,
 
     /// <summary>The migration to post-quantum cryptography is to be done by <see cref="Milestone.Date"/>, including that day.</summary>

@@ -221,7 +221,7 @@ public sealed class MarkdownReportWriter : ReportWriter
         await lines.LineAsync(string.Empty).ConfigureAwait(false);
         await lines.LineAsync(ReportText.MilestoneCaveat).ConfigureAwait(false);
         await lines.LineAsync(string.Empty).ConfigureAwait(false);
-        await lines.LineAsync("Sources, checked " + ReportText.MilestoneAsOf() + ":").ConfigureAwait(false);
+        await lines.LineAsync(ReportText.SourcesLine()).ConfigureAwait(false);
         await lines.LineAsync(string.Empty).ConfigureAwait(false);
         foreach (var source in MilestoneCatalog.Sources)
         {

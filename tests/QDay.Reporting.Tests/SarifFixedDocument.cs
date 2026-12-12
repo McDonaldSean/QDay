@@ -464,7 +464,7 @@ internal static class SarifFixedDocument
           {
             "id": "NIST-IR-8547-HASH-2030",
             "title": "SHA-1 and 224-bit hashes disallowed after 2030",
-            "scope": "All systems under NIST standards",
+            "scope": "Systems that follow NIST standards (US federal systems and FIPS-validated modules)",
             "kind": "Disallowed",
             "date": "2030-12-31",
             "sources": [
@@ -477,7 +477,7 @@ internal static class SarifFixedDocument
           {
             "id": "NIST-IR-8547-DEPRECATED-2030",
             "title": "Quantum-vulnerable public-key algorithms deprecated after 2030",
-            "scope": "All systems under NIST standards",
+            "scope": "Systems that follow NIST standards (US federal systems and FIPS-validated modules)",
             "kind": "Deprecated",
             "date": "2030-12-31",
             "sources": [
@@ -496,7 +496,7 @@ internal static class SarifFixedDocument
             "sources": [
               {
                 "name": "Executive Order 14412 (2026-06-22)",
-                "url": "https://www.federalregister.gov/documents/2026/06/25/2026-12909"
+                "url": "https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks"
               },
               {
                 "name": "OMB M-26-15 (2026-06-24)",
@@ -513,7 +513,7 @@ internal static class SarifFixedDocument
             "sources": [
               {
                 "name": "Executive Order 14412 (2026-06-22)",
-                "url": "https://www.federalregister.gov/documents/2026/06/25/2026-12909"
+                "url": "https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks"
               },
               {
                 "name": "OMB M-26-15 (2026-06-24)",
@@ -524,7 +524,7 @@ internal static class SarifFixedDocument
           {
             "id": "NIST-IR-8547-DISALLOWED-2035",
             "title": "Quantum-vulnerable public-key algorithms disallowed after 2035",
-            "scope": "All systems under NIST standards",
+            "scope": "Systems that follow NIST standards (US federal systems and FIPS-validated modules)",
             "kind": "Disallowed",
             "date": "2035-12-31",
             "sources": [
