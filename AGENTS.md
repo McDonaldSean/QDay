@@ -47,7 +47,7 @@ migrate first. Judge every change by whether it serves that.
 These do not change without asking Sean.
 
 - C# on .NET 10 (not 11). Nullable enabled, warnings as errors, central package management.
-- Apache-2.0 under Sean McDonald's sole copyright. Every C# file starts with the license header
+- MIT License under Sean McDonald's sole copyright. Every C# file starts with the license header
   shown in `CONTRIBUTING.md` (enforced by IDE0073).
 - "Azure" and "Aws" may appear in project and package names.
 - `QDay.Core` has no cloud SDK dependencies. One provider package per cloud; providers never

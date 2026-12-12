@@ -40,7 +40,7 @@ tab_width = 4
 # Organize usings
 dotnet_separate_import_directive_groups = true
 dotnet_sort_system_directives_first = true
-file_header_template = Copyright (c) Sean McDonald\nSPDX-License-Identifier: Apache-2.0
+file_header_template = Copyright (c) Sean McDonald\nSPDX-License-Identifier: MIT
 dotnet_diagnostic.IDE0073.severity = warning
 dotnet_diagnostic.IDE0161.severity = warning
 # A namespace must match the folder its file is in. Warnings are errors in the build.

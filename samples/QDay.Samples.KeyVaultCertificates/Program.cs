@@ -1,5 +1,5 @@
 // Copyright (c) Sean McDonald
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 
 // Lists the certificates and keys in the Key Vaults of a subscription that are not quantum-safe. It only reads.
 //

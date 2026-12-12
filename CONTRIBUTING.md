@@ -8,9 +8,9 @@ and what a change has to respect. [README.md](README.md) says what the project i
 QDay is early and small. For anything larger than a fix, open an issue first and describe what
 you want to change, so that nobody builds something that does not fit.
 
-Contributions are licensed under the Apache License 2.0, like the rest of the project (section
-5 of the [LICENSE](LICENSE)). Whether a contributor agreement is needed on top of that is not
-decided yet.
+Contributions are licensed under the MIT License, like the rest of the project (see
+[LICENSE](LICENSE)). Whether a contributor agreement is needed on top of that is not decided
+yet.
 
 ## What you need
 
@@ -78,7 +78,7 @@ The build enforces most of these, so a mistake shows up as a build error.
 
   ```csharp
   // Copyright (c) Sean McDonald
-  // SPDX-License-Identifier: Apache-2.0
+  // SPDX-License-Identifier: MIT
   ```
 
 - A namespace matches the folder its file is in (IDE0130). That includes extension methods for
