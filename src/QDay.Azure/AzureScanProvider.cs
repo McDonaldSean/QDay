@@ -24,7 +24,7 @@ namespace QDay.Azure;
 /// Its settings are copied when it is created, so changing the <see cref="AzureScanOptions"/> object afterwards has no effect. Creating it sends no request.
 /// </para>
 /// <para>
-/// One provider is used for many runs, also at the same time: everything that belongs to one run (the tenant lookup, the subscriptions that were resolved, the Key Vaults that
+/// One provider is used for many runs, also at the same time: everything that belongs to one run (the tenant lookup, the subscriptions that were resolved, the Key Vaults and Application Gateways that
 /// Resource Graph listed) is kept in the <see cref="ScanRunState"/> of the run and never in the provider, so one run cannot see, or be spoilt by, another.
 /// </para>
 /// <para>

@@ -143,9 +143,17 @@ called Safe even when a certificate further up its chain is not.
 QDay reads the TLS listener certificates (`sslCertificates`) of the Application Gateways in a subscription from
 Azure Resource Graph. The gateway returns the public part of each one as a PKCS#7 bundle that may also hold the
 certificates of the chain. QDay reports one asset per listener certificate: the end-entity certificate of the
-bundle, which is the one that is not the issuer of another certificate in it. It is inspected and scored exactly
-like a Key Vault certificate, with the rules above. A bundle with no certificate, with more than one candidate for
-the end entity, or that cannot be read is reported as skipped, with a reason, and is not scored.
+bundle. Candidates are the certificates that are not the issuer of another certificate in it; when several remain, the
+ones that are a certificate authority or self-signed are dropped (a leaf next to a root whose intermediate is missing
+is still the leaf). The end entity is inspected and scored exactly like a Key Vault certificate, with the rules above.
+A single certificate alone in a bundle is reported whatever it is, as a self-signed listener certificate is normal.
+
+An entry is reported as skipped, with a code, and is not scored, when: no single end entity can be chosen
+(`AmbiguousEndEntity`, for example two leaves); the bundle holds a chain and no end entity (`NoEndEntity`, for
+example an intermediate and a root); no certificate can be read or the chosen one cannot be loaded
+(`UnreadableCertificate`, `UnreadableCertificateData`, `NoCertificateInBundle`); the data is too large or holds too many
+certificates (`CertificateDataTooLarge`, `TooManyCertificatesInBundle`); or the name of the entry is invalid or a
+duplicate (`InvalidCertificateName`, `DuplicateCertificateName`).
 
 A listener certificate that comes from a Key Vault has no public data on the gateway. It is reported as skipped
 (`HeldInKeyVault`), and the Key Vault scan reports the certificate itself when that vault can be read.
@@ -243,7 +251,7 @@ reduced rather than dropped.
   does not inspect traffic, application code, data stored in your resources, or anything
   outside the scopes and permissions it was given. Resources it could not read are
   reported as skipped, and an algorithm QDay cannot see produces no finding.
-- Some things in a Key Vault estate are not examined at all, and nothing in a report stands
+- Some things in an Azure estate are not examined at all, and nothing in a report stands
   for them:
   - keys in a Managed HSM (only Key Vaults are scanned);
   - certificates and keys that are stored as secrets;

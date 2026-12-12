@@ -3,8 +3,9 @@
 [![NuGet version of QDay.Azure][badge-azure]][nuget-azure]
 
 QDay is an open-source .NET scanner for post-quantum cryptography (PQC) readiness. It finds
-the certificates and keys in Azure Key Vault that a quantum computer will break, says for each
-one whether it is safe, and ranks what to migrate first. It only reads.
+the certificates and keys in Azure Key Vault and the TLS listener certificates of Azure
+Application Gateways that a quantum computer will break, says for each one whether it is safe,
+and ranks what to migrate first. It only reads.
 
 Find what breaks on Q-Day.
 
@@ -39,7 +40,8 @@ What it scans today:
 What QDay does not look at yet, so that a clean result is not read as more than it is:
 
 - Vaults that the credential may not read. Azure lists only the vaults the caller has read
-  access to, and nothing says that another one is missing.
+  access to, and nothing says that another one is missing. Resource Graph likewise leaves out
+  the Application Gateways that the credential cannot read.
 - Keys in a Managed HSM. Only Key Vaults are scanned.
 - Application Gateways beyond their TLS listener certificates: the trusted root, trusted client and
   authentication certificates, the SSL policies, and Application Gateway for Containers. A listener
@@ -62,7 +64,8 @@ Every request it sends goes through a guard that allows a fixed list of reads an
 everything else. `qday permissions` prints the exact permissions a scan needs. Besides the
 permissions for Key Vault, a scan of a subscription needs `Microsoft.Network/applicationGateways/read`
 on it, which the `Reader` role covers. QDay reads the gateways through Azure Resource Graph and
-never sends a request to a gateway.
+never sends a request to a gateway. Each batch of up to 100 subscriptions sends two Resource
+Graph queries: one for the vaults and one for the gateways.
 
 ## Run a scan
 
@@ -105,7 +108,8 @@ Useful options:
 Exit codes: `0` the scan is complete, `1` a finding reached `--fail-on`, `2` the scan is
 incomplete, `3` the scan could not run, `130` it was cancelled. A vault that the account is not
 allowed to read makes a scan incomplete, and the output says which vault and why, so that an
-empty list is never taken for a safe vault.
+empty list is never taken for a safe vault. An Application Gateway certificate that is skipped,
+and a gateway query that fails or is truncated, make a scan incomplete too.
 
 ## Use the library
 
