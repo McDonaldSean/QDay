@@ -43,7 +43,7 @@ public class MilestoneReportTests
         Assert.Contains("- Assets examined: 4. Quantum-safe: 1. Not quantum-safe: 3.\n", text, StringComparison.Ordinal);
         Assert.Contains("- Migrate first, findings by priority: 0 critical, 3 high, 0 medium, 0 low, 0 informational.\n", text, StringComparison.Ordinal);
         Assert.Contains(string.Join("\n", MilestoneRows) + "\n", text, StringComparison.Ordinal);
-        Assert.Contains("Not quantum-safe, and no dated milestone known for it: 1. These use an algorithm", text, StringComparison.Ordinal);
+        Assert.Contains("Assets that are not quantum-safe and have no dated milestone: 1. These use an algorithm", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public class MilestoneReportTests
 
         Assert.Contains("- Assets examined: 0. Quantum-safe: 0. Not quantum-safe: 0.\n", text, StringComparison.Ordinal);
         Assert.Equal(5, text.Split('\n').Count(line => line.StartsWith("| 20", StringComparison.Ordinal) && line.EndsWith("| 0 |", StringComparison.Ordinal)));
-        Assert.Contains("Not quantum-safe, and no dated milestone known for it: 0.\n", text, StringComparison.Ordinal);
+        Assert.Contains("Assets that are not quantum-safe and have no dated milestone: 0.\n", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class MilestoneReportTests
         Assert.Contains("<tr><td>2030-12-31</td><td>SHA-1 and 224-bit hashes disallowed after 2030</td><td>All systems under NIST standards</td><td class=\"n\">1</td></tr>", html, StringComparison.Ordinal);
         Assert.Contains("<tr><td>2031-12-31</td><td>Post-quantum digital signatures by 2031-12-31</td><td>US federal high value assets and high-impact systems</td><td class=\"n\">1</td></tr>", html, StringComparison.Ordinal);
         Assert.Contains("<tr><td>2035-12-31</td><td>Quantum-vulnerable public-key algorithms disallowed after 2035</td><td>All systems under NIST standards</td><td class=\"n\">2</td></tr>", html, StringComparison.Ordinal);
-        Assert.Contains("Not quantum-safe, and no dated milestone known for it: 1. These use", html, StringComparison.Ordinal);
+        Assert.Contains("Assets that are not quantum-safe and have no dated milestone: 1. These use", html, StringComparison.Ordinal);
         Assert.Contains("<p class=\"prose\">Sources, checked 2026-12-12:</p>", html, StringComparison.Ordinal);
         Assert.Contains("<li>NIST IR 8547 (October 2026): <span class=\"id\">https://csrc.nist.gov/pubs/ir/8547/final</span></li>", html, StringComparison.Ordinal);
         Assert.Contains("not a statement of compliance.", html, StringComparison.Ordinal);

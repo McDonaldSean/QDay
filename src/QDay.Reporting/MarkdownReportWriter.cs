@@ -10,7 +10,7 @@ using QDay.Core.Model;
 namespace QDay.Reporting;
 
 /// <summary>
-/// Writes a report as a Markdown document: a summary, the findings to migrate first with their details, every finding, what could
+/// Writes a report as a Markdown document: an executive summary (the scan status, the assets by dated milestone and the sources of the milestones), a summary, the findings to migrate first with their details, every finding, what could
 /// not be read and the scopes that were scanned. The file is UTF-8 without a byte order mark and every line ends with LF.
 /// </summary>
 /// <remarks>
@@ -215,7 +215,7 @@ public sealed class MarkdownReportWriter : ReportWriter
         var open = ScanFacts.NotSafeWithoutMilestone(result);
         await lines.LineAsync(string.Empty).ConfigureAwait(false);
         await lines.LineAsync(
-            "Not quantum-safe, and no dated milestone known for it: " + Number(open)
+            "Assets that are not quantum-safe and have no dated milestone: " + Number(open)
             + (open == 0 ? "." : ". These use an algorithm that QDay does not recognise, a weakened one or a hybrid. They still need a person to look at them."))
             .ConfigureAwait(false);
         await lines.LineAsync(string.Empty).ConfigureAwait(false);

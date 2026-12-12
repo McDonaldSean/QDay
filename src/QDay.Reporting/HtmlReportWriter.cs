@@ -12,7 +12,7 @@ using QDay.Core.Scoring;
 namespace QDay.Reporting;
 
 /// <summary>
-/// Writes a report as one HTML file that needs nothing else: an overview with two charts (the priority of the findings, with how
+/// Writes a report as one HTML file that needs nothing else: an executive summary (the scan status, the assets by dated milestone and the sources of the milestones), an overview with two charts (the priority of the findings, with how
 /// they split by exposure and by who can fix them, and the findings by algorithm), the findings in a table that can be sorted and
 /// filtered, what could not be read, the scopes that were scanned and what each kind of finding means. The file is UTF-8 without a
 /// byte order mark and every line ends with LF.
@@ -531,7 +531,7 @@ public sealed class HtmlReportWriter : ReportWriter
         }
 
         var end = new StringBuilder("</tbody>\n</table>\n</div>\n");
-        end.Append("<p class=\"prose\">Not quantum-safe, and no dated milestone known for it: ").Append(Num(open))
+        end.Append("<p class=\"prose\">Assets that are not quantum-safe and have no dated milestone: ").Append(Num(open))
             .Append(open == 0 ? "." : ". These use an algorithm that QDay does not recognise, a weakened one or a hybrid. They still need a person to look at them.").Append("</p>\n");
         end.Append("<p class=\"prose\">").Append(Text(ReportText.MilestoneCaveat)).Append("</p>\n");
         end.Append("<p class=\"prose\">Sources, checked ").Append(Text(ReportText.MilestoneAsOf())).Append(":</p>\n<ul>\n");
