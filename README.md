@@ -34,25 +34,35 @@ What it scans today:
 | --- | --- | --- |
 | Azure | Key Vault certificates | The public key and the signature algorithm of each certificate |
 | Azure | Key Vault keys | The key type, its size or curve, and what the key is allowed to do |
+| Azure | Application Gateway listener certificates | The public key and the signature algorithm of the end-entity certificate of each TLS listener certificate |
 
 What QDay does not look at yet, so that a clean result is not read as more than it is:
 
 - Vaults that the credential may not read. Azure lists only the vaults the caller has read
   access to, and nothing says that another one is missing.
 - Keys in a Managed HSM. Only Key Vaults are scanned.
+- Application Gateways beyond their TLS listener certificates: the trusted root, trusted client and
+  authentication certificates, the SSL policies, and Application Gateway for Containers. A listener
+  certificate that comes from Key Vault has no public data on the gateway and is reported as skipped;
+  the Key Vault scan reports it when that vault can be read. A gateway is found through a
+  subscription or a management group, never through `--vault`.
 - Other Azure services, TLS settings, and other clouds. AWS is planned.
 - Certificates and keys that are stored as Key Vault secrets (PEM or PFX files).
 - Older versions of a certificate or key, certificates that are still pending, and deleted
   items. The current version of each certificate and key is read.
 - The certificates of the issuers. The verdict of a certificate covers its own key and the
-  signature on it, not the chain above it.
+  signature on it, not the chain above it. For a listener certificate that Azure returns with its
+  chain, only the end-entity certificate is reported.
 - Symmetric keys. A key that is neither RSA nor elliptic curve is reported as Unknown.
 
 ## It only reads
 
 QDay never changes a resource. It does not read secrets and it does not read private keys.
 Every request it sends goes through a guard that allows a fixed list of reads and refuses
-everything else. `qday permissions` prints the exact permissions a scan needs.
+everything else. `qday permissions` prints the exact permissions a scan needs. Besides the
+permissions for Key Vault, a scan of a subscription needs `Microsoft.Network/applicationGateways/read`
+on it, which the `Reader` role covers. QDay reads the gateways through Azure Resource Graph and
+never sends a request to a gateway.
 
 ## Run a scan
 
@@ -210,7 +220,7 @@ Also there when you need it:
 | Project | What it is | NuGet |
 | --- | --- | --- |
 | `QDay.Core` | The model, the algorithm classification, the scoring and the scan engine. No cloud SDK. | [QDay.Core][nuget-core] |
-| `QDay.Azure` | The Azure provider: Key Vault certificates and keys. | [QDay.Azure][nuget-azure] |
+| `QDay.Azure` | The Azure provider: Key Vault certificates and keys, and Application Gateway listener certificates. | [QDay.Azure][nuget-azure] |
 | `QDay.Reporting` | The report writers: CycloneDX CBOM, SARIF, Markdown, HTML and CSV. | [QDay.Reporting][nuget-reporting] |
 | `QDay.OpenTelemetry` | Optional: connects the telemetry of a scan to OpenTelemetry. | [QDay.OpenTelemetry][nuget-opentelemetry] |
 | `QDay.Cli` | The `qday` command. | Not packaged yet |

@@ -44,7 +44,7 @@ public class AzureDependencyInjectionTests
         Assert.Same(builder, returned);
         var provider = Single(services);
         Assert.Equal(("azure", "azure"), (provider.Id, provider.Name));
-        Assert.Equal(["azure.keyvault.certificates", "azure.keyvault.keys"], provider.Analyzers.Select(analyzer => analyzer.Descriptor.Id));
+        Assert.Equal(["azure.keyvault.certificates", "azure.keyvault.keys", "azure.applicationgateway.certificates"], provider.Analyzers.Select(analyzer => analyzer.Descriptor.Id));
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class AzureDependencyInjectionTests
 
         var rows = provider.DescribePermissions();
 
-        Assert.Equal(6, rows.Count);
+        Assert.Equal(7, rows.Count);
         Assert.All(rows, row => Assert.Equal("azure", row.ProviderId));
         Assert.Equal(
             [
@@ -181,12 +181,13 @@ public class AzureDependencyInjectionTests
                 ("azure.keyvault.certificates", "Microsoft.KeyVault/vaults/certificates/read", PermissionPlane.Data, "each Key Vault in scope", "Key Vault Reader", "Vault access policy with the certificate permissions Get and List"),
                 ("azure.keyvault.keys", "Microsoft.KeyVault/vaults/read", PermissionPlane.Management, "each subscription in scope", "Reader", (string?)null),
                 ("azure.keyvault.keys", "Microsoft.KeyVault/vaults/keys/read", PermissionPlane.Data, "each Key Vault in scope", "Key Vault Reader", "Vault access policy with the key permissions Get and List"),
+                ("azure.applicationgateway.certificates", "Microsoft.Network/applicationGateways/read", PermissionPlane.Management, "each subscription in scope", "Reader", (string?)null),
             ],
             rows.Select(row => (row.AnalyzerId, row.Action, row.Plane, row.Scope, row.SuggestedRole, row.Alternative)));
     }
 
     [Fact]
-    public void The_last_four_permissions_are_the_permissions_of_the_analyzer_descriptors_in_analyzer_order()
+    public void The_permissions_after_the_two_of_the_provider_are_the_permissions_of_the_analyzer_descriptors_in_analyzer_order()
     {
         var builder = NewBuilder(out var services);
         builder.AddAzure();

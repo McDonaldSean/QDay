@@ -1,0 +1,182 @@
+// Copyright (c) Sean McDonald
+// SPDX-License-Identifier: MIT
+
+using QDay.Azure.Internal;
+using QDay.Core.Model;
+using QDay.Core.Scanning;
+
+namespace QDay.Azure.Tests;
+
+public class ApplicationGatewayCertificateAnalyzerTests
+{
+    private const string ProviderName = "test-provider";
+    private const string Subscription = "00000000-0000-0000-0000-00000000000a";
+    private const string ScopeId = "/subscriptions/" + Subscription;
+    private const string GatewayType = "Microsoft.Network/applicationGateways";
+
+    private static readonly byte[] RsaCertificate = PublicCertBundles.Rsa();
+
+    private static ScanScope Scope(string kind = "subscription", string id = ScopeId) => new() { ProviderName = ProviderName, Kind = kind, Id = id, AccountId = "00000000-0000-0000-0000-000000000002" };
+
+    private static string GatewayId(string name) => ScopeId + "/resourceGroups/example-group/providers/Microsoft.Network/applicationGateways/" + name;
+
+    private static ApplicationGatewayRecord Gateway(string name, params ApplicationGatewayCertificateRecord[] certificates) => new()
+    {
+        Id = GatewayId(name),
+        Name = name,
+        Location = "westus",
+        SubscriptionId = Subscription,
+        Certificates = certificates,
+    };
+
+    private static ApplicationGatewayCertificateRecord Listener(string name) => new() { Name = name, PublicCertData = PublicCertBundles.Of(RsaCertificate) };
+
+    private static ApplicationGatewayCertificateAnalyzer Analyzer(Func<Task<ApplicationGatewayDiscovery>> discover, IReadOnlyList<PermissionRequirement>? permissions = null) =>
+        new(ProviderName, (_, _, _) => discover(), permissions ?? []);
+
+    private static ApplicationGatewayCertificateAnalyzer Analyzer(bool truncated, params ApplicationGatewayRecord[] gateways) =>
+        Analyzer(() => Task.FromResult(new ApplicationGatewayDiscovery { Gateways = gateways, Truncated = truncated }));
+
+    private static async Task<AnalyzerContext> RunAsync(ApplicationGatewayCertificateAnalyzer analyzer, ScanScope? scope = null)
+    {
+        var context = new AnalyzerContext(scope ?? Scope());
+        await analyzer.AnalyzeAsync(context, TestContext.Current.CancellationToken);
+        return context;
+    }
+
+    [Fact]
+    public void The_descriptor_names_the_analyzer_its_resource_type_its_scope_and_its_permissions()
+    {
+        PermissionRequirement permission = new()
+        {
+            ProviderId = "azure",
+            AnalyzerId = ApplicationGatewayCertificateAnalyzer.Id,
+            Action = "Microsoft.Network/applicationGateways/read",
+            Plane = PermissionPlane.Management,
+            Scope = "each subscription in scope",
+            SuggestedRole = "Reader",
+        };
+
+        var descriptor = Analyzer(truncated: false).Descriptor;
+        var withPermission = Analyzer(() => Task.FromResult(new ApplicationGatewayDiscovery { Gateways = [], Truncated = false }), [permission]).Descriptor;
+
+        Assert.Equal("azure.applicationgateway.certificates", descriptor.Id);
+        Assert.Equal("Application Gateway certificates", descriptor.DisplayName);
+        Assert.Equal(["Microsoft.Network/applicationGateways/sslCertificates"], descriptor.ResourceTypes);
+        Assert.Equal(["subscription"], descriptor.ScopeKinds);
+        Assert.Equal([permission], withPermission.Permissions);
+    }
+
+    [Fact]
+    public async Task The_certificates_of_every_gateway_are_reported_and_each_gateway_counts_as_examined()
+    {
+        var analyzer = Analyzer(false, Gateway("gw-one", Listener("a"), Listener("b")), Gateway("gw-empty"));
+
+        var context = await RunAsync(analyzer);
+
+        Assert.Equal([GatewayId("gw-one") + "/sslCertificates/a", GatewayId("gw-one") + "/sslCertificates/b"], context.Assets.Select(asset => asset.Id));
+        Assert.Empty(context.Skipped);
+        Assert.Equal(2, context.ResourcesExamined);
+        Assert.All(context.Assets, asset => Assert.Equal(ScopeId, asset.Location.ScopeId));
+    }
+
+    [Fact]
+    public async Task The_report_is_in_the_order_of_the_gateway_ids_whatever_the_order_of_the_rows()
+    {
+        var rows = new[]
+        {
+            Gateway("gw-b", Listener("x")),
+            Gateway("gw-c", new ApplicationGatewayCertificateRecord { Name = "held", HasKeyVaultSecret = true }),
+            Gateway("gw-a", Listener("x"), Listener("y")),
+        };
+
+        var forwards = await RunAsync(Analyzer(false, rows));
+        var backwards = await RunAsync(Analyzer(false, [.. rows.Reverse()]));
+
+        string[] assets = [GatewayId("gw-a") + "/sslCertificates/x", GatewayId("gw-a") + "/sslCertificates/y", GatewayId("gw-b") + "/sslCertificates/x"];
+        Assert.Equal(assets, forwards.Assets.Select(asset => asset.Id));
+        Assert.Equal(assets, backwards.Assets.Select(asset => asset.Id));
+        Assert.Equal(forwards.Skipped, backwards.Skipped);
+        Assert.Equal(GatewayId("gw-c") + "/sslCertificates/held", Assert.Single(forwards.Skipped).ResourceId);
+    }
+
+    [Fact]
+    public async Task A_key_vault_entry_is_skipped_with_its_reason_and_the_scope_is_not_otherwise_affected()
+    {
+        var analyzer = Analyzer(false, Gateway("gw-one", new ApplicationGatewayCertificateRecord { Name = "held", HasKeyVaultSecret = true }, Listener("plain")));
+
+        var context = await RunAsync(analyzer);
+
+        Assert.Single(context.Assets);
+        Assert.Equal(
+            new SkippedResource
+            {
+                ProviderName = ProviderName,
+                ResourceId = GatewayId("gw-one") + "/sslCertificates/held",
+                ResourceType = "Microsoft.Network/applicationGateways/sslCertificates",
+                Reason = SkipReason.Unsupported,
+                ErrorCode = "HeldInKeyVault",
+            },
+            Assert.Single(context.Skipped));
+    }
+
+    [Fact]
+    public async Task A_result_that_may_be_incomplete_is_reported_as_truncated_and_the_rows_that_came_are_read()
+    {
+        var context = await RunAsync(Analyzer(true, Gateway("gw-one", Listener("a"))));
+
+        Assert.Single(context.Assets);
+        Assert.Equal(
+            new SkippedResource { ProviderName = ProviderName, ResourceId = ScopeId, ResourceType = GatewayType, Reason = SkipReason.Error, ErrorCode = "ResultTruncated" },
+            Assert.Single(context.Skipped));
+    }
+
+    [Fact]
+    public async Task A_discovery_that_fails_skips_the_scope_with_the_reason_and_code_of_the_failure()
+    {
+        var analyzer = Analyzer(() => Task.FromException<ApplicationGatewayDiscovery>(KeyVaultTestData.Failure(403, "AuthorizationFailed")));
+
+        var context = await RunAsync(analyzer);
+
+        Assert.Empty(context.Assets);
+        Assert.Equal(0, context.ResourcesExamined);
+        Assert.Equal(
+            new SkippedResource { ProviderName = ProviderName, ResourceId = ScopeId, ResourceType = GatewayType, Reason = SkipReason.Forbidden, ErrorCode = "AuthorizationFailed" },
+            Assert.Single(context.Skipped));
+    }
+
+    [Fact]
+    public async Task A_caller_that_cancelled_gets_the_cancellation_and_not_a_skipped_scope()
+    {
+        using var source = new CancellationTokenSource();
+        var analyzer = Analyzer(() =>
+        {
+            source.Cancel();
+            return Task.FromException<ApplicationGatewayDiscovery>(KeyVaultTestData.Failure(500));
+        });
+        var context = new AnalyzerContext(Scope());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => analyzer.AnalyzeAsync(context, source.Token));
+
+        Assert.Empty(context.Skipped);
+    }
+
+    [Fact]
+    public async Task A_bug_in_the_discovery_is_not_taken_for_a_failure_of_the_service()
+    {
+        var analyzer = Analyzer(() => Task.FromException<ApplicationGatewayDiscovery>(new InvalidOperationException("a bug")));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(analyzer));
+    }
+
+    [Theory]
+    [InlineData("vault", "https://example-vault.vault.azure.net")]
+    [InlineData("subscription", "not-a-subscription")]
+    [InlineData("subscription", "/subscriptions/not-a-guid")]
+    public async Task A_scope_that_is_not_a_subscription_of_the_provider_is_refused(string kind, string id)
+    {
+        var analyzer = Analyzer(false);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => RunAsync(analyzer, Scope(kind, id)));
+    }
+}
