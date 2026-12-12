@@ -84,6 +84,39 @@ public class GatewayVaultCertificatesTests
         Assert.Single(client.Requested);
     }
 
+    [Fact]
+    public async Task A_vault_that_throttles_is_not_asked_again_for_another_certificate()
+    {
+        var client = new FakeVaultCertificateClient(
+            certificates: new() { ["other-cert"] = Cer },
+            failures: new() { ["web-cert"] = KeyVaultTestData.Failure(429, "TooManyRequests") });
+        var source = Source(client);
+
+        var first = await source.GetAsync(Current, TestContext.Current.CancellationToken);
+        var second = await source.GetAsync(new KeyVaultCertificateReference("KV-EXAMPLE.vault.azure.net", "other-cert", null), TestContext.Current.CancellationToken);
+        var otherVault = await source.GetAsync(new KeyVaultCertificateReference("kv-other.vault.azure.net", "other-cert", null), TestContext.Current.CancellationToken);
+
+        Assert.Equal(SkipReason.Throttled, first.Reason);
+        Assert.Same(first, second);
+        Assert.Equal(Cer, otherVault.Cer);
+        Assert.Equal(["web-cert", "other-cert"], client.Requested);
+    }
+
+    [Fact]
+    public async Task A_certificate_that_is_forbidden_does_not_stop_the_other_certificates_of_its_vault()
+    {
+        var client = new FakeVaultCertificateClient(
+            certificates: new() { ["other-cert"] = Cer },
+            failures: new() { ["web-cert"] = KeyVaultTestData.Failure(403, "ForbiddenByRbac") });
+        var source = Source(client);
+
+        await source.GetAsync(Current, TestContext.Current.CancellationToken);
+        var second = await source.GetAsync(new KeyVaultCertificateReference("kv-example.vault.azure.net", "other-cert", null), TestContext.Current.CancellationToken);
+
+        Assert.Equal(Cer, second.Cer);
+        Assert.Equal(["web-cert", "other-cert"], client.Requested);
+    }
+
     [Theory]
     [InlineData(403, "ForbiddenByRbac", SkipReason.Forbidden)]
     [InlineData(429, "TooManyRequests", SkipReason.Throttled)]
