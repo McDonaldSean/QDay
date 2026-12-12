@@ -123,6 +123,20 @@ public class ApplicationGatewayCertificateReaderTests
     }
 
     [Fact]
+    public void Entries_without_a_valid_name_have_distinct_ids_that_follow_their_position_and_cannot_be_a_valid_name()
+    {
+        var result = Read(
+            new ApplicationGatewayCertificateRecord { Index = 5, Name = null },
+            new ApplicationGatewayCertificateRecord { Index = 2, Name = null },
+            new ApplicationGatewayCertificateRecord { Index = 0, Name = "valid", HasKeyVaultSecret = true });
+
+        Assert.Equal(
+            [GatewayId + "/sslCertificates/valid", GatewayId + "/sslCertificates[2]", GatewayId + "/sslCertificates[5]"],
+            result.Skipped.Select(skipped => skipped.ResourceId));
+        Assert.False(ApplicationGatewayRecord.IsValidCertificateName("[2]"));
+    }
+
+    [Fact]
     public void A_certificate_that_the_bundle_holds_twice_is_the_end_entity()
     {
         var result = Read(Uploaded("listener", RsaCertificate, RsaCertificate));
@@ -172,10 +186,10 @@ public class ApplicationGatewayCertificateReaderTests
     [Fact]
     public void An_entry_without_a_valid_name_is_skipped_and_its_name_is_used_nowhere()
     {
-        var result = Read(new ApplicationGatewayCertificateRecord { Name = null, PublicCertData = PublicCertBundles.Of(RsaCertificate) });
+        var result = Read(new ApplicationGatewayCertificateRecord { Index = 3, Name = null, PublicCertData = PublicCertBundles.Of(RsaCertificate) });
 
         Assert.Empty(result.Assets);
-        Assert.Equal([Skip(GatewayId + "/sslCertificates", "InvalidCertificateName")], result.Skipped);
+        Assert.Equal([Skip(GatewayId + "/sslCertificates[3]", "InvalidCertificateName")], result.Skipped);
     }
 
     [Fact]
@@ -228,9 +242,9 @@ public class ApplicationGatewayCertificateReaderTests
         var entries = new[]
         {
             Uploaded("zeta", EcCertificate),
-            new ApplicationGatewayCertificateRecord { Name = null, PublicCertData = "AAAA" },
+            new ApplicationGatewayCertificateRecord { Index = 1, Name = null, PublicCertData = "AAAA" },
             Uploaded("alpha", RsaCertificate),
-            new ApplicationGatewayCertificateRecord { Name = "middle", HasKeyVaultSecret = true },
+            new ApplicationGatewayCertificateRecord { Index = 3, Name = "middle", HasKeyVaultSecret = true },
             Uploaded("Beta", RsaCertificate),
         };
 
@@ -241,7 +255,7 @@ public class ApplicationGatewayCertificateReaderTests
         Assert.Equal(assets, forwards.Assets.Select(asset => asset.Name));
         Assert.Equal(assets, backwards.Assets.Select(asset => asset.Name));
         Assert.Equal(forwards.Skipped.Select(skipped => skipped.ResourceId), backwards.Skipped.Select(skipped => skipped.ResourceId));
-        Assert.Equal([GatewayId + "/sslCertificates/middle", GatewayId + "/sslCertificates"], forwards.Skipped.Select(skipped => skipped.ResourceId));
+        Assert.Equal([GatewayId + "/sslCertificates/middle", GatewayId + "/sslCertificates[1]"], forwards.Skipped.Select(skipped => skipped.ResourceId));
     }
 
     [Fact]
@@ -255,6 +269,96 @@ public class ApplicationGatewayCertificateReaderTests
         var finding = Assert.Single(findings);
         Assert.Equal("QDAY1001", finding.RuleId);
         Assert.False(asset.IsQuantumSafe);
+    }
+
+    [Fact]
+    public void A_leaf_next_to_a_root_whose_intermediate_is_missing_is_the_end_entity()
+    {
+        var (leaf, _, root) = PublicCertBundles.Chain();
+
+        foreach (var order in new[] { new[] { leaf, root }, [root, leaf] })
+        {
+            var asset = Assert.Single(Read(Uploaded("listener", order)).Assets);
+
+            Assert.Contains("listener.example.test", asset.Certificate!.Subject, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void An_intermediate_and_a_root_without_a_leaf_have_no_end_entity_and_nothing_is_reported()
+    {
+        var (_, intermediate, root) = PublicCertBundles.Chain();
+
+        var result = Read(Uploaded("listener", intermediate, root));
+
+        Assert.Empty(result.Assets);
+        Assert.Equal([Skip(GatewayId + "/sslCertificates/listener", "NoEndEntity")], result.Skipped);
+    }
+
+    [Fact]
+    public void A_single_self_signed_certificate_alone_in_a_bundle_is_reported_also_when_it_is_a_certificate_authority()
+    {
+        var (_, _, root) = PublicCertBundles.Chain();
+
+        Assert.Single(Read(Uploaded("selfsigned", RsaCertificate)).Assets);
+        var asset = Assert.Single(Read(Uploaded("root", root)).Assets);
+        Assert.True(asset.Certificate!.IsCertificateAuthority);
+    }
+
+    [Fact]
+    public void Two_leaves_are_ambiguous_also_when_a_chain_is_next_to_them()
+    {
+        var (first, second, intermediate) = PublicCertBundles.TwoLeaves();
+
+        var result = Read(Uploaded("listener", first, second, intermediate));
+
+        Assert.Empty(result.Assets);
+        Assert.Equal([Skip(GatewayId + "/sslCertificates/listener", "AmbiguousEndEntity")], result.Skipped);
+    }
+
+    [Fact]
+    public void A_chain_certificate_that_cannot_be_read_does_not_make_the_entry_unreadable()
+    {
+        var (leaf, intermediate, _) = PublicCertBundles.Chain();
+        var junk = new AsnWriter(AsnEncodingRules.DER);
+        using (junk.PushSequence())
+        {
+            junk.WriteInteger(7);
+        }
+
+        var asset = Assert.Single(Read(Uploaded("listener", leaf, intermediate, junk.Encode())).Assets);
+
+        Assert.Contains("listener.example.test", asset.Certificate!.Subject, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_chain_certificate_that_is_well_formed_but_cannot_be_loaded_is_never_loaded()
+    {
+        // The intermediate has its dates damaged. The names and the flag are read from it, and the platform is never asked to load it.
+        var (leaf, intermediate, _) = PublicCertBundles.Chain();
+        var damaged = intermediate.ToArray();
+        var at = damaged.AsSpan().IndexOf("260101000000Z"u8);
+        Assert.True(at > 0);
+        "XXXXXXXXXXXXX"u8.CopyTo(damaged.AsSpan(at));
+        Assert.ThrowsAny<CryptographicException>(() => X509CertificateLoader.LoadCertificate(damaged));
+
+        var asset = Assert.Single(Read(Uploaded("listener", leaf, damaged)).Assets);
+
+        Assert.Contains("listener.example.test", asset.Certificate!.Subject, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_bundle_where_the_chosen_certificate_cannot_be_loaded_is_unreadable()
+    {
+        var damaged = RsaCertificate.ToArray();
+        var at = damaged.AsSpan().IndexOf("260101000000Z"u8);
+        Assert.True(at > 0);
+        "XXXXXXXXXXXXX"u8.CopyTo(damaged.AsSpan(at));
+
+        var result = Read(Uploaded("listener", damaged));
+
+        Assert.Equal([Skip(GatewayId + "/sslCertificates/listener", "UnreadableCertificate")], result.Skipped);
+        Assert.Empty(result.Assets);
     }
 
     [Fact]

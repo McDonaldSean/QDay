@@ -10,6 +10,9 @@ namespace QDay.Azure.Internal;
 /// <summary>One TLS listener certificate (<c>sslCertificates</c> entry) of an Application Gateway, as the query of <see cref="ResourceGraphQueries.ApplicationGateways"/> returns it.</summary>
 internal sealed record ApplicationGatewayCertificateRecord
 {
+    /// <summary>Gets the position of the entry in the <c>sslCertificates</c> array, counting every element, from zero. It names an entry whose name is not valid.</summary>
+    public int Index { get; init; }
+
     /// <summary>Gets the name of the certificate, or <see langword="null"/> unless it is 1 to 80 ASCII letters, digits, underscores, periods or hyphens. It is used in a resource ID, so nothing else is let through.</summary>
     public string? Name { get; init; }
 
@@ -115,8 +118,10 @@ internal sealed record ApplicationGatewayRecord
             return certificates;
         }
 
+        var index = -1;
         foreach (var entry in array.EnumerateArray())
         {
+            index++;
             if (entry.ValueKind != JsonValueKind.Object)
             {
                 continue;
@@ -133,6 +138,7 @@ internal sealed record ApplicationGatewayRecord
 
             certificates.Add(new ApplicationGatewayCertificateRecord
             {
+                Index = index,
                 Name = name is not null && IsValidName(name) ? name : null,
                 PublicCertData = publicCertData,
                 HasKeyVaultSecret = hasKeyVaultSecret,

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
@@ -28,11 +29,11 @@ internal sealed record ApplicationGatewayReadResult
 /// <para>
 /// Each entry of <see cref="ApplicationGatewayRecord.Certificates"/> is one of: a certificate (the <c>publicCertData</c> is read, see <see cref="Pkcs7CertificateBundle"/>; the end-entity certificate of the
 /// bundle is inspected with <see cref="CertificateInspector"/>, exactly as a Key Vault certificate is), or a skipped entry with <see cref="SkipReason.Unsupported"/> and one of these codes:
-/// <c>InvalidCertificateName</c> (the name is not 1 to 80 ASCII letters, digits, underscores, periods or hyphens; its text appears nowhere), <c>DuplicateCertificateName</c> (a name that an
+/// <c>InvalidCertificateName</c> (the name is not 1 to 80 ASCII letters, digits, underscores, periods or hyphens; its text appears nowhere, and the entry is named by its position in the array: <c>{gateway id}/sslCertificates[3]</c>, which no valid name can collide with), <c>DuplicateCertificateName</c> (a name that an
 /// earlier entry has, in any casing), <c>HeldInKeyVault</c> (no <c>publicCertData</c>, but a Key Vault secret: the certificate is reported by the Key Vault scan when that vault can be read),
 /// <c>NoCertificateContent</c> (neither), the codes of <see cref="Pkcs7CertificateBundle"/> (<c>UnreadableCertificateData</c>, <c>CertificateDataTooLarge</c>, <c>NoCertificateInBundle</c>,
-/// <c>TooManyCertificatesInBundle</c>), <c>AmbiguousEndEntity</c> (the bundle has more than one certificate that is not the issuer of another, or none) and <c>UnreadableCertificate</c> (a certificate
-/// that cannot be loaded or inspected).
+/// <c>TooManyCertificatesInBundle</c>), <c>AmbiguousEndEntity</c> (no single certificate can be chosen as the end entity), <c>NoEndEntity</c> (the bundle has a chain and no end-entity certificate, for example an intermediate and a root) and
+/// <c>UnreadableCertificate</c> (none of the certificates can be read, or the chosen one cannot be loaded or inspected).
 /// </para>
 /// <para>
 /// The entries are reported in the order of their names (ordinal), so that the result does not depend on the order in which the service listed them. The asset ID is the ID of the
@@ -77,6 +78,7 @@ internal static class ApplicationGatewayCertificateReader
         var entries = gateway.Certificates
             .OrderBy(entry => entry.Name is null)
             .ThenBy(entry => entry.Name, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Index)
             .ToList();
 
         foreach (var entry in entries)
@@ -85,7 +87,7 @@ internal static class ApplicationGatewayCertificateReader
 
             if (entry.Name is not { } name)
             {
-                Skip(InvalidNameForLog, gateway.Id + "/sslCertificates", "InvalidCertificateName");
+                Skip(InvalidNameForLog, gateway.Id + "/sslCertificates[" + entry.Index.ToString(CultureInfo.InvariantCulture) + "]", "InvalidCertificateName");
                 continue;
             }
 
@@ -121,32 +123,27 @@ internal static class ApplicationGatewayCertificateReader
                 return false;
             }
 
-            var certificates = new List<X509Certificate2>(encoded.Count);
+            // Only the certificate that is chosen is loaded: a chain certificate that the platform cannot load does not matter.
+            if (!TrySelectEndEntity(encoded, out var endEntity, out code))
+            {
+                return false;
+            }
+
+            var location = new AssetLocation
+            {
+                ProviderId = ProviderId,
+                ResourceId = certificateResourceId,
+                ResourceType = CertificateResourceType,
+                AccountId = gateway.TenantId ?? scopeAccountId,
+                ScopeId = scopeId,
+                ParentResourceId = gateway.Id,
+                Region = gateway.Location,
+            };
+
             try
             {
-                foreach (var bytes in encoded)
-                {
-                    certificates.Add(X509CertificateLoader.LoadCertificate(bytes));
-                }
-
-                if (!TrySelectEndEntity(certificates, out var endEntity))
-                {
-                    code = "AmbiguousEndEntity";
-                    return false;
-                }
-
-                var location = new AssetLocation
-                {
-                    ProviderId = ProviderId,
-                    ResourceId = certificateResourceId,
-                    ResourceType = CertificateResourceType,
-                    AccountId = gateway.TenantId ?? scopeAccountId,
-                    ScopeId = scopeId,
-                    ParentResourceId = gateway.Id,
-                    Region = gateway.Location,
-                };
-
-                asset = CertificateInspector.Inspect(endEntity, location, gateway.Name + "/" + certificateName);
+                using var certificate = X509CertificateLoader.LoadCertificate(endEntity.Der);
+                asset = CertificateInspector.Inspect(certificate, location, gateway.Name + "/" + certificateName);
                 code = string.Empty;
                 return true;
             }
@@ -154,13 +151,6 @@ internal static class ApplicationGatewayCertificateReader
             {
                 code = "UnreadableCertificate";
                 return false;
-            }
-            finally
-            {
-                foreach (var certificate in certificates)
-                {
-                    certificate.Dispose();
-                }
             }
         }
 
@@ -179,39 +169,52 @@ internal static class ApplicationGatewayCertificateReader
         }
     }
 
-    // The end-entity certificate is the one that is not the issuer of another certificate of the bundle: no other certificate has its subject as its issuer. With one certificate that is the one.
-    // A certificate that appears twice counts once. When there is not exactly one such certificate (two leaf certificates, or a ring of issuers) nothing is chosen.
-    private static bool TrySelectEndEntity(List<X509Certificate2> certificates, [NotNullWhen(true)] out X509Certificate2? endEntity)
+    // The end-entity certificate of a bundle:
+    // 1. Of the certificates that can be read (a chain certificate that cannot be read is left out), the candidates are those that issue no other certificate of the bundle: no other
+    //    certificate has their subject as its issuer. A certificate that appears twice counts once.
+    // 2. When more than one candidate is left (a leaf next to a root whose intermediate is missing, or a chain whose names are encoded in different ways), the ones that are a certificate authority
+    //    or self-issued are dropped.
+    // 3. Exactly one must be left, else the end entity is ambiguous. When the bundle has more than one certificate and that one is a certificate authority (an intermediate and a root, and no
+    //    leaf), there is no end entity and nothing is reported. A single certificate alone in a bundle is reported whatever it is, as a self-signed listener certificate is a normal thing.
+    // The chosen certificate is the only one that is loaded.
+    private static bool TrySelectEndEntity(IReadOnlyList<byte[]> encoded, [NotNullWhen(true)] out BundleCertificate? endEntity, out string code)
     {
         endEntity = null;
+        code = "UnreadableCertificate";
 
-        var distinct = new List<X509Certificate2>();
-        foreach (var certificate in certificates)
+        var distinct = new List<BundleCertificate>();
+        foreach (var bytes in encoded)
         {
-            if (!distinct.Exists(other => other.RawDataMemory.Span.SequenceEqual(certificate.RawDataMemory.Span)))
+            if (BundleCertificate.TryRead(bytes, out var certificate) && !distinct.Exists(other => other.Der.AsSpan().SequenceEqual(bytes)))
             {
                 distinct.Add(certificate);
             }
         }
 
-        foreach (var candidate in distinct)
+        if (distinct.Count == 0)
         {
-            var issuesAnother = distinct.Exists(other => !ReferenceEquals(other, candidate)
-                && other.IssuerName.RawData.AsSpan().SequenceEqual(candidate.SubjectName.RawData));
-            if (issuesAnother)
-            {
-                continue;
-            }
-
-            if (endEntity is not null)
-            {
-                endEntity = null;
-                return false;
-            }
-
-            endEntity = candidate;
+            return false;
         }
 
-        return endEntity is not null;
+        var candidates = distinct.FindAll(candidate => !distinct.Exists(other => !ReferenceEquals(other, candidate) && other.Issuer.AsSpan().SequenceEqual(candidate.Subject)));
+        if (candidates.Count > 1)
+        {
+            candidates = candidates.FindAll(candidate => !candidate.IsCertificateAuthority && !candidate.IsSelfIssued);
+        }
+
+        if (candidates.Count != 1)
+        {
+            code = "AmbiguousEndEntity";
+            return false;
+        }
+
+        if (distinct.Count > 1 && candidates[0].IsCertificateAuthority)
+        {
+            code = "NoEndEntity";
+            return false;
+        }
+
+        endEntity = candidates[0];
+        return true;
     }
 }

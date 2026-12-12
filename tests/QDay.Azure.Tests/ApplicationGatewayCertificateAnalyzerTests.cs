@@ -162,6 +162,22 @@ public class ApplicationGatewayCertificateAnalyzerTests
     }
 
     [Fact]
+    public async Task An_analysis_that_throws_part_of_the_way_reports_nothing_for_the_scope()
+    {
+        using var source = new CancellationTokenSource();
+
+        // The first gateway logs a skipped entry, and the logger cancels: the second gateway is never read.
+        var analyzer = Analyzer(true, Gateway("gw-a", Listener("a"), new ApplicationGatewayCertificateRecord { Name = "held", HasKeyVaultSecret = true }), Gateway("gw-b", Listener("b")));
+        var context = new AnalyzerContext(Scope(), new CancellingLogger(source));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => analyzer.AnalyzeAsync(context, source.Token));
+
+        Assert.Empty(context.Assets);
+        Assert.Empty(context.Skipped);
+        Assert.Equal(0, context.ResourcesExamined);
+    }
+
+    [Fact]
     public async Task A_bug_in_the_discovery_is_not_taken_for_a_failure_of_the_service()
     {
         var analyzer = Analyzer(() => Task.FromException<ApplicationGatewayDiscovery>(new InvalidOperationException("a bug")));
@@ -178,5 +194,15 @@ public class ApplicationGatewayCertificateAnalyzerTests
         var analyzer = Analyzer(false);
 
         await Assert.ThrowsAsync<ArgumentException>(() => RunAsync(analyzer, Scope(kind, id)));
+    }
+
+    private sealed class CancellingLogger(CancellationTokenSource source) : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => source.Cancel();
     }
 }

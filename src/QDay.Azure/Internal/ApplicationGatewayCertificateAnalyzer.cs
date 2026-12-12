@@ -14,9 +14,10 @@ namespace QDay.Azure.Internal;
 /// Cancellation follows the rule of <see cref="KeyVaultCertificateAnalyzer"/>: a caller that cancelled gets an <see cref="OperationCanceledException"/> for any failure of the discovery that
 /// <see cref="AzureErrors"/> knows, a refusal of the read-only guard is thrown as it is (also when it is wrapped), an exception that is not mapped (a bug) is thrown as it is, and a failure
 /// of the discovery that the caller did not cause is a skipped scope (<c>Microsoft.Network/applicationGateways</c>, with the reason and the code of the failure). When the query may have
-/// returned fewer rows than there are, the scope is also reported as skipped (<see cref="SkipReason.Error"/>, <c>ResultTruncated</c>) and the rows that came are read. A row without a usable
+/// returned fewer rows than there are, the scope is also reported as skipped (before the gateways) (<see cref="SkipReason.Error"/>, <c>ResultTruncated</c>) and the rows that came are read. A row without a usable
 /// gateway ID is dropped and counted in the log (as with Key Vaults). The assets and the skipped entries are reported in the order of the gateway IDs, so that the report does not depend on
-/// the order in which the service returned the rows. A gateway whose row was usable counts as examined, also when it has no listener certificate.
+/// the order in which the service returned the rows. A gateway whose row was usable counts as examined, also when it has no listener certificate. Everything is reported only after all gateways have been read, so an analysis that throws (a cancellation, a bug)
+/// reports nothing for the scope.
 /// </para>
 /// </summary>
 internal sealed class ApplicationGatewayCertificateAnalyzer : CryptoAnalyzer
@@ -105,21 +106,27 @@ internal sealed class ApplicationGatewayCertificateAnalyzer : CryptoAnalyzer
             return;
         }
 
+        // The query orders the rows, but the report does not depend on it.
+        var gateways = discovery.Value!.Gateways
+            .OrderBy(gateway => gateway.Id, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(gateway => gateway.Id, StringComparer.Ordinal);
+
+        // Nothing is reported to the context until every gateway has been read, so that an exception (a cancellation, a bug) reports nothing for the scope, as the Key Vault analyzer does.
+        var results = new List<ApplicationGatewayReadResult>();
+        foreach (var gateway in gateways)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            results.Add(ApplicationGatewayCertificateReader.Read(gateway, _providerName, scope.Id, scope.AccountId, context.Logger, cancellationToken));
+        }
+
         if (discovery.Value!.Truncated)
         {
             context.Report(Skipped(scope.Id, ApplicationGatewayCertificateReader.GatewayResourceType, SkipReason.Error, "ResultTruncated"));
         }
 
-        // The query orders the rows, but the report does not depend on it.
-        var gateways = discovery.Value.Gateways
-            .OrderBy(gateway => gateway.Id, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(gateway => gateway.Id, StringComparer.Ordinal);
-
-        foreach (var gateway in gateways)
+        foreach (var result in results)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var result = ApplicationGatewayCertificateReader.Read(gateway, _providerName, scope.Id, scope.AccountId, context.Logger, cancellationToken);
             foreach (var asset in result.Assets)
             {
                 context.Report(asset);
