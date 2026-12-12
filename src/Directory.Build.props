@@ -8,7 +8,6 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/McDonaldSean/QDay</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>https://github.com/McDonaldSean/QDay/releases</PackageReleaseNotes>
     <PackageTags>post-quantum;pqc;quantum;cryptography;certificates;keys;cbom;scanner;security;audit;quantum-readiness;quantum-safe;rsa;ecc;ecdsa;x509;nist;migration</PackageTags>
     <!-- The repository URL and the commit of a package come from git: SourceLink is part of the SDK. -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
@@ -23,6 +22,14 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'QDay.Cli'">
     <None Include="$(MSBuildThisFileDirectory)../README.md" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
+
+  <!-- The release notes of a package link to the GitHub Release of its own version, whose tag the Official build workflow creates as v{version}. The version is known only once
+       Nerdbank.GitVersioning has computed it, so the link is set just before the package is written. -->
+  <Target Name="SetPackageReleaseNotes" BeforeTargets="GenerateNuspec" DependsOnTargets="GetBuildVersion" Condition="'$(IsPackable)' == 'true'">
+    <PropertyGroup>
+      <PackageReleaseNotes>https://github.com/McDonaldSean/QDay/releases/tag/v$(PackageVersion)</PackageReleaseNotes>
+    </PropertyGroup>
+  </Target>
 
   <ItemGroup>
     <InternalsVisibleTo Include="$(MSBuildProjectName).Tests" />
