@@ -16,11 +16,11 @@ namespace QDay.Azure;
 
 /// <summary>
 /// The Azure provider of the scan engine. It turns the targets of <see cref="AzureScanOptions.Targets"/> into scopes (subscriptions and Key Vaults) and owns the analyzers that
-/// read the certificates and the keys of a scope, and the TLS listener certificates and the TLS policies of the HTTPS listeners of the Application Gateways of a subscription. Register it with <c>AddAzure</c> on a <c>QDayBuilder</c>, or pass an instance to a <see cref="ScanEngine"/>.
+/// read the certificates and the keys of a scope, the TLS listener certificates and the TLS policies of the HTTPS listeners of the Application Gateways of a subscription, and, only when <see cref="AzureScanOptions.ProbeTls"/> is on, the TLS key exchange of the sites and Front Door endpoints of a subscription. Register it with <c>AddAzure</c> on a <c>QDayBuilder</c>, or pass an instance to a <see cref="ScanEngine"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The provider only reads. It builds its own clients, so that every request goes through the read-only guard, and it never accepts a client from the caller.
+/// The provider only reads from Azure. It builds its own clients, so that every request goes through the read-only guard, and it never accepts a client from the caller.
 /// Its settings are copied when it is created, so changing the <see cref="AzureScanOptions"/> object afterwards has no effect. Creating it sends no request.
 /// </para>
 /// <para>
@@ -148,7 +148,7 @@ public sealed class AzureScanProvider : ScanProvider
             },
         ];
 
-        // The TLS analyzer reads the same gateways from the same run cache, so it needs the one permission of the gateway query and sends nothing else.
+        // The TLS policy analyzer reads the same gateways from the same run cache, so it needs the one permission of the gateway query and sends nothing else.
         PermissionRequirement[] gatewayTlsPermissions =
         [
             new PermissionRequirement
@@ -162,14 +162,45 @@ public sealed class AzureScanProvider : ScanProvider
             },
         ];
 
-        // The key analyzer comes after the certificate analyzer. Both take the vaults of a run from the same run cache, so the vaults are listed once. The gateway analyzers come last: the certificates, then the TLS policies of the listeners, which use the same gateway rows.
-        _analyzers =
+        // The key analyzer comes after the certificate analyzer. Both take the vaults of a run from the same run cache, so the vaults are listed once. The gateway analyzers come next: the certificates, then the TLS policies of the listeners, which use the same gateway rows.
+        // The TLS probe analyzer exists only when the caller turned the probe on: with the option off nothing is queried and nothing is probed. Its Azure requests are Resource Graph queries for host names;
+        // the probe itself connects to those hosts on port 443 and is not an Azure request (see AzureScanOptions.ProbeTls).
+        List<CryptoAnalyzer> analyzers =
         [
             new KeyVaultCertificateAnalyzer(_clients, new KeyVaultCertificateReader(_clients), _cacheKey, analyzerPermissions),
             new KeyVaultKeyAnalyzer(_clients, new KeyVaultKeyReader(_clients), _cacheKey, keyPermissions),
             new ApplicationGatewayCertificateAnalyzer(_clients, _cacheKey, gatewayPermissions),
             new ApplicationGatewayTlsAnalyzer(_clients, _cacheKey, gatewayTlsPermissions),
         ];
+
+        if (_settings.ProbeTls)
+        {
+            PermissionRequirement[] tlsPermissions =
+            [
+                new PermissionRequirement
+                {
+                    ProviderId = ProviderId,
+                    AnalyzerId = TlsKeyExchangeAnalyzer.Id,
+                    Action = "Microsoft.Web/sites/read",
+                    Plane = PermissionPlane.Management,
+                    Scope = "each subscription in scope",
+                    SuggestedRole = "Reader",
+                },
+                new PermissionRequirement
+                {
+                    ProviderId = ProviderId,
+                    AnalyzerId = TlsKeyExchangeAnalyzer.Id,
+                    Action = "Microsoft.Cdn/profiles/afdendpoints/read",
+                    Plane = PermissionPlane.Management,
+                    Scope = "each subscription in scope",
+                    SuggestedRole = "Reader",
+                },
+            ];
+
+            analyzers.Add(new TlsKeyExchangeAnalyzer(_clients, _cacheKey, tlsPermissions));
+        }
+
+        _analyzers = [.. analyzers];
     }
 
     /// <summary>Gets the ID of the kind of cloud this provider scans, <c>azure</c>.</summary>

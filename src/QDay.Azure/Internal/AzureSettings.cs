@@ -22,7 +22,8 @@ internal sealed class AzureSettings
         Action<AzureClientKind, ClientOptions>? configureClientOptions,
         IReadOnlyList<AzureScanTarget> targets,
         int maxConcurrentVaults,
-        int? resourceGraphPageSize)
+        int? resourceGraphPageSize,
+        bool probeTls)
     {
         ProviderName = providerName;
         Environment = environment;
@@ -32,6 +33,7 @@ internal sealed class AzureSettings
         Targets = targets;
         MaxConcurrentVaults = maxConcurrentVaults;
         ResourceGraphPageSize = resourceGraphPageSize;
+        ProbeTls = probeTls;
     }
 
     /// <summary>Gets the provider name.</summary>
@@ -54,6 +56,9 @@ internal sealed class AzureSettings
 
     /// <summary>Gets how many vaults are read at the same time.</summary>
     public int MaxConcurrentVaults { get; }
+
+    /// <summary>Gets a value indicating whether the TLS endpoints are probed.</summary>
+    public bool ProbeTls { get; }
 
     /// <summary>Gets the Resource Graph page size, or <see langword="null"/> to send none.</summary>
     public int? ResourceGraphPageSize { get; }
@@ -100,7 +105,8 @@ internal sealed class AzureSettings
             options.ConfigureClientOptions,
             targets,
             maxConcurrentVaults,
-            pageSize);
+            pageSize,
+            options.ProbeTls);
     }
 
     private static ReadOnlyCollection<AzureScanTarget> CopyTargets(IList<AzureScanTarget> targets, ResolvedEnvironment environment)

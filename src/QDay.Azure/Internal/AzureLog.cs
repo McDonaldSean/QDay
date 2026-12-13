@@ -22,6 +22,9 @@ internal static partial class AzureLog
     [LoggerMessage(EventId = 102, Level = LogLevel.Information, Message = "Discovered {GatewayCount} Application Gateway(s) in {SubscriptionCount} subscription(s).")]
     public static partial void ApplicationGatewaysDiscovered(ILogger logger, int gatewayCount, int subscriptionCount);
 
+    [LoggerMessage(EventId = 103, Level = LogLevel.Information, Message = "Found {HostCount} host name(s) to probe for TLS key exchange; {DroppedCount} name(s) were left out.")]
+    public static partial void TlsHostsDiscovered(ILogger logger, int hostCount, int droppedCount);
+
     [LoggerMessage(EventId = 110, Level = LogLevel.Warning, Message = "The certificates of Key Vault {VaultHost} were not read completely: {Reason} ({ErrorCode}).")]
     public static partial void VaultSkipped(ILogger logger, string vaultHost, SkipReason reason, string errorCode);
 
@@ -45,6 +48,9 @@ internal static partial class AzureLog
 
     [LoggerMessage(EventId = 122, Level = LogLevel.Warning, Message = "The keys of Key Vault {VaultHost} were not read completely: {Reason} ({ErrorCode}).")]
     public static partial void KeyVaultSkipped(ILogger logger, string vaultHost, SkipReason reason, string errorCode);
+
+    [LoggerMessage(EventId = 124, Level = LogLevel.Debug, Message = "TLS host {Host} was skipped: {Reason} ({ErrorCode}).")]
+    public static partial void TlsHostSkipped(ILogger logger, string host, SkipReason reason, string errorCode);
 
     [LoggerMessage(EventId = 123, Level = LogLevel.Debug, Message = "Certificate {CertificateName} of Application Gateway {GatewayName} was skipped: {Reason} ({ErrorCode}).")]
     public static partial void ApplicationGatewayCertificateSkipped(ILogger logger, string gatewayName, string certificateName, SkipReason reason, string errorCode);
