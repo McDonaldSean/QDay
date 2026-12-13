@@ -146,11 +146,50 @@ public class TlsProbeTests
     [InlineData("224.0.0.1", false)]
     [InlineData("ff02::1", false)]
     [InlineData("255.255.255.255", false)]
+    [InlineData("240.0.0.1", false)]
+    [InlineData("0.1.2.3", false)]
+    [InlineData("168.63.129.16", false)]
+    [InlineData("fec0::1", false)]
+    [InlineData("::", false)]
+    [InlineData("::127.0.0.1", false)]
+    [InlineData("::10.0.0.1", true)]
+    [InlineData("::ffff:169.254.169.254", false)]
+    [InlineData("::ffff:0:127.0.0.1", false)]
+    [InlineData("::ffff:0:203.0.113.5", true)]
+    [InlineData("64:ff9b::7f00:1", false)]
+    [InlineData("64:ff9b::a9fe:a9fe", false)]
+    [InlineData("64:ff9b::a83f:8110", false)]
+    [InlineData("64:ff9b::cb00:7105", true)]
+    [InlineData("2002:7f00:1::1", false)]
+    [InlineData("2002:a9fe:a9fe::", false)]
+    [InlineData("2002:a83f:8110::1", false)]
+    [InlineData("2002:cb00:7105::1", true)]
     [InlineData("10.0.0.4", true)]
+    [InlineData("172.16.5.5", true)]
+    [InlineData("192.168.1.1", true)]
+    [InlineData("100.64.0.1", true)]
+    [InlineData("fd00::1", true)]
     [InlineData("203.0.113.5", true)]
     [InlineData("2001:db8::1", true)]
-    public void The_connector_refuses_addresses_of_the_machine_itself_and_of_the_link(string address, bool allowed)
+    public void The_connector_refuses_addresses_of_the_machine_itself_and_of_the_link_and_judges_an_embedded_ipv4_address_by_itself(string address, bool allowed)
     {
         Assert.Equal(allowed, TlsConnector.IsAllowed(System.Net.IPAddress.Parse(address)));
+    }
+
+    private static readonly string[] ResolvedAddresses = ["2001:db8::1", "203.0.113.5", "127.0.0.1", "2001:db8::1", "203.0.113.6", "fe80::1", "::ffff:203.0.113.7", "203.0.113.5"];
+
+    [Fact]
+    public void The_connector_tries_the_ipv4_addresses_first_and_leaves_out_what_it_refuses_and_repeats()
+    {
+        var resolved = ResolvedAddresses.Select(System.Net.IPAddress.Parse);
+
+        Assert.Equal(["203.0.113.5", "203.0.113.6", "2001:db8::1", "::ffff:203.0.113.7"], TlsConnector.Order(resolved).Select(address => address.ToString()));
+    }
+
+    [Fact]
+    public void One_connection_attempt_is_shorter_than_the_probe_and_there_are_three_at_most()
+    {
+        Assert.True(TlsConnector.ConnectTimeout < TlsProbe.DefaultTimeout);
+        Assert.Equal((TimeSpan.FromSeconds(5), 3), (TlsConnector.ConnectTimeout, TlsConnector.MaxAttempts));
     }
 }
