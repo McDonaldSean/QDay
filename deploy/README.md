@@ -48,7 +48,7 @@ indexed values (`QDay__ScanJob__Subscriptions__0`).
 | `Cloud` | `public`, `usgov` or `china`. | `public` |
 
 With no subscription and no management group the job scans every subscription the identity can see, as `qday scan`
-does. The word `all` says so on purpose. A value that is not valid ends the job with exit code 3 before anything is
+does. The value `all` asks for the same. A value that is not valid ends the job with exit code 3 before anything is
 sent, and the log says which setting it was.
 
 The storage comes from the connection `ConnectionStrings__blobs`. A blob service URI such as
@@ -57,6 +57,44 @@ connection string, for the Azurite emulator `UseDevelopmentStorage=true`.
 
 Traces, metrics and logs are sent over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (the standard OpenTelemetry
 variables apply). Without it nothing is exported and the logs go to the console.
+
+## Run it with Aspire
+
+`QDay.AppHost` is the Aspire app model of the job. Locally it runs the job once as `Development`, with the
+[Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite) storage emulator for the reports and
+the Aspire dashboard for its traces, metrics and logs.
+
+You need the .NET 10 SDK, Docker running (Azurite is a container) and `az login`. Then give it the subscription to
+scan. Nothing in the repository holds it: put it in the user secrets of the app host, which live in your profile,
+or leave it out and the dashboard asks for it.
+
+```
+dotnet user-secrets set "Parameters:subscription-id" <subscription-id> --project deploy/QDay.AppHost
+dotnet run --project deploy/QDay.AppHost
+```
+
+The value is one ID, several separated by commas, or `all`. `Parameters:management-group-id` is optional.
+`aspire run` from the [Aspire CLI](https://aspire.dev) does the same as `dotnet run`.
+
+Open the dashboard link that is printed. The `scan-job` resource ends as `Finished` with the job's exit code. Its
+console and structured logs, the `qday.scan` trace and the `QDay` meter's metrics (`qday.assets`, `qday.findings`,
+`qday.resources.skipped`, `qday.requests.forbidden` and `qday.requests.throttled`) are on the dashboard's pages. From
+a terminal, `aspire describe`, `aspire logs scan-job` and `aspire otel traces scan-job` show the same resources, logs
+and traces; metrics are only on the dashboard.
+
+The reports are in the `reports` container of the emulator, one folder per run, until the app host stops: the
+emulator keeps no data. Open them with [Azure Storage Explorer](https://learn.microsoft.com/azure/storage/storage-explorer/vs-azure-storage-explorer)
+or another client of Azurite, on the blob port that the dashboard shows for `storage`.
+
+The app host starts Azurite with `--skipApiVersionCheck`: the blob client asks for a newer API version than the
+emulator knows, and Azurite would refuse every request.
+
+## The Azure model
+
+`aspire publish` turns the same app model into Bicep: an Azure Container Apps environment, a storage account, and the
+job as a scheduled Container Apps job that runs every day at 06:00 UTC, as `Production`, with a managed identity that
+gets data access to the storage account. Deploying it is not part of this repository yet; it will come from the
+workflows, which build the container image. The identity still needs the scan permissions in "In Azure" below.
 
 ## Run it by hand
 
