@@ -115,6 +115,47 @@ public class TlsKeyExchangeAssetsTests
         Assert.Equal("alert:40", asset.Properties["azure.tls.resultFullOffer"]);
     }
 
+    [Fact]
+    public void A_hybrid_group_in_the_full_offer_makes_the_group_supported_even_when_the_hybrid_only_probe_got_no_reply()
+    {
+        var asset = Create(TlsProbeResult.Of(TlsProbeKind.Closed), Retry(TlsGroups.X25519MlKem768)).Asset!;
+
+        Assert.Equal("yes", asset.Properties["azure.tls.pqGroupSupported"]);
+        Assert.Equal("closed", asset.Properties["azure.tls.resultPqOnlyOffer"]);
+    }
+
+    [Theory]
+    [InlineData(40, "no")]
+    [InlineData(47, "no")]
+    [InlineData(71, "no")]
+    [InlineData(70, "unknown")]
+    [InlineData(80, "unknown")]
+    public void Only_an_alert_that_says_there_is_no_group_in_common_makes_the_group_not_supported(int alert, string expected)
+    {
+        var asset = Create(Alert((byte)alert), Retry(TlsGroups.X25519)).Asset!;
+
+        Assert.Equal(expected, asset.Properties["azure.tls.pqGroupSupported"]);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void A_probe_that_got_no_usable_reply_does_not_say_the_group_is_not_supported(int kind)
+    {
+        var asset = Create(TlsProbeResult.Of((TlsProbeKind)kind), Retry(TlsGroups.X25519)).Asset!;
+
+        Assert.Equal("unknown", asset.Properties["azure.tls.pqGroupSupported"]);
+    }
+
+    [Fact]
+    public void A_tls_12_hello_in_reply_to_the_hybrid_only_offer_does_not_say_the_group_is_not_supported()
+    {
+        var asset = Create(Tls12(TlsKeyExchange.Ecdhe), Tls12(TlsKeyExchange.Ecdhe)).Asset!;
+
+        Assert.Equal("unknown", asset.Properties["azure.tls.pqGroupSupported"]);
+    }
+
     [Theory]
     [InlineData(6, "TlsTimeout", SkipReason.Unreachable)]
     [InlineData(7, "TlsConnectionRefused", SkipReason.Unreachable)]

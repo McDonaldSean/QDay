@@ -69,7 +69,7 @@ internal static class TlsKeyExchangeAssets
             ["azure.tls.version"] = primary.VersionName ?? "unknown",
             ["azure.tls.keyExchange"] = KeyExchangeName(primary),
             ["azure.tls.resultPqOnlyOffer"] = postQuantumOnly.Word,
-            ["azure.tls.pqGroupSupported"] = PostQuantumSupported(postQuantumOnly),
+            ["azure.tls.pqGroupSupported"] = PostQuantumSupported(postQuantumOnly, postQuantumFirst),
         };
 
         if (GroupName(postQuantumOnly) is { } onlyGroup)
@@ -113,13 +113,18 @@ internal static class TlsKeyExchangeAssets
         _ => "RSA",
     };
 
-    // "yes" when a server answered the hybrid-only offer with a group, "no" when it answered with an alert or a hello of TLS 1.2 (it cannot use a hybrid group), "unknown" when it said nothing useful.
-    private static string PostQuantumSupported(TlsProbeResult onlyHybrid) => onlyHybrid switch
+    // "yes" when a server selected a hybrid group in either probe. "no" only when the probe that offered nothing but hybrid groups drew an alert that says the server has no group in common
+    // (handshake_failure 40, illegal_parameter 47, insufficient_security 71), or a classical group (it was not offered, so this should not happen). A closed connection, a timeout, a TLS 1.2 hello, an alert
+    // of another kind and a reply that is not TLS say nothing about the groups, so they are "unknown".
+    private static string PostQuantumSupported(TlsProbeResult onlyHybrid, TlsProbeResult? full)
     {
-        { Group: { } group } when TlsGroups.IsHybrid(group) => "yes",
-        { Kind: TlsProbeKind.Alert } or { KeyExchange: not null } => "no",
-        _ => "unknown",
-    };
+        if ((onlyHybrid.Group is { } onlyGroup && TlsGroups.IsHybrid(onlyGroup)) || (full?.Group is { } fullGroup && TlsGroups.IsHybrid(fullGroup)))
+        {
+            return "yes";
+        }
+
+        return onlyHybrid is { Kind: TlsProbeKind.Alert, AlertDescription: 40 or 47 or 71 } || onlyHybrid.Group is not null ? "no" : "unknown";
+    }
 
     private static CryptoAlgorithm AlgorithmOf(TlsProbeResult result)
     {
