@@ -1,5 +1,7 @@
 # Checks a pull request into main. A draft is skipped until it is marked ready for review.
 # This workflow can only read: it never publishes.
+# The ruleset of main requires one check, "All checks passed", so that jobs can be renamed, split or added
+# without changing the ruleset.
 name: PR
 
 on:
@@ -18,3 +20,21 @@ jobs:
   build:
     if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/build.yml
+
+  passed:
+    name: All checks passed
+    needs: build
+    # always(): a build that failed or was cancelled must fail this check, not skip it, because GitHub counts a
+    # skipped job as passing. Drafts are skipped, like the build.
+    if: ${{ always() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless the whole build passed
+        env:
+          RESULT: ${{ needs.build.result }}
+        run: |
+          if [ "$RESULT" != "success" ]; then
+            echo "::error::The build ended with: $RESULT"
+            exit 1
+          fi

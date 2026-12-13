@@ -45,7 +45,7 @@ archives (see Releases).
 | `samples/` | Small runnable programs that show the library API, described in `samples/README.md`. |
 | `tests/` | One xUnit v3 project per source project. |
 | `docs/` | User-facing documentation, including `docs/scoring.md`. |
-| `.github/workflows` | `pr.yml` checks pull requests, `official.yml` builds `main` and publishes releases, `build.yml` holds the steps both share. |
+| `.github/workflows` | `pr.yml` checks pull requests, `official.yml` builds `main` and publishes releases, `build.yml` holds the steps both share. Merging into `main` requires one check, `All checks passed` from `pr.yml`, which passes only when every build job passed. |
 
 ## Rules of the project
 
