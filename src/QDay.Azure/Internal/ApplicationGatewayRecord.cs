@@ -26,6 +26,57 @@ internal sealed record ApplicationGatewayCertificateRecord
     public string? KeyVaultSecretId { get; init; }
 }
 
+/// <summary>An <c>sslPolicy</c> object of a gateway or of an SSL profile, as the query returns it. Every text is clean text (see <see cref="GraphJson.CleanText(string?)"/>) or <see langword="null"/>.</summary>
+internal sealed record ApplicationGatewaySslPolicyRecord
+{
+    /// <summary>Gets the <c>policyType</c>: <c>Predefined</c>, <c>Custom</c> or <c>CustomV2</c> as the service writes it, or <see langword="null"/>.</summary>
+    public string? PolicyType { get; init; }
+
+    /// <summary>Gets the <c>policyName</c>, for example <c>AppGwSslPolicy20220101</c>, or <see langword="null"/>.</summary>
+    public string? PolicyName { get; init; }
+
+    /// <summary>Gets the <c>minProtocolVersion</c>, for example <c>TLSv1_2</c>, or <see langword="null"/>.</summary>
+    public string? MinProtocolVersion { get; init; }
+
+    /// <summary>Gets the <c>cipherSuites</c>, in the order the service returned them. An element that is not clean text is an empty string, which no cipher suite is.</summary>
+    public IReadOnlyList<string> CipherSuites { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether <c>disabledSslProtocols</c> names at least one protocol.</summary>
+    public bool HasDisabledProtocols { get; init; }
+
+    /// <summary>Gets a value indicating whether the object says nothing of a policy: no type, name, minimum version or cipher suite, and no disabled protocol.</summary>
+    public bool IsEmpty => PolicyType is null && PolicyName is null && MinProtocolVersion is null && CipherSuites.Count == 0 && !HasDisabledProtocols;
+}
+
+/// <summary>One SSL profile (<c>sslProfiles</c> entry) of an Application Gateway.</summary>
+internal sealed record ApplicationGatewaySslProfileRecord
+{
+    /// <summary>Gets the name of the profile, or <see langword="null"/> when it is not a valid name.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>Gets the listener-specific SSL policy of the profile, or <see langword="null"/> when it has none.</summary>
+    public ApplicationGatewaySslPolicyRecord? SslPolicy { get; init; }
+}
+
+/// <summary>One HTTP listener (<c>httpListeners</c> entry) of an Application Gateway.</summary>
+internal sealed record ApplicationGatewayListenerRecord
+{
+    /// <summary>Gets the position of the entry in the <c>httpListeners</c> array, counting every element, from zero. It names an entry whose name is not valid.</summary>
+    public int Index { get; init; }
+
+    /// <summary>Gets the name of the listener, or <see langword="null"/> unless it is 1 to 80 ASCII letters, digits, underscores, periods or hyphens.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>Gets the <c>protocol</c> (<c>Http</c> or <c>Https</c>), or <see langword="null"/>.</summary>
+    public string? Protocol { get; init; }
+
+    /// <summary>Gets a value indicating whether the listener has an <c>sslProfile</c> reference, whatever it says.</summary>
+    public bool HasSslProfile { get; init; }
+
+    /// <summary>Gets the name of the SSL profile that the listener names (the last segment of <c>sslProfile.id</c>, when the segment before it is <c>sslProfiles</c>), or <see langword="null"/> when there is none or the reference has another shape.</summary>
+    public string? SslProfileName { get; init; }
+}
+
 /// <summary>One Application Gateway as the query of <see cref="ResourceGraphQueries.ApplicationGateways"/> returns it.</summary>
 internal sealed record ApplicationGatewayRecord
 {
@@ -52,6 +103,18 @@ internal sealed record ApplicationGatewayRecord
 
     /// <summary>Gets the TLS listener certificates, in the order the service returned them.</summary>
     public required IReadOnlyList<ApplicationGatewayCertificateRecord> Certificates { get; init; }
+
+    /// <summary>Gets the <c>sslPolicy</c> of the gateway, or <see langword="null"/> when the row has none.</summary>
+    public ApplicationGatewaySslPolicyRecord? SslPolicy { get; init; }
+
+    /// <summary>Gets the read-only <c>defaultPredefinedSslPolicy</c>: the policy that applies when the gateway sets none, or <see langword="null"/> when the row does not say.</summary>
+    public string? DefaultPredefinedSslPolicy { get; init; }
+
+    /// <summary>Gets the SSL profiles, in the order the service returned them.</summary>
+    public IReadOnlyList<ApplicationGatewaySslProfileRecord> SslProfiles { get; init; } = [];
+
+    /// <summary>Gets the HTTP listeners, in the order the service returned them.</summary>
+    public IReadOnlyList<ApplicationGatewayListenerRecord> HttpListeners { get; init; } = [];
 
     /// <summary>Checks the name of a listener certificate: 1 to 80 ASCII letters, digits, underscores, periods or hyphens.</summary>
     /// <param name="name">The name to check.</param>
@@ -84,6 +147,10 @@ internal sealed record ApplicationGatewayRecord
             SubscriptionId = subscriptionId,
             TenantId = GraphJson.GetString(row, "tenantId"),
             Certificates = ReadCertificates(row),
+            SslPolicy = ReadPolicy(row, "sslPolicy"),
+            DefaultPredefinedSslPolicy = GraphJson.GetString(row, "defaultPredefinedSslPolicy"),
+            SslProfiles = ReadProfiles(row),
+            HttpListeners = ReadListeners(row),
         };
         return true;
     }
@@ -153,6 +220,114 @@ internal sealed record ApplicationGatewayRecord
         }
 
         return certificates;
+    }
+
+    private static ApplicationGatewaySslPolicyRecord? ReadPolicy(JsonElement parent, string name)
+    {
+        if (parent.ValueKind != JsonValueKind.Object || !parent.TryGetProperty(name, out var policy) || policy.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var cipherSuites = new List<string>();
+        if (policy.TryGetProperty("cipherSuites", out var suites) && suites.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var suite in suites.EnumerateArray())
+            {
+                cipherSuites.Add(suite.ValueKind == JsonValueKind.String ? GraphJson.CleanText(suite.GetString()) ?? string.Empty : string.Empty);
+            }
+        }
+
+        return new ApplicationGatewaySslPolicyRecord
+        {
+            PolicyType = GraphJson.GetString(policy, "policyType"),
+            PolicyName = GraphJson.GetString(policy, "policyName"),
+            MinProtocolVersion = GraphJson.GetString(policy, "minProtocolVersion"),
+            CipherSuites = cipherSuites,
+            HasDisabledProtocols = policy.TryGetProperty("disabledSslProtocols", out var disabled) && disabled.ValueKind == JsonValueKind.Array && disabled.GetArrayLength() > 0,
+        };
+    }
+
+    private static List<ApplicationGatewaySslProfileRecord> ReadProfiles(JsonElement row)
+    {
+        var profiles = new List<ApplicationGatewaySslProfileRecord>();
+        if (row.ValueKind != JsonValueKind.Object || !row.TryGetProperty("sslProfiles", out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return profiles;
+        }
+
+        foreach (var entry in array.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var name = GraphJson.GetString(entry, "name");
+            profiles.Add(new ApplicationGatewaySslProfileRecord
+            {
+                Name = name is not null && IsValidName(name) ? name : null,
+                SslPolicy = entry.TryGetProperty("properties", out var properties) ? ReadPolicy(properties, "sslPolicy") : null,
+            });
+        }
+
+        return profiles;
+    }
+
+    private static List<ApplicationGatewayListenerRecord> ReadListeners(JsonElement row)
+    {
+        var listeners = new List<ApplicationGatewayListenerRecord>();
+        if (row.ValueKind != JsonValueKind.Object || !row.TryGetProperty("httpListeners", out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return listeners;
+        }
+
+        var index = -1;
+        foreach (var entry in array.EnumerateArray())
+        {
+            index++;
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var name = GraphJson.GetString(entry, "name");
+            string? protocol = null;
+            var hasProfile = false;
+            string? profileName = null;
+            if (entry.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object)
+            {
+                protocol = GraphJson.GetString(properties, "protocol");
+                if (properties.TryGetProperty("sslProfile", out var profile) && profile.ValueKind == JsonValueKind.Object)
+                {
+                    hasProfile = true;
+                    profileName = ProfileNameOf(GraphJson.GetString(profile, "id"));
+                }
+            }
+
+            listeners.Add(new ApplicationGatewayListenerRecord
+            {
+                Index = index,
+                Name = name is not null && IsValidName(name) ? name : null,
+                Protocol = protocol,
+                HasSslProfile = hasProfile,
+                SslProfileName = profileName,
+            });
+        }
+
+        return listeners;
+    }
+
+    // The ID of a profile ends with /sslProfiles/{name}. Anything else is not a reference that can be followed.
+    private static string? ProfileNameOf(string? id)
+    {
+        if (id is null)
+        {
+            return null;
+        }
+
+        var segments = id.Split('/');
+        return segments.Length >= 2 && segments[^2].Equals("sslProfiles", StringComparison.OrdinalIgnoreCase) && IsValidName(segments[^1]) ? segments[^1] : null;
     }
 
     // A string property of any length (the caller bounds it), or null when it is absent, not a string or empty.
