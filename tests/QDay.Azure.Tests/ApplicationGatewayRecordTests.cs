@@ -147,6 +147,7 @@ public class ApplicationGatewayRecordTests
 
         Assert.StartsWith("resources | where type =~ 'microsoft.network/applicationgateways' | project ", query, StringComparison.Ordinal);
         Assert.Contains("sslCertificates = properties.sslCertificates", query, StringComparison.Ordinal);
+        Assert.Contains("skuTier = tostring(properties.sku.tier)", query, StringComparison.Ordinal);
         Assert.Contains("sslPolicy = properties.sslPolicy", query, StringComparison.Ordinal);
         Assert.Contains("sslProfiles = properties.sslProfiles", query, StringComparison.Ordinal);
         Assert.Contains("httpListeners = properties.httpListeners", query, StringComparison.Ordinal);

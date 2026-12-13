@@ -104,6 +104,9 @@ internal sealed record ApplicationGatewayRecord
     /// <summary>Gets the TLS listener certificates, in the order the service returned them.</summary>
     public required IReadOnlyList<ApplicationGatewayCertificateRecord> Certificates { get; init; }
 
+    /// <summary>Gets the tier of the SKU (<c>Standard_v2</c>, <c>WAF</c> and so on), or <see langword="null"/> when the row does not say.</summary>
+    public string? SkuTier { get; init; }
+
     /// <summary>Gets the <c>sslPolicy</c> of the gateway, or <see langword="null"/> when the row has none.</summary>
     public ApplicationGatewaySslPolicyRecord? SslPolicy { get; init; }
 
@@ -147,6 +150,7 @@ internal sealed record ApplicationGatewayRecord
             SubscriptionId = subscriptionId,
             TenantId = GraphJson.GetString(row, "tenantId"),
             Certificates = ReadCertificates(row),
+            SkuTier = GraphJson.GetString(row, "skuTier"),
             SslPolicy = ReadPolicy(row, "sslPolicy"),
             DefaultPredefinedSslPolicy = GraphJson.GetString(row, "defaultPredefinedSslPolicy"),
             SslProfiles = ReadProfiles(row),
