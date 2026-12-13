@@ -37,7 +37,7 @@ internal sealed class ScanJobOptions
     /// <summary>The blob container the reports go to.</summary>
     public string? ContainerName { get; set; }
 
-    /// <summary>The Azure cloud: <c>public</c>, <c>usgov</c> or <c>china</c>.</summary>
+    /// <summary>The Azure cloud: <c>AzurePublicCloud</c>, <c>AzureGovernment</c> or <c>AzureChina</c>, the names of <c>ArmEnvironment</c> in the Azure SDK.</summary>
     public string? Cloud { get; set; }
 
     /// <summary>The storage: a blob service URI or a connection string (<c>ConnectionStrings__blobs</c>).</summary>

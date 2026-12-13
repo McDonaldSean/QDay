@@ -46,7 +46,7 @@ indexed values (`QDay__ScanJob__Subscriptions__0`).
 | `ManagedIdentityResourceId` | Resource ID of a user-assigned managed identity, for example `/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/example-identity`. Used only when the job signs in with a managed identity. | the system-assigned identity |
 | `Reports` | Formats: `cbom`, `sarif`, `md`, `html`, `csv`. | all five |
 | `ContainerName` | Blob container for the reports. | `reports` |
-| `Cloud` | `public`, `usgov` or `china`. | `public` |
+| `Cloud` | The Azure cloud, by the name of `ArmEnvironment` in the Azure SDK, in any case: `AzurePublicCloud`, `AzureGovernment` or `AzureChina`. | `AzurePublicCloud` |
 
 With no subscription and no management group the job scans every subscription the identity can see, as `qday scan`
 does. The value `all` asks for the same.
