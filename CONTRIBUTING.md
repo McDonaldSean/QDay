@@ -30,7 +30,8 @@ dotnet format QDay.slnx --verify-no-changes
 
 All four must pass with zero warnings before a change is committed. Warnings are errors, so a
 warning fails the build. The PR workflow runs the same checks on Linux for every pull request
-that is not a draft, and also builds `qday` with Native AOT.
+that is not a draft, and also builds `qday` with Native AOT on Linux and on Windows and packs the release
+archives (see Releases).
 
 ## Layout
 
@@ -167,6 +168,14 @@ A merge to `main` builds, tests and packs, but publishes nothing. To release wha
    nuget.org can be hidden but never removed or published again.
 3. After approval it publishes the packages, then creates the tag, such as `v0.1.5`, and a
    GitHub release whose notes list the pull requests merged since the last release.
+
+What a release carries, besides the packages on nuget.org: the `qday` command as a self-contained Native AOT
+executable for Linux x64 and for Windows x64. Each is an archive (`qday-<version>-linux-x64.tar.gz` with the
+executable bit set, `qday-<version>-win-x64.zip`) that holds the executable and the license, and each has a
+`.sha256` file. Native AOT cannot cross-compile, so the `cli` job of `build.yml` builds on a Linux and a
+Windows runner, and every pull request makes the same archives. The version in their names is the version of the
+packages. Before it pushes anything to nuget.org, the Official build checks that exactly these four files exist
+for the version it is about to release, and that the checksums match. The debug symbol files are not attached.
 
 The release notes on nuget.org are a link to that GitHub release: each package links to the tag of
 its own version. The titles of the pull requests are the release notes, so write them for a reader

@@ -26,8 +26,9 @@ For each certificate and key it finds, QDay answers two questions:
 ## Status
 
 QDay is early: a version that starts with 0 may still change in ways that break your code. The
-libraries are on nuget.org; the `qday` command is not packaged yet, so you run it from source.
-The [release notes][releases] say what is in each release.
+libraries are on nuget.org. The `qday` command is a self-contained executable that each [GitHub
+release][releases] carries for Linux x64 and Windows x64; it is not a NuGet package. The release notes
+say what is in each release.
 
 What it scans today:
 
@@ -89,6 +90,37 @@ skipped, with the reason. Each such certificate is read once per run, however ma
 
 ## Run a scan
 
+`qday` signs in with your Azure CLI login, so you need the Azure CLI and an account that may read
+what you scan.
+
+### From a release
+
+Download the archive for your system and its `.sha256` file from the [latest release][latest]:
+`qday-<version>-linux-x64.tar.gz` or `qday-<version>-win-x64.zip`. The executable is self-contained, so
+no .NET is needed. The checksum catches a damaged download. It is published next to the archive, so it
+is no proof of who made the archive.
+
+Linux:
+
+```
+sha256sum --check qday-<version>-linux-x64.tar.gz.sha256
+tar -xzf qday-<version>-linux-x64.tar.gz
+az login
+./qday-<version>-linux-x64/qday scan --subscription <subscription-id>
+```
+
+Windows (PowerShell). The two hashes must be the same, ignoring upper and lower case:
+
+```
+(Get-FileHash qday-<version>-win-x64.zip -Algorithm SHA256).Hash
+(Get-Content qday-<version>-win-x64.zip.sha256).Split(' ')[0]
+Expand-Archive qday-<version>-win-x64.zip .
+az login
+.\qday-<version>-win-x64\qday.exe scan --subscription <subscription-id>
+```
+
+### From source
+
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and the Azure CLI.
 
 ```
@@ -138,7 +170,7 @@ Useful options:
 | `--out <directory>` | Where the report files go. |
 | `--fail-on <priority>` | Exit with code 1 when a finding has this priority or a higher one. |
 
-`dotnet run --project src/QDay.Cli -- scan --help` lists every option.
+`qday scan --help` (from source: `dotnet run --project src/QDay.Cli -- scan --help`) lists every option.
 
 Exit codes: `0` the scan is complete, `1` a finding reached `--fail-on`, `2` the scan is
 incomplete, `3` the scan could not run, `130` it was cancelled. A vault that the account is not
@@ -280,7 +312,7 @@ Also there when you need it:
 | `QDay.Azure` | The Azure provider: Key Vault certificates and keys, Application Gateway listener certificates and the key exchange of HTTPS listeners. | [QDay.Azure][nuget-azure] |
 | `QDay.Reporting` | The report writers: CycloneDX CBOM, SARIF, Markdown, HTML and CSV. | [QDay.Reporting][nuget-reporting] |
 | `QDay.OpenTelemetry` | Optional: connects the telemetry of a scan to OpenTelemetry. | [QDay.OpenTelemetry][nuget-opentelemetry] |
-| `QDay.Cli` | The `qday` command. | Not packaged yet |
+| `QDay.Cli` | The `qday` command. | Not a package: an executable on each [GitHub release][releases] |
 
 ## Contributing
 
@@ -301,6 +333,7 @@ AWS are trademarks of their respective owners and are used only to describe comp
 [nuget-reporting]: https://www.nuget.org/packages/QDay.Reporting
 [nuget-opentelemetry]: https://www.nuget.org/packages/QDay.OpenTelemetry
 [releases]: https://github.com/McDonaldSean/QDay/releases
+[latest]: https://github.com/McDonaldSean/QDay/releases/latest
 [sample]: https://github.com/McDonaldSean/QDay/blob/main/samples/README.md
 [scoring]: https://github.com/McDonaldSean/QDay/blob/main/docs/scoring.md
 [contributing]: https://github.com/McDonaldSean/QDay/blob/main/CONTRIBUTING.md
