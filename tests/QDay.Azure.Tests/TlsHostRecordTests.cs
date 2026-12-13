@@ -26,6 +26,16 @@ public class TlsHostRecordTests
     [InlineData("*.example.net", false)]
     [InlineData("example-site.scm.azurewebsites.net", false)]
     [InlineData("scm.example.net", true)]
+    [InlineData("example-site.scm.example.net", true)]
+    [InlineData("www.scm.contoso.net", true)]
+    [InlineData("example-site.scm.example-ase.appserviceenvironment.net", false)]
+    [InlineData("EXAMPLE-SITE.SCM.Example-Ase.AppServiceEnvironment.net", false)]
+    [InlineData("example-site.example-ase.appserviceenvironment.net", true)]
+    [InlineData("0x7f.0x1", false)]
+    [InlineData("0177.0.0.1", false)]
+    [InlineData("0xa.0.0.1", false)]
+    [InlineData("1.2.3.example", true)]
+    [InlineData("example.1net", false)]
     [InlineData("localhost", false)]
     [InlineData("printer.local", false)]
     [InlineData("10.0.0.4", false)]
@@ -73,6 +83,19 @@ public class TlsHostRecordTests
 
         Assert.NotNull(record);
         Assert.Equal(["example-endpoint-abc.z01.azurefd.net"], record.Hosts);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"/subscriptions/00000000-0000-0000-0000-00000000000a/resourceGroups/g/providers/Microsoft.Cdn/profiles/p/afdEndpoints/e","type":"microsoft.cdn/profiles/afdendpoints","subscriptionId":"00000000-0000-0000-0000-00000000000a"}""")]
+    [InlineData("""{"id":"/subscriptions/00000000-0000-0000-0000-00000000000a/resourceGroups/g/providers/Microsoft.Cdn/profiles/p/afdEndpoints/e","type":"microsoft.cdn/profiles/afdendpoints","subscriptionId":"00000000-0000-0000-0000-00000000000a","hostName":""}""")]
+    [InlineData("""{"id":"/subscriptions/00000000-0000-0000-0000-00000000000a/resourceGroups/g/providers/Microsoft.Cdn/profiles/p/afdEndpoints/e","type":"microsoft.cdn/profiles/afdendpoints","subscriptionId":"00000000-0000-0000-0000-00000000000a","hostName":null}""")]
+    public void A_front_door_endpoint_without_a_host_name_is_read_with_no_hosts_and_nothing_dropped(string json)
+    {
+        var record = Read(json);
+
+        Assert.NotNull(record);
+        Assert.Empty(record.Hosts);
+        Assert.Equal(0, record.Dropped);
     }
 
     [Fact]
