@@ -295,9 +295,9 @@ internal static class AlgorithmTables
 
         // Aliases: family-level names that TLS cipher-suite and policy text use.
         Add(d, "XMSS^MT", d["XMSS-MT"]);
-        Add(d, "DHE", d["DH"]);
+        Add(d, "DHE", Create("DHE", AlgorithmFamily.DiffieHellman));
         Add(d, "ECDH", d["EC"]);
-        Add(d, "ECDHE", d["EC"]);
+        Add(d, "ECDHE", Create("ECDHE", AlgorithmFamily.EllipticCurve));
         Add(d, "ECDSA", d["EC"]);
         Add(d, "EdDSA", Create("EdDSA", AlgorithmFamily.EdDsa));
         Add(d, "AES-128", Create("AES-128", AlgorithmFamily.Aes, 128));

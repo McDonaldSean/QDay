@@ -42,6 +42,15 @@ public class AlgorithmLookupTests
     }
 
     [Theory]
+    [InlineData("DHE")]
+    [InlineData("ECDHE")]
+    public void The_key_exchange_aliases_keep_their_own_name(string name)
+    {
+        Assert.True(AlgorithmCatalog.TryGetByName(name, out var algorithm));
+        Assert.Equal(name, algorithm.Name);
+    }
+
+    [Theory]
     [InlineData("X25519MLKEM768")]
     [InlineData("SecP256r1MLKEM768")]
     [InlineData("SecP384r1MLKEM1024")]
