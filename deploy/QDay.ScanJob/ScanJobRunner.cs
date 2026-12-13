@@ -3,7 +3,6 @@
 
 using Azure.Core;
 
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -16,10 +15,7 @@ namespace QDay.ScanJob;
 /// <summary>Runs one scan and writes its reports to blob storage.</summary>
 internal static class ScanJobRunner
 {
-    /// <summary>The name of the connection that the host of the job gives the storage: <c>ConnectionStrings__blobs</c>.</summary>
-    public const string StorageConnectionName = "blobs";
-
-    /// <summary>Runs the job.</summary>
+    /// <summary>Runs the job. Settings that are not valid, when they are first asked for here, end it with exit code 3 like any other failure.</summary>
     /// <param name="services">The services of the host.</param>
     /// <param name="cancellationToken">Stops the job.</param>
     /// <returns>The exit code.</returns>
@@ -30,14 +26,9 @@ internal static class ScanJobRunner
         {
             var settings = services.GetRequiredService<ScanJobSettings>();
             var credential = services.GetRequiredService<TokenCredential>();
-            var connection = services.GetRequiredService<IConfiguration>().GetConnectionString(StorageConnectionName);
-            if (string.IsNullOrWhiteSpace(connection))
-            {
-                throw new InvalidOperationException($"The storage connection '{StorageConnectionName}' is not set (ConnectionStrings__{StorageConnectionName}).");
-            }
 
             // The one thing the job writes besides the reports: the container of its own storage. The scan itself only reads.
-            var container = ReportBlobs.CreateServiceClient(connection, credential).GetBlobContainerClient(settings.ContainerName);
+            var container = ReportBlobs.CreateServiceClient(settings.Storage, credential).GetBlobContainerClient(settings.ContainerName);
             await container.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
             var result = await services.GetRequiredService<ScanEngine>().RunAsync(cancellationToken: cancellationToken).ConfigureAwait(false);

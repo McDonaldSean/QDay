@@ -1,7 +1,9 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: MIT
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 using QDay.Core.Model;
 using QDay.Core.Scoring;
@@ -56,7 +58,11 @@ public class ExitCodesTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<ScanJobSettings>(_ => throw new InvalidOperationException("The settings are not valid."));
+        // As Program.cs wires it, but nothing is set, so the storage is missing. Without ValidateOnStart the first use of the options fails.
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddOptions<ScanJobOptions>().Configure<IConfiguration>(ScanJobOptions.Bind);
+        services.AddSingleton<IValidateOptions<ScanJobOptions>, ScanJobOptionsValidator>();
+        services.AddSingleton(provider => ScanJobSettings.From(provider.GetRequiredService<IOptions<ScanJobOptions>>().Value));
         using var provider = services.BuildServiceProvider();
 
         var exitCode = await ScanJobRunner.RunAsync(provider, CancellationToken.None);

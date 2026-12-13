@@ -12,6 +12,7 @@ using Azure.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 using OpenTelemetry;
 
@@ -32,7 +33,10 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
     telemetry.UseOtlpExporter();
 }
 
-builder.Services.AddSingleton(services => ScanJobSettings.Read(services.GetRequiredService<IConfiguration>()));
+// The settings are read by hand (no reflection) and checked when the host starts, so that every problem is reported at once.
+builder.Services.AddOptions<ScanJobOptions>().Configure<IConfiguration>(ScanJobOptions.Bind).ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<ScanJobOptions>, ScanJobOptionsValidator>();
+builder.Services.AddSingleton(services => ScanJobSettings.From(services.GetRequiredService<IOptions<ScanJobOptions>>().Value));
 
 // Development signs in as the developer. Anywhere else the job signs in with the managed identity of the Azure resource
 // it runs in.
@@ -43,7 +47,15 @@ builder.Services.AddQDay().AddAzure((services, options) =>
     services.GetRequiredService<ScanJobSettings>().Apply(options, services.GetRequiredService<TokenCredential>()));
 
 using var host = builder.Build();
-await host.StartAsync();
+try
+{
+    await host.StartAsync();
+}
+catch (OptionsValidationException)
+{
+    // The host has logged every problem ("Hosting failed to start"), naming the setting and never its value.
+    return ExitCodes.Failed;
+}
 
 var exitCode = await ScanJobRunner.RunAsync(host.Services, host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
 

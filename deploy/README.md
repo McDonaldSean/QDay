@@ -49,12 +49,15 @@ indexed values (`QDay__ScanJob__Subscriptions__0`).
 | `Cloud` | `public`, `usgov` or `china`. | `public` |
 
 With no subscription and no management group the job scans every subscription the identity can see, as `qday scan`
-does. The value `all` asks for the same. A value that is not valid ends the job with exit code 3 before anything is
-sent, and the log says which setting it was.
+does. The value `all` asks for the same.
 
-The storage comes from the connection `ConnectionStrings__blobs`. A blob service URI such as
-`https://<account>.blob.core.windows.net/` is used with the same credential as the scan. Anything else is taken as a
-connection string, for the Azurite emulator `UseDevelopmentStorage=true`.
+The storage is required. It comes from the connection `ConnectionStrings__blobs`, which Aspire sets. A blob service URI
+such as `https://<account>.blob.core.windows.net/` is used with the same credential as the scan. Anything else is taken
+as a connection string, for the Azurite emulator `UseDevelopmentStorage=true`.
+
+The job checks every setting when it starts, with the options pattern and validation at start. If any is missing or not
+valid, the host logs one error, "Hosting failed to start", that lists every problem by setting and never repeats a
+value, and the job ends with exit code 3 before anything is sent.
 
 Traces, metrics and logs are sent over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (the standard OpenTelemetry
 variables apply). Without it nothing is exported and the logs go to the console.
@@ -118,7 +121,7 @@ storage account.
 | --- | --- |
 | `0` | The scan is complete and the reports are written. |
 | `2` | The scan is incomplete: something could not be read. The reports are written and say what. |
-| `3` | The job could not run: an invalid setting, a sign-in that failed, or storage that could not be written. |
+| `3` | The job could not run: a missing or invalid setting, a sign-in that failed, or storage that could not be written. |
 | `130` | The job was cancelled. |
 
 Exit code `1` of `qday scan` belongs to `--fail-on`, which the job does not have.
