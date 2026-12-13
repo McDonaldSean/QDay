@@ -26,6 +26,7 @@ internal sealed class ScanCommand
     private readonly Option<string> _cloud;
     private readonly Option<string> _credential;
     private readonly Option<string> _tenant;
+    private readonly Option<bool> _probeTls;
     private readonly Option<string[]> _output;
     private readonly Option<string> _out;
     private readonly Option<string> _failOn;
@@ -91,6 +92,11 @@ internal sealed class ScanCommand
             }
         });
 
+        _probeTls = new Option<bool>("--probe-tls")
+        {
+            Description = "Also measure which key exchange the TLS endpoints negotiate. Off by default. QDay then connects, from this machine, to the host names of the App Service and Functions sites and the Azure Front Door endpoints that the scan found, on port 443 and no other port, and sends one TLS greeting (a ClientHello that holds no key) on each of two connections per host. It reads the first reply, an alert or a hello, and closes: it never completes a handshake, sends application data or follows a redirect, and it does not retry. At most 4 hosts per scope at a time, 10 seconds per probe. A host that cannot be measured is listed as not read and makes the scan incomplete. Needs the Reader role on the subscriptions, to list the sites and Front Door endpoints.",
+        };
+
         var formats = string.Join(", ", environment.ReportWriters.Select(writer => writer.Format));
         _output = new Option<string[]>("--output")
         {
@@ -147,7 +153,7 @@ internal sealed class ScanCommand
     public static Command Create(CliEnvironment environment, LineWriter error)
     {
         var scan = new ScanCommand(environment);
-        var command = new Command("scan", "Scan the certificates and keys in Key Vaults, and the TLS listener certificates and the key exchange of the HTTPS listeners of Application Gateways in the scanned subscriptions, for cryptography that a quantum computer will break, and rank what to migrate first, with the dated milestones that apply to what it found. It only reads. Exit codes: 0 complete, 1 a finding reached --fail-on, 2 incomplete, 3 could not run, 130 cancelled.")
+        var command = new Command("scan", "Scan the certificates and keys in Key Vaults, and the TLS listener certificates and the key exchange of the HTTPS listeners of Application Gateways in the scanned subscriptions, for cryptography that a quantum computer will break, and rank what to migrate first, with the dated milestones that apply to what it found. It only reads from Azure; with --probe-tls it also connects to TLS endpoints it found, on port 443 (see that option). Exit codes: 0 complete, 1 a finding reached --fail-on, 2 incomplete, 3 could not run, 130 cancelled.")
         {
             scan._subscription,
             scan._managementGroup,
@@ -155,6 +161,7 @@ internal sealed class ScanCommand
             scan._cloud,
             scan._credential,
             scan._tenant,
+            scan._probeTls,
             scan._output,
             scan._out,
             scan._failOn,
@@ -373,6 +380,7 @@ internal sealed class ScanCommand
             Cloud = ReadCloud(parseResult.GetValue(_cloud) ?? CloudWords[0]),
             Credential = ReadCredential(parseResult.GetValue(_credential) ?? CredentialWords[0]),
             Tenant = parseResult.GetValue(_tenant),
+            ProbeTls = parseResult.GetValue(_probeTls),
             Reports = reports,
             OutDirectory = parseResult.GetValue(_out),
             FailOn = ReadPriority(parseResult.GetValue(_failOn)),

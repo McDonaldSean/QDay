@@ -38,6 +38,7 @@ internal static class AzureOptionsFactory
         {
             ArmEnvironment = ToArmEnvironment(settings.Cloud),
             TenantId = settings.Tenant,
+            ProbeTls = settings.ProbeTls,
             Credential = CreateCredential(PlanCredential(settings, getEnvironmentVariable)),
         };
 

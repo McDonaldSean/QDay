@@ -10,7 +10,7 @@ public class HelpTests
     private static readonly string[] ScanOptions =
     [
         "--subscription", "--management-group", "--vault", "--cloud", "--credential", "--tenant",
-        "--output", "--out", "--fail-on", "--top", "--quiet", "--verbose", "--help",
+        "--probe-tls", "--output", "--out", "--fail-on", "--top", "--quiet", "--verbose", "--help",
     ];
 
     [Fact]
@@ -43,6 +43,20 @@ public class HelpTests
         }
 
         Assert.Equal(0, environment.EnginesCreated);
+    }
+
+    [Fact]
+    public async Task Scan_help_says_plainly_what_the_tls_probe_connects_to_and_sends()
+    {
+        var environment = new TestEnvironment();
+
+        await environment.RunAsync("scan", "--help");
+
+        var text = string.Join(" ", environment.OutText.Split((char[])['\n', '\r', ' '], StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("Off by default", text, StringComparison.Ordinal);
+        Assert.Contains("port 443", text, StringComparison.Ordinal);
+        Assert.Contains("one TLS greeting", text, StringComparison.Ordinal);
+        Assert.Contains("never completes a handshake", text, StringComparison.Ordinal);
     }
 
     [Fact]

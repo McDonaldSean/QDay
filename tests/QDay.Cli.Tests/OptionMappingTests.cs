@@ -70,6 +70,16 @@ public class OptionMappingTests
             options.Targets);
     }
 
+    [Fact]
+    public async Task The_tls_probe_is_off_unless_the_flag_is_given()
+    {
+        var without = await OptionsOfAsync(new TestEnvironment());
+        var with = await OptionsOfAsync(new TestEnvironment(), "--probe-tls");
+
+        Assert.False(without.ProbeTls);
+        Assert.True(with.ProbeTls);
+    }
+
     [Theory]
     [InlineData("public", nameof(ArmEnvironment.AzurePublicCloud))]
     [InlineData("usgov", nameof(ArmEnvironment.AzureGovernment))]

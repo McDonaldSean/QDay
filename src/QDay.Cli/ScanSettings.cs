@@ -59,6 +59,9 @@ internal sealed record ScanSettings
     /// <summary>Gets the tenant to sign in to, or <see langword="null"/>.</summary>
     public string? Tenant { get; init; }
 
+    /// <summary>Gets a value indicating whether <c>--probe-tls</c> was given.</summary>
+    public bool ProbeTls { get; init; }
+
     /// <summary>Gets the writers of the report files to write, each once, in the order of the environment's list of writers.</summary>
     public IReadOnlyList<ReportWriter> Reports { get; init; } = [];
 
