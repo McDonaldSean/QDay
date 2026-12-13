@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>QDay.AppHost</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <UserSecretsId>qday-apphost-7d2f1c3a-5b0e-4e8a-9a63-0c1f4b2d8e75</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Built before the app host, never referenced by it: the app host starts it by path. -->
+    <ProjectReference Include="..\QDay.ScanJob\QDay.ScanJob.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Azure.AppContainers" />
+    <PackageReference Include="Aspire.Hosting.Azure.Storage" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+  </ItemGroup>
+
+</Project>

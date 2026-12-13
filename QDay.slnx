@@ -7,6 +7,7 @@
     <Project Path="src/QDay.Reporting/QDay.Reporting.csproj" />
   </Folder>
   <Folder Name="/deploy/">
+    <Project Path="deploy/QDay.AppHost/QDay.AppHost.csproj" />
     <Project Path="deploy/QDay.ScanJob/QDay.ScanJob.csproj" />
   </Folder>
   <Folder Name="/samples/">
