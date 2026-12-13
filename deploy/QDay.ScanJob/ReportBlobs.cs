@@ -4,7 +4,6 @@
 using System.Globalization;
 
 using Azure;
-using Azure.Core;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 
@@ -42,51 +41,6 @@ internal static class ReportBlobs
             "csv" => "text/csv; charset=utf-8",
             _ => "application/octet-stream",
         };
-    }
-
-    /// <summary>Tells whether a storage connection value is the URI of a blob service, as Azure gives it, and not a connection string, as the Azurite emulator gives it.</summary>
-    /// <param name="value">The value of <c>ConnectionStrings__blobs</c>.</param>
-    /// <param name="serviceUri">The URI, when the value is one.</param>
-    /// <returns><see langword="true"/> when the value is an absolute http or https URI.</returns>
-    public static bool TryGetServiceUri(string value, out Uri? serviceUri)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-
-        if (Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http")
-        {
-            serviceUri = uri;
-            return true;
-        }
-
-        serviceUri = null;
-        return false;
-    }
-
-    /// <summary>Creates the client of the blob service: a URI is used with the credential of the job, anything else is taken as a connection string.</summary>
-    /// <param name="connection">The value of the connection.</param>
-    /// <param name="credential">The credential for a URI.</param>
-    /// <returns>The client.</returns>
-    /// <exception cref="InvalidOperationException">The connection string is not valid.</exception>
-    public static BlobServiceClient CreateServiceClient(string connection, TokenCredential credential)
-    {
-        if (TryGetServiceUri(connection, out var uri))
-        {
-            return new BlobServiceClient(uri, credential);
-        }
-
-        try
-        {
-            return new BlobServiceClient(connection);
-        }
-        catch (ArgumentException)
-        {
-            // The message of the library could repeat the connection string, which holds a key.
-            throw new InvalidOperationException("The storage connection is neither a blob service URI nor a valid connection string.");
-        }
-        catch (FormatException)
-        {
-            throw new InvalidOperationException("The storage connection is neither a blob service URI nor a valid connection string.");
-        }
     }
 
     /// <summary>

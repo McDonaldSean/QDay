@@ -51,9 +51,11 @@ indexed values (`QDay__ScanJob__Subscriptions__0`).
 With no subscription and no management group the job scans every subscription the identity can see, as `qday scan`
 does. The value `all` asks for the same.
 
-The storage is required. It comes from the connection `ConnectionStrings__blobs`, which Aspire sets. A blob service URI
-such as `https://<account>.blob.core.windows.net/` is used with the same credential as the scan. Anything else is taken
-as a connection string, for the Azurite emulator `UseDevelopmentStorage=true`.
+The storage is required. It comes from the connection `ConnectionStrings__blobs`, which Aspire sets, and Aspire's Azure Blob
+Storage client integration (`Aspire.Azure.Storage.Blobs`) reads it. A blob service URI such as
+`https://<account>.blob.core.windows.net/` is used with the same credential as the scan. A connection string is used
+as it is, for the Azurite emulator `UseDevelopmentStorage=true`. The job checks that it is set when it starts, and a
+connection string that is not valid ends the job with exit code 3.
 
 The job checks every setting when it starts, with the options pattern and validation at start. If any is missing or not
 valid, the host logs one error, "Hosting failed to start", that lists every problem by setting and never repeats a

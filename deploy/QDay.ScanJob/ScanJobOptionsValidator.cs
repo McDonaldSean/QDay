@@ -14,7 +14,11 @@ internal sealed class ScanJobOptionsValidator : IValidateOptions<ScanJobOptions>
         ArgumentNullException.ThrowIfNull(options);
 
         var failures = new List<string>();
-        Check(failures, () => ScanJobSettings.ReadStorage(options.Storage));
+        if (string.IsNullOrWhiteSpace(options.Storage))
+        {
+            failures.Add("The storage is not set. Set ConnectionStrings__blobs to a blob service URI or a connection string.");
+        }
+
         Check(failures, () => ScanJobSettings.ReadTargets(options.Subscriptions, options.ManagementGroups));
         Check(failures, () => ScanJobSettings.ReadIdentity(options.ManagedIdentityClientId, options.ManagedIdentityResourceId));
         Check(failures, () => ScanJobSettings.ReadReports(options.Reports));

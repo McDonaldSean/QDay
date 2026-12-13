@@ -1,8 +1,6 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: MIT
 
-using Azure.Core;
-
 using QDay.Reporting;
 
 namespace QDay.ScanJob.Tests;
@@ -39,43 +37,5 @@ public class ReportBlobsTests
     public void The_content_type_names_the_format(string format, string expected)
     {
         Assert.Equal(expected, ReportBlobs.ContentType(ReportWriters.Find(format)!));
-    }
-
-    [Theory]
-    [InlineData("https://example.blob.core.windows.net/", true)]
-    [InlineData(" https://example.blob.core.windows.net/ ", true)]
-    [InlineData("http://127.0.0.1:10000/devstoreaccount1", true)]
-    [InlineData("DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;", false)]
-    [InlineData("UseDevelopmentStorage=true", false)]
-    [InlineData("", false)]
-    public void A_blob_service_uri_is_told_from_a_connection_string(string value, bool isUri)
-    {
-        Assert.Equal(isUri, ReportBlobs.TryGetServiceUri(value, out var uri));
-        Assert.Equal(isUri, uri is not null);
-    }
-
-    [Fact]
-    public void A_uri_is_used_with_the_credential_and_a_connection_string_without_it()
-    {
-        var fromUri = ReportBlobs.CreateServiceClient("https://example.blob.core.windows.net/", new StubCredential());
-        var fromConnectionString = ReportBlobs.CreateServiceClient("UseDevelopmentStorage=true", new StubCredential());
-
-        Assert.Equal("example", fromUri.AccountName);
-        Assert.Equal("devstoreaccount1", fromConnectionString.AccountName);
-    }
-
-    [Fact]
-    public void A_connection_string_that_is_not_valid_is_refused_without_repeating_it()
-    {
-        var ex = Assert.Throws<InvalidOperationException>(() => ReportBlobs.CreateServiceClient("AccountKey=secret-key-value", new StubCredential()));
-
-        Assert.DoesNotContain("secret-key-value", ex.Message, StringComparison.Ordinal);
-    }
-
-    private sealed class StubCredential : TokenCredential
-    {
-        public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }
