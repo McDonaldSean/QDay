@@ -12,23 +12,13 @@ using QDay.Reporting;
 
 namespace QDay.ScanJob;
 
-/// <summary>How the job signs in to Azure. There is no default credential on purpose: the job says which one it uses.</summary>
-internal enum CredentialKind
-{
-    /// <summary>The Azure CLI login of the person who runs the job. For a run on a developer machine.</summary>
-    AzureCli,
-
-    /// <summary>The managed identity of the Azure resource the job runs in.</summary>
-    ManagedIdentity,
-}
-
 /// <summary>
 /// What one run of the job is told, read from the <c>QDay:ScanJob</c> section of the configuration (environment variables such as <c>QDay__ScanJob__Subscriptions</c> work too).
 /// A list is one comma separated value or several indexed values. Nothing here is a secret.
 /// </summary>
 /// <param name="Targets">What to scan. Empty means every subscription the identity can see.</param>
-/// <param name="Credential">How to sign in.</param>
-/// <param name="ManagedIdentityClientId">The client ID of a user-assigned managed identity, or <see langword="null"/> for the system-assigned one.</param>
+/// <param name="Credential">How to sign in, chosen from the environment by <see cref="CredentialSelection"/>.</param>
+/// <param name="ManagedIdentityClientId">The client ID of a user-assigned managed identity, used only for a managed identity, or <see langword="null"/> for the system-assigned one.</param>
 /// <param name="Reports">The report formats to write.</param>
 /// <param name="ContainerName">The blob container the reports go to.</param>
 /// <param name="ArmEnvironment">The Azure cloud.</param>
@@ -49,10 +39,11 @@ internal sealed record ScanJobSettings(
     private const string ClientIdVariable = "AZURE_CLIENT_ID";
 
     /// <summary>Reads the settings and checks them. Nothing is sent anywhere.</summary>
-    /// <param name="configuration">The configuration of the host.</param>
+    /// <param name="configuration">The configuration of the host, which holds the environment variables.</param>
+    /// <param name="environmentName">The name of the host environment.</param>
     /// <returns>The settings.</returns>
     /// <exception cref="InvalidOperationException">A setting is not valid. The message says which and does not repeat its value.</exception>
-    public static ScanJobSettings Read(IConfiguration configuration)
+    public static ScanJobSettings Read(IConfiguration configuration, string? environmentName)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
@@ -62,20 +53,21 @@ internal sealed record ScanJobSettings(
 
         return new ScanJobSettings(
             ReadTargets(subscriptions, managementGroups),
-            ReadCredential(section["Credential"]),
+            CredentialSelection.Choose(environmentName, name => configuration[name]),
             ReadClientId(section["ManagedIdentityClientId"] ?? configuration[ClientIdVariable]),
             ReadReports(section.GetSection("Reports")),
             ReadContainerName(section["ContainerName"]),
             ReadCloud(section["Cloud"]));
     }
 
-    /// <summary>Creates the credential. The job never uses <c>DefaultAzureCredential</c>.</summary>
+    /// <summary>Creates the credential. The default chain is only ever the choice in Development.</summary>
     /// <returns>The credential.</returns>
     public TokenCredential CreateCredential() => Credential switch
     {
-        CredentialKind.ManagedIdentity => new ManagedIdentityCredential(
+        CredentialKind.Default => new DefaultAzureCredential(),
+        CredentialKind.WorkloadIdentity => new WorkloadIdentityCredential(),
+        _ => new ManagedIdentityCredential(
             ManagedIdentityClientId is null ? ManagedIdentityId.SystemAssigned : ManagedIdentityId.FromUserAssignedClientId(ManagedIdentityClientId)),
-        _ => new AzureCliCredential(),
     };
 
     /// <summary>Sets what the Azure provider scans and how it signs in.</summary>
@@ -133,13 +125,6 @@ internal sealed record ScanJobSettings(
             throw new InvalidOperationException(message);
         }
     }
-
-    private static CredentialKind ReadCredential(string? value) => value?.Trim().ToLowerInvariant() switch
-    {
-        null or "" or "azure-cli" => CredentialKind.AzureCli,
-        "managed-identity" => CredentialKind.ManagedIdentity,
-        _ => throw new InvalidOperationException("Credential must be 'azure-cli' or 'managed-identity'."),
-    };
 
     private static string? ReadClientId(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

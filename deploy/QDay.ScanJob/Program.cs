@@ -4,7 +4,7 @@
 // Runs one QDay scan, writes the reports to blob storage and exits. The scan only reads; the job writes only to its own storage.
 //
 //   az login
-//   dotnet run --project deploy/QDay.AppHost          (see deploy/README.md)
+//   dotnet run --project deploy/QDay.ScanJob          (settings: deploy/README.md)
 
 using Azure.Core;
 
@@ -31,7 +31,7 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
     telemetry.UseOtlpExporter();
 }
 
-builder.Services.AddSingleton(services => ScanJobSettings.Read(services.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton(services => ScanJobSettings.Read(services.GetRequiredService<IConfiguration>(), builder.Environment.EnvironmentName));
 builder.Services.AddSingleton<TokenCredential>(services => services.GetRequiredService<ScanJobSettings>().CreateCredential());
 builder.Services.AddQDay().AddAzure((services, options) =>
     services.GetRequiredService<ScanJobSettings>().Apply(options, services.GetRequiredService<TokenCredential>()));
