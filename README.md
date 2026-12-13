@@ -5,8 +5,9 @@
 QDay is an open-source .NET scanner for post-quantum cryptography (PQC) readiness. It finds
 the certificates and keys in Azure Key Vault, the TLS listener certificates of Azure
 Application Gateways and the key exchange of their HTTPS listeners that a quantum computer will
-break, says for each one whether it is safe, and ranks what to migrate first. It only reads. An
-opt-in probe can also measure which key exchange your TLS endpoints negotiate.
+break, says for each one whether it is safe, and ranks what to migrate first. QDay never changes
+anything. With the opt-in `--probe-tls` it also sends TLS greetings to your discovered host names,
+to measure which key exchange those endpoints negotiate.
 
 Find what breaks on Q-Day.
 
@@ -100,19 +101,27 @@ exchange is broken, so the key exchange is the urgent part ("harvest now, decryp
 scan to your own TLS endpoints. It has limits of its own, and the Azure read-only guard is untouched:
 
 - It connects only to host names that the scan found in the subscriptions it scans: the host names of App Service and Functions
-  sites and of Azure Front Door endpoints. Never to an IP address, a wildcard, a `.scm.` name or any other name. Port 443 only. It
-  does not connect to loopback, link-local or multicast addresses.
+  sites and of Azure Front Door endpoints. Never to an IP address (in any notation), a wildcard, the Kudu (`scm`) site of an App
+  Service or any other name. Port 443 only. It does not connect to loopback, link-local, multicast, reserved or unspecified addresses,
+  or to the address of the Azure wire server. Private addresses (RFC 1918, `100.64.0.0/10`, unique local) are allowed on purpose:
+  a custom domain can point to an internal address, and the probe then connects there.
 - Each host gets two connections, one after the other: the first offers only the hybrid post-quantum groups, the second offers
   them first and then the classical groups. On each it sends one TLS ClientHello that holds no key, reads the first record of the
   reply (a HelloRetryRequest that names the group the server selected, a ServerHello or an alert) and closes.
 - It never completes a handshake, sends application data or follows a redirect (it does not speak HTTP), reads more than that
   one record (at most 16 KiB), or retries. A host that did not answer the first connection is not asked again.
-- At most 4 hosts per scope at a time, at most 1000 hosts per scope, 10 seconds per probe.
+- At most 4 hosts per scope at a time, at most 1000 hosts per scope. A name is tried at its IPv4 addresses first and then at its
+  IPv6 addresses, at most 3 addresses, 5 seconds for each connection attempt and 10 seconds for the whole probe (name lookup
+  included). The worst case for one scope is therefore 1000 hosts x 2 probes x 10 seconds / 4 hosts at a time, about 83 minutes; a
+  host that does not answer the first probe is not asked a second time.
+- A custom domain can resolve to infrastructure that is not yours (a CDN or a web application firewall), so the probe measures
+  whatever answers on that name. A TLS-inspecting proxy between the machine that runs the scan and the host answers instead of
+  the server, and the result is then the proxy's.
 - A host that cannot be measured (it does not resolve, refuses, times out, answers with an alert or is not TLS) is listed as not
   read, with a code, and makes the scan incomplete, like a vault that cannot be read. A private endpoint that your machine cannot
   reach shows up this way, so run the probe from a machine that can.
 
-The sites and endpoints are found with one more Resource Graph query (the `Reader` role covers it). [docs/scoring.md][scoring]
+The sites and the endpoints are found with two more Resource Graph queries, one for each (the `Reader` role covers them). [docs/scoring.md][scoring]
 says how a reply becomes an asset and a verdict.
 
 ## Run a scan

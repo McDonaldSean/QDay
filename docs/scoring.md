@@ -308,8 +308,8 @@ setting does not show what a server really negotiates, so QDay asks the server.
 **What it sends.** Two connections per host, to port 443, one after the other. Each carries one TLS ClientHello and nothing else. The
 ClientHello offers TLS 1.3 and TLS 1.2 (three TLS 1.3 cipher suites and ordinary TLS 1.2 suites), the signature algorithms, the host
 name (server_name) and a `supported_groups` list, and an **empty** `key_share`, so QDay generates and sends no key. Per RFC 8446
-section 4.2.8 a client may send an empty list "to request group selection from the server", and a TLS 1.3 server that supports a group
-of the list then answers with a HelloRetryRequest that names the group it selected (section 4.1.4), without any key material. The
+section 4.2.8 (RFC 9846 section 4.3.8) a client may send an empty list "to request group selection from the server", and a TLS 1.3 server that supports a group
+of the list then answers with a HelloRetryRequest that names the group it selected (RFC 8446 section 4.1.4, RFC 9846 section 4.2.4), without any key material. The
 first connection offers only the hybrid groups (does the server support any, and which); the second offers the hybrid groups first and
 then the classical ones (which group does the server prefer when it may pick either). QDay reads the first record of the reply
 (at most 16 KiB) and closes. It never completes a handshake or sends application data. The bytes of the ClientHello are, in order:
@@ -324,8 +324,13 @@ SecP256r1MLKEM768 (0x11EB) and SecP384r1MLKEM1024 (0x11ED), defined by RFC 10024
 **Where the host names come from.** Only from Resource Graph rows of the subscription being scanned: the `enabledHostNames` and
 `hostNames` of `microsoft.web/sites` (App Service and Functions, but not their deployment slots) and the `hostName` of
 `microsoft.cdn/profiles/afdendpoints` (Front Door). A name must be a plain DNS name: an IP address, a wildcard, a name of one label, a
-`.local` name and the Kudu site of an App Service (`name.scm.azurewebsites.net`) are left out, and so are addresses that are loopback,
-link-local, multicast or broadcast after the name resolves. At most 100 names per resource and 1000 hosts per scope are probed, in the order of their names.
+`.local` name, a name that `IPAddress.TryParse` reads as an address (`0x7f.0x1` is one) or whose last label does not start with a letter, and the Kudu site
+of an App Service (`name.scm.azurewebsites.net`, and `name.scm.{environment}.appserviceenvironment.net` in an App Service Environment) are left out. Another name with a label
+`scm` is the customer's own and is probed. After the name resolves (as a fully qualified name, so that no search suffix is added), addresses that are unspecified (`0.0.0.0/8`),
+loopback, link-local (`169.254.0.0/16`, `fe80::/10`), site-local (`fec0::/10`), multicast, broadcast, reserved (`240.0.0.0/4`) or the Azure wire server (`168.63.129.16`) are refused, and so is an
+IPv6 address that carries one of them as IPv4 (mapped `::ffff:0:0/96`, translated `::ffff:0:0:0/96`, NAT64 `64:ff9b::/96`, 6to4 `2002::/16` or compatible `::/96`).
+Private addresses are allowed: a custom domain can point to an internal address, and the probe then connects there. IPv4 addresses are tried before IPv6 ones, at most 3 in all, 5 seconds each, inside the 10 seconds of a probe.
+The name is the customer's, but what answers on it may not be: a custom domain can resolve to a CDN or a firewall of someone else, and a TLS-inspecting proxy on the path answers instead of the server, so the probe measures whatever answers. At most 100 names per resource and 1000 hosts per scope are probed, in the order of their names.
 The custom domains of Front Door (`microsoft.cdn/profiles/customdomains`) are not a Resource Graph type, and the listener host names of
 Application Gateways are not read yet: they are not probed.
 
@@ -354,7 +359,7 @@ RSA key exchange also has no forward secrecy. The endpoint is marked provider-co
 (`TLS 1.3`, `TLS 1.2`), `azure.tls.keyExchange` (the group, or ECDHE, DHE or RSA), `azure.tls.groupPqOnlyOffer` and
 `azure.tls.groupFullOffer` (the group each probe got), `azure.tls.resultPqOnlyOffer` and `azure.tls.resultFullOffer` (how each probe ended:
 `hrr`, `serverhello`, `alert:40`, `closed`, `malformed`, `timeout`, `refused`, `dns`, `unreachable` or `blocked`) and
-`azure.tls.pqGroupSupported` (`yes` when the hybrid-only offer was answered with a group, `no` after an alert or a TLS 1.2 hello, otherwise
+`azure.tls.pqGroupSupported` (`yes` when either probe was answered with a hybrid group, `no` only when the hybrid-only offer drew alert 40, 47 or 71 (handshake_failure, illegal_parameter, insufficient_security) or a classical group, otherwise
 `unknown`). A server that supports a hybrid group but prefers a classical one is a Vulnerable asset with `pqGroupSupported` `yes`: the
 classical group is what a client that offers both gets today.
 
@@ -367,7 +372,8 @@ from a network that can reach it.
 
 Sources: RFC 8446, "The Transport Layer Security (TLS) Protocol Version 1.3", sections 4.1.2 (ClientHello), 4.1.3 and 4.1.4 (ServerHello and
 HelloRetryRequest, with its special Random value), 4.2.7 (supported groups), 4.2.8 (key share, including the empty list), 5.1 (records of at most
-2^14 bytes) and 6 (alerts), <https://www.rfc-editor.org/rfc/rfc8446>; RFC 9846 (July 2026) obsoletes it with the same messages
+2^14 bytes) and 6 (alerts), <https://www.rfc-editor.org/rfc/rfc8446>; RFC 9846 (July 2026) obsoletes it with the same messages under other
+section numbers: 4.2.2 (ClientHello), 4.2.3 (ServerHello), 4.2.4 (HelloRetryRequest), 4.3.7 (supported groups), 4.3.8 (key share), 5.1 (records) and 6 (alerts)
 (<https://www.rfc-editor.org/rfc/rfc9846>); RFC 10024, "Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3" (August 2026, formerly draft-ietf-tls-ecdhe-mlkem),
 <https://www.rfc-editor.org/rfc/rfc10024>; the IANA registry "TLS Supported Groups",
 <https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml>.

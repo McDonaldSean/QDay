@@ -161,9 +161,9 @@ public sealed class AzureScanOptions
     /// The probe is not an Azure request and does not go through the read-only guard, so it has limits of its own. It connects only to host names that the scan found in the customer's own resources
     /// (the host names of App Service and Functions sites, and of Azure Front Door endpoints), on port 443 and no other port, from the machine that runs the scan. Each host gets two connections, one after
     /// the other, with no retry. On each it sends one TLS ClientHello with no key in it, reads the first record of the reply (a HelloRetryRequest, a ServerHello or an alert) and closes the connection.
-    /// It never completes a handshake, sends application data, follows a redirect (it does not speak HTTP) or reads more than that one record. At most 4 hosts are probed at the same time within a scope (the engine runs several scopes at once), and each probe has a
-    /// time limit of 10 seconds. A host that cannot be measured (it does not resolve, refuses, times out, answers with an alert or is not TLS) is reported as skipped and makes the scan incomplete.
-    /// The one Azure request it adds is a Resource Graph query for the host names, which needs <c>Microsoft.Web/sites/read</c> and <c>Microsoft.Cdn/profiles/afdendpoints/read</c> (the Reader role).
+    /// It never completes a handshake, sends application data, follows a redirect (it does not speak HTTP) or reads more than that one record. At most 4 hosts are probed at the same time within a scope (the engine runs several scopes at once), and a connection attempt takes at most 5 seconds (at most 3 addresses, IPv4 first) and each probe at most 10 seconds.
+    /// A custom domain can resolve to infrastructure of someone else, and a TLS-inspecting proxy on the path answers instead of the server: the probe measures whatever answers on the name. A host that cannot be measured (it does not resolve, refuses, times out, answers with an alert or is not TLS) is reported as skipped and makes the scan incomplete.
+    /// The Azure requests it adds are two Resource Graph queries for the host names (one for sites, one for Front Door endpoints), which need <c>Microsoft.Web/sites/read</c> and <c>Microsoft.Cdn/profiles/afdendpoints/read</c> (the Reader role).
     /// </para>
     /// </summary>
     public bool ProbeTls { get; set; }
