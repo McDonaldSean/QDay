@@ -18,7 +18,7 @@ public class ScanJobSettingsTests
     private const string Second = "22222222-2222-2222-2222-222222222222";
 
     private static ScanJobSettings Read(params (string Key, string? Value)[] values) =>
-        ScanJobSettings.Read(new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build());
+        ScanJobSettings.Read(new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build(), "Production");
 
     [Fact]
     public void Nothing_set_scans_every_subscription_with_the_defaults()
@@ -26,7 +26,7 @@ public class ScanJobSettingsTests
         var settings = Read();
 
         Assert.Empty(settings.Targets);
-        Assert.Equal(CredentialKind.AzureCli, settings.Credential);
+        Assert.Equal(CredentialKind.ManagedIdentity, settings.Credential);
         Assert.Null(settings.ManagedIdentityClientId);
         Assert.Equal("reports", settings.ContainerName);
         Assert.Equal(ArmEnvironment.AzurePublicCloud, settings.ArmEnvironment);
@@ -86,14 +86,6 @@ public class ScanJobSettingsTests
     }
 
     [Fact]
-    public void The_credential_is_chosen_by_name()
-    {
-        Assert.Equal(CredentialKind.ManagedIdentity, Read(("QDay:ScanJob:Credential", "Managed-Identity")).Credential);
-        Assert.Equal(CredentialKind.AzureCli, Read(("QDay:ScanJob:Credential", "azure-cli")).Credential);
-        Assert.Throws<InvalidOperationException>(() => Read(("QDay:ScanJob:Credential", "default")));
-    }
-
-    [Fact]
     public void The_client_id_of_a_user_assigned_identity_comes_from_the_setting_or_from_azure_client_id()
     {
         Assert.Equal("setting", Read(("QDay:ScanJob:ManagedIdentityClientId", " setting "), ("AZURE_CLIENT_ID", "variable")).ManagedIdentityClientId);
@@ -102,10 +94,12 @@ public class ScanJobSettingsTests
     }
 
     [Fact]
-    public void The_credential_is_never_the_default_credential()
+    public void The_credential_that_is_created_follows_the_choice()
     {
-        Assert.IsType<AzureCliCredential>(Read().CreateCredential());
-        Assert.IsType<ManagedIdentityCredential>(Read(("QDay:ScanJob:Credential", "managed-identity")).CreateCredential());
+        var development = ScanJobSettings.Read(new ConfigurationBuilder().Build(), "Development");
+
+        Assert.IsType<DefaultAzureCredential>(development.CreateCredential());
+        Assert.IsType<ManagedIdentityCredential>(Read().CreateCredential());
     }
 
     [Fact]
