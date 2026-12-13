@@ -33,6 +33,13 @@ internal sealed record ScanJobSettings(
     private const string AllWord = "all";
     private const string DefaultReports = "cbom,sarif,md,html,csv";
     private const string DefaultContainerName = "reports";
+    private static readonly Dictionary<string, ArmEnvironment> Clouds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [nameof(ArmEnvironment.AzurePublicCloud)] = ArmEnvironment.AzurePublicCloud,
+        [nameof(ArmEnvironment.AzureGovernment)] = ArmEnvironment.AzureGovernment,
+        [nameof(ArmEnvironment.AzureChina)] = ArmEnvironment.AzureChina,
+    };
+
     private static readonly ResourceType UserAssignedIdentityType = new("Microsoft.ManagedIdentity/userAssignedIdentities");
 
     /// <summary>The managed identity to sign in with: the user-assigned one with the resource ID or the client ID, or the system-assigned one.</summary>
@@ -132,13 +139,11 @@ internal sealed record ScanJobSettings(
             : (clientId, resourceId);
     }
 
-    internal static ArmEnvironment ReadCloud(string? value) => value?.Trim().ToLowerInvariant() switch
-    {
-        null or "" or "public" => ArmEnvironment.AzurePublicCloud,
-        "usgov" => ArmEnvironment.AzureGovernment,
-        "china" => ArmEnvironment.AzureChina,
-        _ => throw new InvalidOperationException("Cloud must be 'public', 'usgov' or 'china'."),
-    };
+    // The names of the Azure SDK for the clouds that QDay.Azure accepts (not AzureGermany, which is retired).
+    internal static ArmEnvironment ReadCloud(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? ArmEnvironment.AzurePublicCloud
+        : Clouds.TryGetValue(value.Trim(), out var cloud) ? cloud
+        : throw new InvalidOperationException($"Cloud must be one of: {string.Join(", ", Clouds.Keys)}.");
 
     internal static List<ReportWriter> ReadReports(IReadOnlyList<string> formats)
     {

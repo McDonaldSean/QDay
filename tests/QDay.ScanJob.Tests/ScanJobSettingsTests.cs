@@ -146,9 +146,9 @@ public class ScanJobSettingsTests
     [Fact]
     public void The_cloud_is_chosen_by_name()
     {
-        Assert.Equal(ArmEnvironment.AzureGovernment, Read(("QDay:ScanJob:Cloud", "usgov")).ArmEnvironment);
-        Assert.Equal(ArmEnvironment.AzureChina, Read(("QDay:ScanJob:Cloud", "china")).ArmEnvironment);
-        Assert.Single(Invalid(("QDay:ScanJob:Cloud", "mars")));
+        Assert.Equal(ArmEnvironment.AzureGovernment, Read(("QDay:ScanJob:Cloud", "azuregovernment")).ArmEnvironment);
+        Assert.Equal(ArmEnvironment.AzureChina, Read(("QDay:ScanJob:Cloud", " AzureChina ")).ArmEnvironment);
+        Assert.Single(Invalid(("QDay:ScanJob:Cloud", "AzureGermany")));
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public class ScanJobSettingsTests
     [Fact]
     public void The_options_of_the_azure_provider_get_the_targets_the_cloud_and_the_credential()
     {
-        var settings = Read(("QDay:ScanJob:Subscriptions", First), ("QDay:ScanJob:ManagementGroups", "mg-example"), ("QDay:ScanJob:Cloud", "usgov"));
+        var settings = Read(("QDay:ScanJob:Subscriptions", First), ("QDay:ScanJob:ManagementGroups", "mg-example"), ("QDay:ScanJob:Cloud", "AzureGovernment"));
         var credential = new StubCredential();
         var options = new AzureScanOptions();
 
