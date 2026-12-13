@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>QDay.ScanJob</RootNamespace>
+    <!-- A sample and a deployable job, not a package. It is not trimmed and not Native AOT. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\QDay.Core\QDay.Core.csproj" />
+    <ProjectReference Include="..\..\src\QDay.Azure\QDay.Azure.csproj" />
+    <ProjectReference Include="..\..\src\QDay.Reporting\QDay.Reporting.csproj" />
+    <ProjectReference Include="..\..\src\QDay.OpenTelemetry\QDay.OpenTelemetry.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="QDay.ScanJob.Tests" />
+  </ItemGroup>
+
+</Project>
