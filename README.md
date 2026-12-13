@@ -3,9 +3,9 @@
 [![NuGet version of QDay.Azure][badge-azure]][nuget-azure]
 
 QDay is an open-source .NET scanner for post-quantum cryptography (PQC) readiness. It finds
-the certificates and keys in Azure Key Vault and the TLS listener certificates of Azure
-Application Gateways that a quantum computer will break, says for each one whether it is safe,
-and ranks what to migrate first. It only reads.
+the certificates and keys in Azure Key Vault, the TLS listener certificates of Azure
+Application Gateways and the key exchange of their HTTPS listeners that a quantum computer will
+break, says for each one whether it is safe, and ranks what to migrate first. It only reads.
 
 Find what breaks on Q-Day.
 
@@ -36,6 +36,7 @@ What it scans today:
 | Azure | Key Vault certificates | The public key and the signature algorithm of each certificate |
 | Azure | Key Vault keys | The key type, its size or curve, and what the key is allowed to do |
 | Azure | Application Gateway listener certificates | The public key and the signature algorithm of the end-entity certificate of each TLS listener certificate |
+| Azure | Application Gateway HTTPS listeners | The TLS policy that applies to each listener (its own SSL profile, the policy of the gateway or the default), the lowest TLS version, whether TLS 1.3 is possible and the key exchanges it allows (ECDHE, DHE, RSA) |
 
 What QDay does not look at yet, so that a clean result is not read as more than it is:
 
@@ -43,13 +44,19 @@ What QDay does not look at yet, so that a clean result is not read as more than 
   access to, and nothing says that another one is missing. Resource Graph likewise leaves out
   the Application Gateways that the credential cannot read.
 - Keys in a Managed HSM. Only Key Vaults are scanned.
-- Application Gateways beyond their TLS listener certificates: the trusted root, trusted client and
-  authentication certificates, the SSL policies, and Application Gateway for Containers. A gateway is
-  found through a subscription or a management group, never through `--vault`.
+- Application Gateways beyond their TLS listener certificates and the TLS policies of their HTTPS
+  listeners: the trusted root, trusted client and authentication certificates, and Application Gateway for
+  Containers. A gateway is found through a subscription or a management group, never through `--vault`.
+- What a listener really negotiates. QDay reads the TLS policy from the configuration and sends no
+  handshake. The documentation of Application Gateway names no post-quantum key exchange for any
+  policy (checked 2026-12-12), so each HTTPS listener is reported with a quantum-vulnerable key
+  exchange. The lowest TLS version is recorded for each listener but has no finding of its own. The
+  TLS connection from the gateway to its backend is not covered.
 - Azure Front Door as such. A certificate of your own on Front Door must come from Key Vault, so
   the Key Vault scan judges it there; Front Door's managed certificates are Azure's to renew. What
   is missing is only which Front Door profile serves a vault certificate.
-- Other Azure services, TLS settings, and other clouds. AWS is planned.
+- Other Azure services, the TLS settings of other services (the TLS key exchange policy of Azure
+  Front Door is not read yet), and other clouds. AWS is planned.
 - Certificates and keys that are stored as Key Vault secrets (PEM or PFX files).
 - Older versions of a certificate or key, certificates that are still pending, and deleted
   items. The current version of each certificate and key is read.
@@ -64,8 +71,8 @@ QDay never changes a resource. It does not read secrets and it does not read pri
 Every request it sends goes through a guard that allows a fixed list of reads and refuses
 everything else. `qday permissions` prints the exact permissions a scan needs. Besides the
 permissions for Key Vault, a scan of a subscription needs `Microsoft.Network/applicationGateways/read`
-on it, which the `Reader` role covers. QDay reads the gateways through Azure Resource Graph and
-never sends a request to a gateway, though it may read a certificate from a vault that a gateway names. Each batch of up to 100 subscriptions sends two Resource
+on it, which the `Reader` role covers. QDay reads the gateways, with their TLS policies and listeners,
+through Azure Resource Graph and never sends a request to a gateway, though it may read a certificate from a vault that a gateway names. Each batch of up to 100 subscriptions sends two Resource
 Graph queries: one for the vaults and one for the gateways.
 
 A listener certificate that comes from Key Vault has no public data on the gateway, only the secret ID
@@ -132,8 +139,8 @@ Useful options:
 Exit codes: `0` the scan is complete, `1` a finding reached `--fail-on`, `2` the scan is
 incomplete, `3` the scan could not run, `130` it was cancelled. A vault that the account is not
 allowed to read makes a scan incomplete, and the output says which vault and why, so that an
-empty list is never taken for a safe vault. An Application Gateway certificate that is skipped,
-and a gateway query that fails or is truncated, make a scan incomplete too.
+empty list is never taken for a safe vault. An Application Gateway certificate or HTTPS listener that is
+skipped, and a gateway query that fails or is truncated, make a scan incomplete too.
 
 ### Reports and dated milestones
 
@@ -266,7 +273,7 @@ Also there when you need it:
 | Project | What it is | NuGet |
 | --- | --- | --- |
 | `QDay.Core` | The model, the algorithm classification, the scoring and the scan engine. No cloud SDK. | [QDay.Core][nuget-core] |
-| `QDay.Azure` | The Azure provider: Key Vault certificates and keys, and Application Gateway listener certificates. | [QDay.Azure][nuget-azure] |
+| `QDay.Azure` | The Azure provider: Key Vault certificates and keys, Application Gateway listener certificates and the key exchange of HTTPS listeners. | [QDay.Azure][nuget-azure] |
 | `QDay.Reporting` | The report writers: CycloneDX CBOM, SARIF, Markdown, HTML and CSV. | [QDay.Reporting][nuget-reporting] |
 | `QDay.OpenTelemetry` | Optional: connects the telemetry of a scan to OpenTelemetry. | [QDay.OpenTelemetry][nuget-opentelemetry] |
 | `QDay.Cli` | The `qday` command. | Not packaged yet |
