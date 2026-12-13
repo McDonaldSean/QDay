@@ -17,13 +17,15 @@ namespace QDay.ScanJob;
 /// A list is one comma separated value or several indexed values. Nothing here is a secret.
 /// </summary>
 /// <param name="Targets">What to scan. Empty means every subscription the identity can see.</param>
-/// <param name="ManagedIdentityClientId">The client ID of a user-assigned managed identity, used only for a managed identity, or <see langword="null"/> for the system-assigned one.</param>
+/// <param name="ManagedIdentityClientId">The client ID of a user-assigned managed identity, used outside Development, or <see langword="null"/>. Not set together with the resource ID.</param>
+/// <param name="ManagedIdentityResourceId">The resource ID of a user-assigned managed identity, used outside Development, or <see langword="null"/>. Not set together with the client ID.</param>
 /// <param name="Reports">The report formats to write.</param>
 /// <param name="ContainerName">The blob container the reports go to.</param>
 /// <param name="ArmEnvironment">The Azure cloud.</param>
 internal sealed record ScanJobSettings(
     IReadOnlyList<AzureScanTarget> Targets,
     string? ManagedIdentityClientId,
+    ResourceIdentifier? ManagedIdentityResourceId,
     IReadOnlyList<ReportWriter> Reports,
     string ContainerName,
     ArmEnvironment ArmEnvironment)
@@ -35,6 +37,7 @@ internal sealed record ScanJobSettings(
     private const string DefaultReports = "cbom,sarif,md,html,csv";
     private const string DefaultContainerName = "reports";
     private const string ClientIdVariable = "AZURE_CLIENT_ID";
+    private static readonly ResourceType UserAssignedIdentityType = new("Microsoft.ManagedIdentity/userAssignedIdentities");
 
     /// <summary>Reads the settings and checks them. Nothing is sent anywhere.</summary>
     /// <param name="configuration">The configuration of the host, which holds the environment variables.</param>
@@ -48,17 +51,33 @@ internal sealed record ScanJobSettings(
         var subscriptions = ReadList(section.GetSection("Subscriptions"));
         var managementGroups = ReadList(section.GetSection("ManagementGroups"));
 
+        var clientId = ReadClientId(section["ManagedIdentityClientId"]);
+        var resourceId = ReadResourceId(section["ManagedIdentityResourceId"]);
+        if (clientId is not null && resourceId is not null)
+        {
+            throw new InvalidOperationException("Set ManagedIdentityClientId or ManagedIdentityResourceId, not both.");
+        }
+
+        // An explicit setting wins over the ambient variable, which the platform may set for another purpose.
+        if (clientId is null && resourceId is null)
+        {
+            clientId = ReadClientId(configuration[ClientIdVariable]);
+        }
+
         return new ScanJobSettings(
             ReadTargets(subscriptions, managementGroups),
-            ReadClientId(section["ManagedIdentityClientId"] ?? configuration[ClientIdVariable]),
+            clientId,
+            resourceId,
             ReadReports(section.GetSection("Reports")),
             ReadContainerName(section["ContainerName"]),
             ReadCloud(section["Cloud"]));
     }
 
-    /// <summary>The managed identity to sign in with: the user-assigned one with the client ID, or the system-assigned one.</summary>
+    /// <summary>The managed identity to sign in with: the user-assigned one with the resource ID or the client ID, or the system-assigned one.</summary>
     public ManagedIdentityId ManagedIdentity =>
-        ManagedIdentityClientId is null ? ManagedIdentityId.SystemAssigned : ManagedIdentityId.FromUserAssignedClientId(ManagedIdentityClientId);
+        ManagedIdentityResourceId is not null ? ManagedIdentityId.FromUserAssignedResourceId(ManagedIdentityResourceId)
+        : ManagedIdentityClientId is not null ? ManagedIdentityId.FromUserAssignedClientId(ManagedIdentityClientId)
+        : ManagedIdentityId.SystemAssigned;
 
     /// <summary>Sets what the Azure provider scans and how it signs in.</summary>
     /// <param name="options">The options of the provider.</param>
@@ -117,6 +136,18 @@ internal sealed record ScanJobSettings(
     }
 
     private static string? ReadClientId(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static ResourceIdentifier? ReadResourceId(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return ResourceIdentifier.TryParse(value.Trim(), out var id) && id is not null && id.ResourceType == UserAssignedIdentityType
+            ? id
+            : throw new InvalidOperationException("ManagedIdentityResourceId is not the resource ID of a user-assigned managed identity.");
+    }
 
     private static ArmEnvironment ReadCloud(string? value) => value?.Trim().ToLowerInvariant() switch
     {

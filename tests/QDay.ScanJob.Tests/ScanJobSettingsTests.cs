@@ -15,6 +15,7 @@ public class ScanJobSettingsTests
     // Made-up IDs.
     private const string First = "11111111-1111-1111-1111-111111111111";
     private const string Second = "22222222-2222-2222-2222-222222222222";
+    private const string IdentityId = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/example-identity";
 
     private static ScanJobSettings Read(params (string Key, string? Value)[] values) =>
         ScanJobSettings.Read(new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build());
@@ -89,6 +90,34 @@ public class ScanJobSettingsTests
         Assert.Equal("setting", Read(("QDay:ScanJob:ManagedIdentityClientId", " setting "), ("AZURE_CLIENT_ID", "variable")).ManagedIdentityClientId);
         Assert.Equal("variable", Read(("AZURE_CLIENT_ID", "variable")).ManagedIdentityClientId);
         Assert.Null(Read(("AZURE_CLIENT_ID", "  ")).ManagedIdentityClientId);
+    }
+
+    [Theory]
+    [InlineData(IdentityId)]
+    [InlineData("/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example-rg/providers/microsoft.managedidentity/userassignedidentities/example-identity")]
+    public void A_user_assigned_identity_can_be_named_by_resource_id_and_then_azure_client_id_is_ignored(string resourceId)
+    {
+        var settings = Read(("QDay:ScanJob:ManagedIdentityResourceId", $" {resourceId} "), ("AZURE_CLIENT_ID", "variable"));
+
+        Assert.Equal(new ResourceIdentifier(resourceId), settings.ManagedIdentityResourceId);
+        Assert.Null(settings.ManagedIdentityClientId);
+    }
+
+    [Theory]
+    [InlineData("/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example-rg/providers/Microsoft.Storage/storageAccounts/example-account")]
+    [InlineData("not-a-resource-id")]
+    public void A_resource_id_of_another_type_or_not_an_id_is_refused_without_repeating_it(string value)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => Read(("QDay:ScanJob:ManagedIdentityResourceId", value)));
+
+        Assert.Contains("ManagedIdentityResourceId", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(value, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_client_id_and_the_resource_id_cannot_both_be_set()
+    {
+        Assert.Throws<InvalidOperationException>(() => Read(("QDay:ScanJob:ManagedIdentityClientId", "setting"), ("QDay:ScanJob:ManagedIdentityResourceId", IdentityId)));
     }
 
     [Fact]
