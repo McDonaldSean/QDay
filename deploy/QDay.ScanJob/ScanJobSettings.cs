@@ -17,14 +17,12 @@ namespace QDay.ScanJob;
 /// A list is one comma separated value or several indexed values. Nothing here is a secret.
 /// </summary>
 /// <param name="Targets">What to scan. Empty means every subscription the identity can see.</param>
-/// <param name="Credential">How to sign in, chosen from the environment by <see cref="CredentialSelection"/>.</param>
 /// <param name="ManagedIdentityClientId">The client ID of a user-assigned managed identity, used only for a managed identity, or <see langword="null"/> for the system-assigned one.</param>
 /// <param name="Reports">The report formats to write.</param>
 /// <param name="ContainerName">The blob container the reports go to.</param>
 /// <param name="ArmEnvironment">The Azure cloud.</param>
 internal sealed record ScanJobSettings(
     IReadOnlyList<AzureScanTarget> Targets,
-    CredentialKind Credential,
     string? ManagedIdentityClientId,
     IReadOnlyList<ReportWriter> Reports,
     string ContainerName,
@@ -40,10 +38,9 @@ internal sealed record ScanJobSettings(
 
     /// <summary>Reads the settings and checks them. Nothing is sent anywhere.</summary>
     /// <param name="configuration">The configuration of the host, which holds the environment variables.</param>
-    /// <param name="environmentName">The name of the host environment.</param>
     /// <returns>The settings.</returns>
     /// <exception cref="InvalidOperationException">A setting is not valid. The message says which and does not repeat its value.</exception>
-    public static ScanJobSettings Read(IConfiguration configuration, string? environmentName)
+    public static ScanJobSettings Read(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
@@ -53,22 +50,15 @@ internal sealed record ScanJobSettings(
 
         return new ScanJobSettings(
             ReadTargets(subscriptions, managementGroups),
-            CredentialSelection.Choose(environmentName, name => configuration[name]),
             ReadClientId(section["ManagedIdentityClientId"] ?? configuration[ClientIdVariable]),
             ReadReports(section.GetSection("Reports")),
             ReadContainerName(section["ContainerName"]),
             ReadCloud(section["Cloud"]));
     }
 
-    /// <summary>Creates the credential. The default chain is only ever the choice in Development.</summary>
-    /// <returns>The credential.</returns>
-    public TokenCredential CreateCredential() => Credential switch
-    {
-        CredentialKind.Default => new DefaultAzureCredential(),
-        CredentialKind.WorkloadIdentity => new WorkloadIdentityCredential(),
-        _ => new ManagedIdentityCredential(
-            ManagedIdentityClientId is null ? ManagedIdentityId.SystemAssigned : ManagedIdentityId.FromUserAssignedClientId(ManagedIdentityClientId)),
-    };
+    /// <summary>The managed identity to sign in with: the user-assigned one with the client ID, or the system-assigned one.</summary>
+    public ManagedIdentityId ManagedIdentity =>
+        ManagedIdentityClientId is null ? ManagedIdentityId.SystemAssigned : ManagedIdentityId.FromUserAssignedClientId(ManagedIdentityClientId);
 
     /// <summary>Sets what the Azure provider scans and how it signs in.</summary>
     /// <param name="options">The options of the provider.</param>

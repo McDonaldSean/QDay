@@ -21,16 +21,15 @@ its own storage account, which needs the `Storage Blob Data Contributor` role on
 
 The environment of the host decides. There is no setting for it.
 
-- In the `Development` environment (`DOTNET_ENVIRONMENT=Development`): `DefaultAzureCredential`, so that your
-  `az login` or your IDE sign-in works on your machine.
-- In any other environment: workload identity (`WorkloadIdentityCredential`) when `AZURE_FEDERATED_TOKEN_FILE`,
-  `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` are all set, otherwise `ManagedIdentityCredential`: the user-assigned identity
-  with the client ID of `ManagedIdentityClientId` or `AZURE_CLIENT_ID`, or the system-assigned identity without one.
-  The full chain is never used outside Development.
+- In the `Development` environment (`IsDevelopment()`, which `DOTNET_ENVIRONMENT=Development` sets): `DefaultAzureCredential`, so
+  that your `az login` or your IDE sign-in works on your machine.
+- In any other environment: `ManagedIdentityCredential`, the managed identity of the Azure resource the job runs in: the
+  user-assigned identity with the client ID of `ManagedIdentityClientId` or `AZURE_CLIENT_ID`, or the system-assigned
+  identity without one. The full chain is never used outside Development.
 
 The `qday` command defaults to the Azure CLI login for the same reason: the full chain can pick an identity that nobody
-chose. The scan job uses the chain only in Development, on a developer's machine, and an identity that its platform names
-everywhere else.
+chose. The scan job uses the chain only in Development, on a developer's machine, and its managed identity everywhere
+else.
 
 ## Settings
 
