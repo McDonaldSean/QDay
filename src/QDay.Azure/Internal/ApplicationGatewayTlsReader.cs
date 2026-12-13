@@ -17,11 +17,11 @@ namespace QDay.Azure.Internal;
 /// <param name="Name">The name of the predefined policy, or <see langword="null"/> for a custom one.</param>
 /// <param name="MinVersion">The lowest TLS version the policy allows, <c>1.0</c> to <c>1.3</c>.</param>
 /// <param name="Tls13">Whether TLS 1.3 can be negotiated.</param>
-/// <param name="KeyExchanges">The key exchanges the policy allows, from <c>ECDHE</c>, <c>DHE</c> and <c>RSA</c> (RSA key transport), in that order. The documentation names no post-quantum or hybrid group for any policy, so none of them is a post-quantum one.</param>
+/// <param name="KeyExchanges">The key exchanges the policy allows on this gateway, from <c>ECDHE</c>, <c>DHE</c> and <c>RSA</c> (RSA key transport), in that order. A gateway of a v2 tier never uses DHE, so it is left out there. The documentation names no post-quantum or hybrid group for any policy, so none of them is a post-quantum one.</param>
 internal sealed record ApplicationGatewayTlsPolicy(string Source, string Type, string? Name, string MinVersion, bool Tls13, IReadOnlyList<string> KeyExchanges);
 
 /// <summary>
-/// Turns the HTTPS listeners of one Application Gateway into assets: one protocol asset for each, with the key exchanges its TLS policy allows. Nothing is sent to the gateway: what Resource Graph returned is all there is. The policy of a listener is
+/// Turns the HTTPS listeners of one Application Gateway into assets: one protocol asset for each, with one key exchange use, the weakest the TLS policy allows (RSA key transport, which has no forward secrecy, then DHE, then ECDHE), and all the allowed ones in a property. Nothing is sent to the gateway: what Resource Graph returned is all there is. The policy of a listener is
 /// found in this order: the <c>sslPolicy</c> of the SSL profile the listener names, when the profile has one; the <c>sslPolicy</c> of the gateway; the <c>defaultPredefinedSslPolicy</c> that the gateway reports. A listener whose policy cannot be told
 /// is skipped with <see cref="SkipReason.Unsupported"/> and a code: <c>InvalidListenerName</c>, <c>DuplicateListenerName</c>, <c>InvalidSslProfileReference</c>, <c>UnknownSslProfile</c>, <c>DefaultPolicyNotReported</c>, <c>UnsupportedPolicy</c> (a legacy
 /// <c>disabledSslProtocols</c> setting without a policy type), <c>UnreadablePolicy</c>, <c>UnknownPolicyType</c>, <c>UnknownPredefinedPolicy</c> or <c>UnknownCipherSuite</c>. Nothing is guessed. Listeners are reported in the order of their names (ordinal);
@@ -44,6 +44,9 @@ internal static class ApplicationGatewayTlsReader
     private const string ProviderId = "azure";
     private const string InvalidNameForLog = "(invalid)";
     private const string Prefix = "azure.applicationGateway.";
+
+    // The tiers of the v2 architecture, which never use DHE cipher suites (the "DHE Ciphers" row of the v1 and v2 comparison, and the limitations of the TLS policy page). The Basic tier is a v2 tier. Only Standard and WAF are v1.
+    private static readonly string[] V2Tiers = ["Standard_v2", "WAF_v2", "Basic", "Basic_v2", "Basic_WAF_v2"];
 
     // From the table of predefined policies on the page above: the lowest protocol version, whether TLS 1.3 is enabled, and the key exchange of the cipher suites each policy allows.
     private static readonly Dictionary<string, (string MinVersion, bool Tls13, string[] KeyExchanges)> Predefined = new(StringComparer.Ordinal)
@@ -101,6 +104,19 @@ internal static class ApplicationGatewayTlsReader
                 continue;
             }
 
+            // A gateway of a v2 tier does not use the DHE cipher suites, whatever the policy lists. When nothing else is left the listener cannot be judged.
+            if (policy.KeyExchanges.Contains("DHE") && IsV2(gateway.SkuTier))
+            {
+                string[] withoutDhe = [.. policy.KeyExchanges.Where(keyExchange => keyExchange != "DHE")];
+                if (withoutDhe.Length == 0)
+                {
+                    Skip(name, resourceId, "UnreadablePolicy");
+                    continue;
+                }
+
+                policy = policy with { KeyExchanges = withoutDhe };
+            }
+
             assets.Add(CreateAsset(gateway, listener, name, resourceId, policy, scopeId, scopeAccountId));
         }
 
@@ -120,6 +136,8 @@ internal static class ApplicationGatewayTlsReader
             AzureLog.ApplicationGatewayListenerSkipped(logger, gateway.Name, name, SkipReason.Unsupported, code);
         }
     }
+
+    private static bool IsV2(string? tier) => tier is not null && V2Tiers.Contains(tier, StringComparer.OrdinalIgnoreCase);
 
     private static bool TryResolve(ApplicationGatewayRecord gateway, ApplicationGatewayListenerRecord listener, [NotNullWhen(true)] out ApplicationGatewayTlsPolicy? policy, out string code)
     {
@@ -272,6 +290,7 @@ internal static class ApplicationGatewayTlsReader
         string scopeId,
         string? scopeAccountId)
     {
+        var weakest = policy.KeyExchanges.Contains("RSA") ? "RSA" : policy.KeyExchanges.Contains("DHE") ? "DHE" : "ECDHE";
         var properties = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [Prefix + "id"] = gateway.Id,
@@ -280,6 +299,7 @@ internal static class ApplicationGatewayTlsReader
             [Prefix + "tls.policyType"] = policy.Type,
             [Prefix + "tls.minVersion"] = policy.MinVersion,
             [Prefix + "tls.tls13"] = policy.Tls13 ? "yes" : "no",
+            [Prefix + "tls.keyExchanges"] = string.Join(',', policy.KeyExchanges),
             [PostQuantumProperty] = "none documented as of " + PolicyDocumentationDate + " (" + PolicyDocumentation + ")",
         };
 
@@ -308,11 +328,16 @@ internal static class ApplicationGatewayTlsReader
                 ParentResourceId = gateway.Id,
                 Region = gateway.Location,
             },
-            Algorithms = [.. policy.KeyExchanges.Select(keyExchange => new AlgorithmUse
-            {
-                Algorithm = AlgorithmCatalog.TryGetByName(keyExchange, out var algorithm) ? algorithm : AlgorithmCatalog.Unknown(keyExchange),
-                Role = AlgorithmRole.KeyExchange,
-            })],
+
+            // One use for the listener, as there is one finding for a certificate: the weakest key exchange the policy allows. RSA key transport has no forward secrecy, so it is worse than DHE, and DHE than ECDHE. All of them are in the property.
+            Algorithms =
+            [
+                new AlgorithmUse
+                {
+                    Algorithm = AlgorithmCatalog.TryGetByName(weakest, out var algorithm) ? algorithm : AlgorithmCatalog.Unknown(weakest),
+                    Role = AlgorithmRole.KeyExchange,
+                },
+            ],
 
             // Only the provider can offer a post-quantum key exchange on a listener; the customer can narrow the versions and the cipher suites, which does not remove the key exchange.
             Remediability = Remediability.ProviderControlled,

@@ -1,7 +1,6 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: MIT
 
-using QDay.Core.Model;
 using QDay.Core.Scanning;
 
 namespace QDay.Azure.Internal;
@@ -9,7 +8,7 @@ namespace QDay.Azure.Internal;
 /// <summary>
 /// The analyzer that the scan engine runs for the TLS settings of the HTTPS listeners of the Application Gateways of a <c>subscription</c> scope. It takes the gateways from the same run cache as <see cref="ApplicationGatewayCertificateAnalyzer"/>, so
 /// no second query is sent, and it sends nothing to a gateway. <see cref="ApplicationGatewayTlsReader"/> turns each HTTPS listener into an asset, or a skipped entry. The cancellation, failure and truncation rules are those of the certificate analyzer:
-/// a failure of the discovery that the caller did not cause is a skipped scope, a result that may be incomplete is reported as <c>ResultTruncated</c>, and everything is reported only after all gateways were read. Each HTTPS listener that was read counts as examined.
+/// everything is reported only after all gateways were read, and each HTTPS listener that was read counts as examined. A failure of the discovery that the caller did not cause, and a result that may be incomplete (<c>ResultTruncated</c>), are reported by the certificate analyzer only: both analyzers get the same rows from the run cache, so reporting them twice would count the same problem twice.
 /// </summary>
 internal sealed class ApplicationGatewayTlsAnalyzer : CryptoAnalyzer
 {
@@ -89,9 +88,9 @@ internal sealed class ApplicationGatewayTlsAnalyzer : CryptoAnalyzer
         }
 
         var discovery = await MappedCall.RunAsync(() => _discover(context, subscriptionId, cancellationToken), ownCall: true, cancellationToken).ConfigureAwait(false);
-        if (discovery.Failure is { } failure)
+        if (discovery.Failure is not null)
         {
-            context.Report(Skipped(scope.Id, failure.Reason, failure.Code));
+            // The certificate analyzer reports the failure of the scope; there are no rows to read.
             return;
         }
 
@@ -105,11 +104,6 @@ internal sealed class ApplicationGatewayTlsAnalyzer : CryptoAnalyzer
             cancellationToken.ThrowIfCancellationRequested();
 
             results.Add(ApplicationGatewayTlsReader.Read(gateway, _providerName, scope.Id, scope.AccountId, context.Logger));
-        }
-
-        if (discovery.Value!.Truncated)
-        {
-            context.Report(Skipped(scope.Id, SkipReason.Error, "ResultTruncated"));
         }
 
         foreach (var result in results)
@@ -127,13 +121,4 @@ internal sealed class ApplicationGatewayTlsAnalyzer : CryptoAnalyzer
             }
         }
     }
-
-    private SkippedResource Skipped(string resourceId, SkipReason reason, string errorCode) => new()
-    {
-        ProviderName = _providerName,
-        ResourceId = resourceId,
-        ResourceType = ApplicationGatewayTlsReader.ListenerResourceType,
-        Reason = reason,
-        ErrorCode = errorCode,
-    };
 }

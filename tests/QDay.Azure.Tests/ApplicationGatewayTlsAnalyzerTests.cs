@@ -30,9 +30,10 @@ public class ApplicationGatewayTlsAnalyzerTests
 
     private static string Policy(string name) => Predefined + name + "\"}";
 
-    private static ApplicationGatewayRecord Gateway(string listeners, string? sslPolicy = null, string? defaultPolicy = "AppGwSslPolicy20220101", string profiles = "", string name = "gw")
+    private static ApplicationGatewayRecord Gateway(string listeners, string? sslPolicy = null, string? defaultPolicy = "AppGwSslPolicy20220101", string profiles = "", string name = "gw", string? skuTier = null)
     {
         var json = "{\"id\":\"" + GatewayId(name) + "\",\"location\":\"westus\",\"subscriptionId\":\"" + Subscription + "\""
+            + (skuTier is null ? string.Empty : ",\"skuTier\":\"" + skuTier + "\"")
             + (sslPolicy is null ? string.Empty : ",\"sslPolicy\":" + sslPolicy)
             + (defaultPolicy is null ? string.Empty : ",\"defaultPredefinedSslPolicy\":\"" + defaultPolicy + "\"")
             + ",\"sslProfiles\":[" + profiles + "],\"httpListeners\":[" + listeners + "]}";
@@ -41,9 +42,11 @@ public class ApplicationGatewayTlsAnalyzerTests
         return record;
     }
 
-    private static async Task<AnalyzerContext> RunAsync(params ApplicationGatewayRecord[] gateways)
+    private static async Task<AnalyzerContext> RunAsync(params ApplicationGatewayRecord[] gateways) => await RunAsync(false, gateways);
+
+    private static async Task<AnalyzerContext> RunAsync(bool truncated, params ApplicationGatewayRecord[] gateways)
     {
-        var analyzer = new ApplicationGatewayTlsAnalyzer(ProviderName, (_, _, _) => Task.FromResult(new ApplicationGatewayDiscovery { Gateways = gateways, Truncated = false }), []);
+        var analyzer = new ApplicationGatewayTlsAnalyzer(ProviderName, (_, _, _) => Task.FromResult(new ApplicationGatewayDiscovery { Gateways = gateways, Truncated = truncated }), []);
         var context = new AnalyzerContext(new ScanScope { ProviderName = ProviderName, Kind = "subscription", Id = ScopeId });
         await analyzer.AnalyzeAsync(context, TestContext.Current.CancellationToken);
         return context;
@@ -56,7 +59,8 @@ public class ApplicationGatewayTlsAnalyzerTests
         return Assert.Single(context.Assets);
     }
 
-    private static string[] KeyExchanges(CryptoAsset asset) => [.. asset.Algorithms.Select(use => use.Algorithm.Name)];
+    // The listener has one use, the weakest key exchange; the property has every key exchange the policy allows.
+    private static (string Weakest, string All) KeyExchanges(CryptoAsset asset) => (Assert.Single(asset.Algorithms).Algorithm.Name, asset.Properties["azure.applicationGateway.tls.keyExchanges"]);
 
     [Fact]
     public void The_descriptor_names_the_analyzer_its_resource_type_and_its_scope()
@@ -69,18 +73,18 @@ public class ApplicationGatewayTlsAnalyzerTests
     }
 
     [Theory]
-    [InlineData("AppGwSslPolicy20150501", "1.0", "no", "ECDHE,DHE,RSA")]
-    [InlineData("AppGwSslPolicy20170401", "1.1", "no", "ECDHE,RSA")]
-    [InlineData("AppGwSslPolicy20170401S", "1.2", "no", "ECDHE,RSA")]
-    [InlineData("AppGwSslPolicy20220101", "1.2", "yes", "ECDHE")]
-    [InlineData("AppGwSslPolicy20220101S", "1.2", "yes", "ECDHE")]
-    public async Task A_predefined_policy_gives_the_minimum_version_the_tls_13_answer_and_the_key_exchanges_of_its_cipher_suites(string policy, string minVersion, string tls13, string keyExchanges)
+    [InlineData("AppGwSslPolicy20150501", "1.0", "no", "ECDHE,DHE,RSA", "RSA")]
+    [InlineData("AppGwSslPolicy20170401", "1.1", "no", "ECDHE,RSA", "RSA")]
+    [InlineData("AppGwSslPolicy20170401S", "1.2", "no", "ECDHE,RSA", "RSA")]
+    [InlineData("AppGwSslPolicy20220101", "1.2", "yes", "ECDHE", "ECDHE")]
+    [InlineData("AppGwSslPolicy20220101S", "1.2", "yes", "ECDHE", "ECDHE")]
+    public async Task A_predefined_policy_gives_the_minimum_version_the_tls_13_answer_and_the_key_exchanges_of_its_cipher_suites(string policy, string minVersion, string tls13, string keyExchanges, string weakest)
     {
         var asset = await OneAsync(Gateway(Listener("https-one"), Policy(policy)));
 
         Assert.Equal(CryptoAssetKind.Protocol, asset.Kind);
-        Assert.Equal(keyExchanges.Split(','), KeyExchanges(asset));
-        Assert.All(asset.Algorithms, use => Assert.Equal(AlgorithmRole.KeyExchange, use.Role));
+        Assert.Equal((weakest, keyExchanges), KeyExchanges(asset));
+        Assert.Equal(AlgorithmRole.KeyExchange, Assert.Single(asset.Algorithms).Role);
         Assert.Equal(
             ("Predefined", policy, minVersion, tls13, "gateway", GatewayId("gw")),
             (asset.Properties["azure.applicationGateway.tls.policyType"], asset.Properties["azure.applicationGateway.tls.policyName"], asset.Properties["azure.applicationGateway.tls.minVersion"], asset.Properties["azure.applicationGateway.tls.tls13"], asset.Properties["azure.applicationGateway.tls.policySource"], asset.Properties["azure.applicationGateway.id"]));
@@ -95,7 +99,7 @@ public class ApplicationGatewayTlsAnalyzerTests
 
         var asset = await OneAsync(Gateway(Listener("a"), policy));
 
-        Assert.Equal(["ECDHE", "DHE", "RSA"], KeyExchanges(asset));
+        Assert.Equal(("RSA", "ECDHE,DHE,RSA"), KeyExchanges(asset));
         Assert.Equal(("Custom", "1.1", "no"), (asset.Properties["azure.applicationGateway.tls.policyType"], asset.Properties["azure.applicationGateway.tls.minVersion"], asset.Properties["azure.applicationGateway.tls.tls13"]));
         Assert.False(asset.Properties.ContainsKey("azure.applicationGateway.tls.policyName"));
     }
@@ -109,8 +113,8 @@ public class ApplicationGatewayTlsAnalyzerTests
         var allowsTls12 = await OneAsync(Gateway(Listener("a"), tls12));
         var onlyTls13 = await OneAsync(Gateway(Listener("a"), tls13));
 
-        Assert.Equal(["ECDHE", "RSA"], KeyExchanges(allowsTls12));
-        Assert.Equal(["ECDHE"], KeyExchanges(onlyTls13));
+        Assert.Equal(("RSA", "ECDHE,RSA"), KeyExchanges(allowsTls12));
+        Assert.Equal(("ECDHE", "ECDHE"), KeyExchanges(onlyTls13));
         Assert.Equal(("CustomV2", "yes"), (allowsTls12.Properties["azure.applicationGateway.tls.policyType"], allowsTls12.Properties["azure.applicationGateway.tls.tls13"]));
         Assert.Equal("1.3", onlyTls13.Properties["azure.applicationGateway.tls.minVersion"]);
     }
@@ -119,7 +123,7 @@ public class ApplicationGatewayTlsAnalyzerTests
     public async Task A_profile_with_a_policy_overrides_the_policy_of_the_gateway_and_a_profile_without_one_does_not()
     {
         var gateway = Gateway(
-            Listener("with-policy", profile: "strict") + "," + Listener("client-auth-only", profile: "mtls") + "," + Listener("plain"),
+            Listener("with-policy", profile: "STRICT") + "," + Listener("client-auth-only", profile: "mtls") + "," + Listener("plain"),
             Policy("AppGwSslPolicy20170401S"),
             profiles: Profile("strict", Policy("AppGwSslPolicy20220101S")) + "," + Profile("mtls", null));
 
@@ -127,7 +131,7 @@ public class ApplicationGatewayTlsAnalyzerTests
 
         Assert.Empty(context.Skipped);
         var byListener = context.Assets.ToDictionary(asset => asset.Properties["azure.applicationGateway.listener"]);
-        Assert.Equal(("profile", "AppGwSslPolicy20220101S", "strict"), (byListener["with-policy"].Properties["azure.applicationGateway.tls.policySource"], byListener["with-policy"].Properties["azure.applicationGateway.tls.policyName"], byListener["with-policy"].Properties["azure.applicationGateway.tls.sslProfile"]));
+        Assert.Equal(("profile", "AppGwSslPolicy20220101S", "STRICT"), (byListener["with-policy"].Properties["azure.applicationGateway.tls.policySource"], byListener["with-policy"].Properties["azure.applicationGateway.tls.policyName"], byListener["with-policy"].Properties["azure.applicationGateway.tls.sslProfile"]));
         Assert.Equal(("gateway", "AppGwSslPolicy20170401S", "mtls"), (byListener["client-auth-only"].Properties["azure.applicationGateway.tls.policySource"], byListener["client-auth-only"].Properties["azure.applicationGateway.tls.policyName"], byListener["client-auth-only"].Properties["azure.applicationGateway.tls.sslProfile"]));
         Assert.Equal("gateway", byListener["plain"].Properties["azure.applicationGateway.tls.policySource"]);
         Assert.False(byListener["plain"].Properties.ContainsKey("azure.applicationGateway.tls.sslProfile"));
@@ -139,7 +143,23 @@ public class ApplicationGatewayTlsAnalyzerTests
         var asset = await OneAsync(Gateway(Listener("a"), sslPolicy: "{}", defaultPolicy: "AppGwSslPolicy20220101"));
 
         Assert.Equal(("default", "AppGwSslPolicy20220101", "1.2", "yes"), (asset.Properties["azure.applicationGateway.tls.policySource"], asset.Properties["azure.applicationGateway.tls.policyName"], asset.Properties["azure.applicationGateway.tls.minVersion"], asset.Properties["azure.applicationGateway.tls.tls13"]));
-        Assert.Equal(["ECDHE"], KeyExchanges(asset));
+        Assert.Equal(("ECDHE", "ECDHE"), KeyExchanges(asset));
+    }
+
+    [Fact]
+    public async Task A_gateway_of_a_v2_tier_never_uses_dhe_and_one_of_the_v1_tiers_may()
+    {
+        var policy = Policy("AppGwSslPolicy20150501");
+
+        var v2 = await OneAsync(Gateway(Listener("a"), policy, skuTier: "WAF_v2"));
+        var basic = await OneAsync(Gateway(Listener("a"), policy, skuTier: "Basic"));
+        var v1 = await OneAsync(Gateway(Listener("a"), policy, skuTier: "Standard"));
+        var onlyDhe = await RunAsync(Gateway(Listener("a"), "{\"policyType\":\"Custom\",\"minProtocolVersion\":\"TLSv1_2\",\"cipherSuites\":[\"TLS_DHE_RSA_WITH_AES_256_GCM_SHA384\"]}", skuTier: "Standard_v2"));
+
+        Assert.Equal(("RSA", "ECDHE,RSA"), KeyExchanges(v2));
+        Assert.Equal(("RSA", "ECDHE,RSA"), KeyExchanges(basic));
+        Assert.Equal(("RSA", "ECDHE,DHE,RSA"), KeyExchanges(v1));
+        Assert.Equal("UnreadablePolicy", Assert.Single(onlyDhe.Skipped).ErrorCode);
     }
 
     [Fact]
@@ -196,6 +216,25 @@ public class ApplicationGatewayTlsAnalyzerTests
             var skipped = Assert.Single(context.Skipped);
             Assert.Equal((GatewayId("gw") + "/httpListeners/a", "DuplicateListenerName"), (skipped.ResourceId, skipped.ErrorCode));
         }
+    }
+
+    [Fact]
+    public async Task A_listener_with_a_name_that_is_not_valid_is_skipped_under_its_position_and_its_name_is_not_used()
+    {
+        var context = await RunAsync(Gateway(Listener("ok") + "," + Listener("bad name")));
+
+        Assert.Equal([GatewayId("gw") + "/httpListeners/ok"], context.Assets.Select(asset => asset.Id));
+        var skipped = Assert.Single(context.Skipped);
+        Assert.Equal((GatewayId("gw") + "/httpListeners[1]", "InvalidListenerName"), (skipped.ResourceId, skipped.ErrorCode));
+    }
+
+    [Fact]
+    public async Task A_result_that_may_be_incomplete_is_reported_by_the_certificate_analyzer_only_so_that_it_is_counted_once()
+    {
+        var context = await RunAsync(true, Gateway(Listener("a"), Policy("AppGwSslPolicy20220101")));
+
+        Assert.Single(context.Assets);
+        Assert.Empty(context.Skipped);
     }
 
     [Fact]

@@ -41,13 +41,12 @@ public class AlgorithmLookupTests
         Assert.Equal(safety, algorithm.Safety);
     }
 
-    [Theory]
-    [InlineData("DHE")]
-    [InlineData("ECDHE")]
-    public void The_key_exchange_aliases_keep_their_own_name(string name)
+    [Fact]
+    public void The_key_exchange_aliases_keep_their_own_name()
     {
-        Assert.True(AlgorithmCatalog.TryGetByName(name, out var algorithm));
-        Assert.Equal(name, algorithm.Name);
+        Assert.True(AlgorithmCatalog.TryGetByName("DHE", out var dhe));
+        Assert.True(AlgorithmCatalog.TryGetByName("ECDHE", out var ecdhe));
+        Assert.Equal(["DHE", "ECDHE"], [dhe.Name, ecdhe.Name]);
     }
 
     [Theory]
