@@ -303,6 +303,8 @@ Also there when you need it:
   overload that also receives the `IServiceProvider`.
 - OpenTelemetry: the optional `QDay.OpenTelemetry` project adds `AddQDayInstrumentation()` for
   a tracer or meter provider. The other libraries do not depend on OpenTelemetry.
+- A scan that runs once and writes its reports to blob storage: the [scan job][deploy] is a generic host
+  that uses all of the above. It is a sample, not a package.
 
 ## The projects
 
@@ -336,6 +338,7 @@ AWS are trademarks of their respective owners and are used only to describe comp
 [latest]: https://github.com/McDonaldSean/QDay/releases/latest
 [sample]: https://github.com/McDonaldSean/QDay/blob/main/samples/README.md
 [scoring]: https://github.com/McDonaldSean/QDay/blob/main/docs/scoring.md
+[deploy]: https://github.com/McDonaldSean/QDay/blob/main/deploy/README.md
 [contributing]: https://github.com/McDonaldSean/QDay/blob/main/CONTRIBUTING.md
 [agents]: https://github.com/McDonaldSean/QDay/blob/main/AGENTS.md
 [license]: https://github.com/McDonaldSean/QDay/blob/main/LICENSE
