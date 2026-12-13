@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace QDay.Azure.Internal;
 
 /// <summary>
-/// One resource of the query of <see cref="ResourceGraphQueries.TlsHosts"/> and the host names it serves: an App Service or Functions site (<c>microsoft.web/sites</c>: <c>enabledHostNames</c>
+/// One resource of the queries of <see cref="ResourceGraphQueries.TlsSiteHosts"/> and <see cref="ResourceGraphQueries.TlsFrontDoorHosts"/> and the host names it serves: an App Service or Functions site (<c>microsoft.web/sites</c>: <c>enabledHostNames</c>
 /// and <c>hostNames</c>) or an Azure Front Door endpoint (<c>microsoft.cdn/profiles/afdendpoints</c>: <c>hostName</c>). These are the only places a TLS probe takes a host name from: names that
 /// the scan found in the customer's own resources.
 /// </summary>
@@ -35,7 +35,7 @@ internal sealed record TlsHostRecord
     /// <summary>Gets the tenant ID, if the row has one.</summary>
     public string? TenantId { get; init; }
 
-    /// <summary>Gets the host names, in lower case, without duplicates, in the order the row gave them. A name that is not a plain DNS name, a wildcard, and a name of the Kudu site (<c>*.scm.*</c>) are left out.</summary>
+    /// <summary>Gets the host names, in lower case, without duplicates, in the order the row gave them. A name that is not a plain DNS name (an IP address in any notation, a wildcard), and a name of the Kudu site of App Service are left out.</summary>
     public required IReadOnlyList<string> Hosts { get; init; }
 
     /// <summary>Gets how many names the row gave that were left out or beyond <see cref="MaxHostsPerResource"/>.</summary>

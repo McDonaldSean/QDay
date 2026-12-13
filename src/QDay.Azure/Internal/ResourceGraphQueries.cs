@@ -17,11 +17,18 @@ internal static class ResourceGraphQueries
         "resources | where type =~ 'microsoft.network/applicationgateways' | project id, location, subscriptionId, tenantId, sslCertificates = properties.sslCertificates, skuTier = tostring(properties.sku.tier), sslPolicy = properties.sslPolicy, defaultPredefinedSslPolicy = properties.defaultPredefinedSslPolicy, sslProfiles = properties.sslProfiles, httpListeners = properties.httpListeners | order by id asc";
 
     /// <summary>
-    /// Lists the host names that a TLS probe may connect to: those of App Service and Functions sites (<c>enabledHostNames</c> and <c>hostNames</c>) and of Azure Front Door endpoints (<c>hostName</c>). Nothing else of a resource is asked for.
+    /// Lists the host names of App Service and Functions sites (<c>enabledHostNames</c> and <c>hostNames</c>) that a TLS probe may connect to. Nothing else of a site is asked for.
     /// It is sent only when the TLS probe is turned on.
     /// </summary>
-    public const string TlsHosts =
-        "resources | where type =~ 'microsoft.web/sites' or type =~ 'microsoft.cdn/profiles/afdendpoints' | project id, type, location, subscriptionId, tenantId, enabledHostNames = properties.enabledHostNames, hostNames = properties.hostNames, hostName = tostring(properties.hostName) | order by id asc";
+    public const string TlsSiteHosts =
+        "resources | where type =~ 'microsoft.web/sites' | project id, type, location, subscriptionId, tenantId, enabledHostNames = properties.enabledHostNames, hostNames = properties.hostNames | order by id asc";
+
+    /// <summary>
+    /// Lists the host names of Azure Front Door endpoints (<c>hostName</c>) that a TLS probe may connect to. Nothing else of an endpoint is asked for.
+    /// It is sent only when the TLS probe is turned on.
+    /// </summary>
+    public const string TlsFrontDoorHosts =
+        "resources | where type =~ 'microsoft.cdn/profiles/afdendpoints' | project id, type, location, subscriptionId, tenantId, hostName = tostring(properties.hostName) | order by id asc";
 
     /// <summary>Lists the subscriptions as resource containers, for example the ones under a management group.</summary>
     public const string Subscriptions =

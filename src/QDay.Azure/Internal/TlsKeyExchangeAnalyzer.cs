@@ -7,7 +7,17 @@ using QDay.Core.Scanning;
 
 namespace QDay.Azure.Internal;
 
-/// <summary>What Resource Graph listed for the TLS probe in one subscription.</summary>
+/// <summary>The two kinds of resource that a TLS probe takes host names from. Each is one Resource Graph query, so that a failure says which of them could not be read.</summary>
+internal enum TlsHostSource
+{
+    /// <summary>App Service and Functions sites.</summary>
+    Sites = 0,
+
+    /// <summary>Azure Front Door endpoints.</summary>
+    FrontDoorEndpoints = 1,
+}
+
+/// <summary>What Resource Graph listed for the TLS probe in one subscription and one kind of resource.</summary>
 internal sealed record TlsHostDiscovery
 {
     /// <summary>Gets the resources with their host names, in the order the service returned them.</summary>
@@ -49,7 +59,7 @@ internal sealed class TlsKeyExchangeAnalyzer : CryptoAnalyzer
     private const string SubscriptionPrefix = "/subscriptions/";
 
     private readonly string _providerName;
-    private readonly Func<AnalyzerContext, string, CancellationToken, Task<TlsHostDiscovery>> _discover;
+    private readonly Func<AnalyzerContext, string, TlsHostSource, CancellationToken, Task<TlsHostDiscovery>> _discover;
     private readonly Func<string, TlsOffer, CancellationToken, Task<TlsProbeResult>> _probe;
     private readonly AnalyzerDescriptor _descriptor;
 
@@ -65,7 +75,7 @@ internal sealed class TlsKeyExchangeAnalyzer : CryptoAnalyzer
     // For tests: the caller says where the hosts come from and how a host is probed. Production code uses the other constructor.
     internal TlsKeyExchangeAnalyzer(
         string providerName,
-        Func<AnalyzerContext, string, CancellationToken, Task<TlsHostDiscovery>> discover,
+        Func<AnalyzerContext, string, TlsHostSource, CancellationToken, Task<TlsHostDiscovery>> discover,
         Func<string, TlsOffer, CancellationToken, Task<TlsProbeResult>> probe,
         IReadOnlyList<PermissionRequirement> permissions)
     {
@@ -106,16 +116,16 @@ internal sealed class TlsKeyExchangeAnalyzer : CryptoAnalyzer
         return clients.Settings.ProviderName;
     }
 
-    private static Func<AnalyzerContext, string, CancellationToken, Task<TlsHostDiscovery>> DiscoveryFrom(AzureClientFactory clients, object cacheKey)
+    private static Func<AnalyzerContext, string, TlsHostSource, CancellationToken, Task<TlsHostDiscovery>> DiscoveryFrom(AzureClientFactory clients, object cacheKey)
     {
         ArgumentNullException.ThrowIfNull(clients);
         ArgumentNullException.ThrowIfNull(cacheKey);
 
-        return async (context, subscriptionId, cancellationToken) =>
+        return async (context, subscriptionId, source, cancellationToken) =>
         {
-            // The one request: a Resource Graph query over this subscription, through the same guarded client as the other queries.
+            // One request for each kind of resource: a Resource Graph query over this subscription, through the same guarded client as the other queries.
             var cache = AzureRunCache.GetFor(context.RunState, cacheKey, clients, context.Logger);
-            var rows = await cache.ResourceGraph.QueryAsync(ResourceGraphQueries.TlsHosts, [subscriptionId], cancellationToken).ConfigureAwait(false);
+            var rows = await cache.ResourceGraph.QueryAsync(source == TlsHostSource.Sites ? ResourceGraphQueries.TlsSiteHosts : ResourceGraphQueries.TlsFrontDoorHosts, [subscriptionId], cancellationToken).ConfigureAwait(false);
 
             var resources = new List<TlsHostRecord>(rows.Rows.Count);
             var dropped = 0;
@@ -153,22 +163,35 @@ internal sealed class TlsKeyExchangeAnalyzer : CryptoAnalyzer
             throw new ArgumentException("The scope is not the scope of a subscription.", nameof(context));
         }
 
-        var discovery = await MappedCall.RunAsync(() => _discover(context, subscriptionId, cancellationToken), ownCall: true, cancellationToken).ConfigureAwait(false);
-        if (discovery.Failure is { } failure)
+        // The two queries are independent: when one cannot be read, it is skipped under its own resource type and the other is still probed.
+        var resources = new List<TlsHostRecord>();
+        foreach (var source in new[] { TlsHostSource.Sites, TlsHostSource.FrontDoorEndpoints })
         {
-            context.Report(Skipped(scope.Id, "Microsoft.Web/sites", failure.Reason, failure.Code));
-            return;
-        }
+            var resourceType = ResourceTypeOf(source);
+            var discovery = await MappedCall.RunAsync(() => _discover(context, subscriptionId, source, cancellationToken), ownCall: true, cancellationToken).ConfigureAwait(false);
+            if (discovery.Failure is { } failure)
+            {
+                context.Report(Skipped(scope.Id, resourceType, failure.Reason, failure.Code));
+                continue;
+            }
 
-        if (discovery.Value!.DroppedRows > 0)
-        {
-            AzureLog.RowsDropped(context.Logger, discovery.Value.DroppedRows);
+            if (discovery.Value!.DroppedRows > 0)
+            {
+                AzureLog.RowsDropped(context.Logger, discovery.Value.DroppedRows);
+            }
+
+            if (discovery.Value.Truncated)
+            {
+                context.Report(Skipped(scope.Id, resourceType, SkipReason.Error, "ResultTruncated"));
+            }
+
+            resources.AddRange(discovery.Value.Resources);
         }
 
         // One entry for each host, the first resource (in the order of the IDs) that serves it winning, and the hosts in a fixed order, so that the report does not depend on the order of the rows.
         var hosts = new SortedDictionary<string, TlsHostRecord>(StringComparer.Ordinal);
         var dropped = 0;
-        foreach (var resource in discovery.Value.Resources.OrderBy(resource => resource.Id, StringComparer.OrdinalIgnoreCase).ThenBy(resource => resource.Id, StringComparer.Ordinal))
+        foreach (var resource in resources.OrderBy(resource => resource.Id, StringComparer.OrdinalIgnoreCase).ThenBy(resource => resource.Id, StringComparer.Ordinal))
         {
             dropped += resource.Dropped;
             foreach (var host in resource.Hosts)
@@ -188,11 +211,6 @@ internal sealed class TlsKeyExchangeAnalyzer : CryptoAnalyzer
             Enumerable.Range(0, selected.Length),
             new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentHosts, CancellationToken = cancellationToken },
             async (position, token) => probes[position] = await ProbeHostAsync(selected[position].Key, token).ConfigureAwait(false)).ConfigureAwait(false);
-
-        if (discovery.Value.Truncated)
-        {
-            context.Report(Skipped(scope.Id, "Microsoft.Web/sites", SkipReason.Error, "ResultTruncated"));
-        }
 
         if (tooMany)
         {
@@ -228,6 +246,8 @@ internal sealed class TlsKeyExchangeAnalyzer : CryptoAnalyzer
 
         return (only, await _probe(host, TlsOffer.PostQuantumFirst, cancellationToken).ConfigureAwait(false));
     }
+
+    private static string ResourceTypeOf(TlsHostSource source) => source == TlsHostSource.Sites ? "Microsoft.Web/sites" : "Microsoft.Cdn/profiles/afdendpoints";
 
     private SkippedResource Skipped(string resourceId, string resourceType, SkipReason reason, string errorCode) => new()
     {

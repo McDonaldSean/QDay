@@ -163,7 +163,7 @@ public sealed class AzureScanProvider : ScanProvider
         ];
 
         // The key analyzer comes after the certificate analyzer. Both take the vaults of a run from the same run cache, so the vaults are listed once. The gateway analyzers come next: the certificates, then the TLS policies of the listeners, which use the same gateway rows.
-        // The TLS probe analyzer exists only when the caller turned the probe on: with the option off nothing is queried and nothing is probed. Its Azure requests are Resource Graph queries for host names;
+        // The TLS probe analyzer exists only when the caller turned the probe on: with the option off nothing is queried and nothing is probed. Its Azure requests are two Resource Graph queries for host names;
         // the probe itself connects to those hosts on port 443 and is not an Azure request (see AzureScanOptions.ProbeTls).
         List<CryptoAnalyzer> analyzers =
         [

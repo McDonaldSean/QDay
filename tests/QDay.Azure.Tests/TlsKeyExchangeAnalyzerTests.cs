@@ -1,6 +1,8 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: MIT
 
+using global::Azure;
+
 using QDay.Azure.Internal;
 using QDay.Azure.Internal.Tls;
 using QDay.Core.Model;
@@ -70,7 +72,15 @@ public class TlsKeyExchangeAnalyzerTests
     }
 
     private static TlsKeyExchangeAnalyzer Analyzer(Probes probes, TlsHostDiscovery discovery) =>
-        new("test-provider", (_, _, _) => Task.FromResult(discovery), probes.RunAsync, []);
+        new("test-provider", (_, _, source, _) => Task.FromResult(source == TlsHostSource.Sites ? discovery : Found(false)), probes.RunAsync, []);
+
+    // The query of one kind of resource fails with a service error; the other gives the resources.
+    private static TlsKeyExchangeAnalyzer AnalyzerFailing(Probes probes, TlsHostSource failing, TlsHostDiscovery other) =>
+        new(
+            "test-provider",
+            (_, _, source, _) => source == failing ? Task.FromException<TlsHostDiscovery>(new RequestFailedException(503, "unavailable", "ServiceUnavailable", null)) : Task.FromResult(other),
+            probes.RunAsync,
+            []);
 
     private static TlsHostDiscovery Found(bool truncated, params TlsHostRecord[] resources) => new() { Resources = resources, Truncated = truncated };
 
@@ -150,7 +160,22 @@ public class TlsKeyExchangeAnalyzerTests
 
         Assert.Single(context.Assets);
         var skipped = Assert.Single(context.Skipped);
-        Assert.Equal((ScopeId, SkipReason.Error, "ResultTruncated"), (skipped.ResourceId, skipped.Reason, skipped.ErrorCode));
+        Assert.Equal((ScopeId, "Microsoft.Web/sites", SkipReason.Error, "ResultTruncated"), (skipped.ResourceId, skipped.ResourceType, skipped.Reason, skipped.ErrorCode));
+    }
+
+    [Theory]
+    [InlineData(0, "Microsoft.Web/sites")]
+    [InlineData(1, "Microsoft.Cdn/profiles/afdendpoints")]
+    public async Task A_query_that_fails_is_skipped_under_its_own_resource_type_and_the_other_kind_is_still_probed(int failing, string resourceType)
+    {
+        var probes = new Probes((_, _) => Retry(TlsGroups.X25519));
+        var other = Found(false, Resource("site", "a.example.net"));
+
+        var context = await RunAsync(AnalyzerFailing(probes, (TlsHostSource)failing, other));
+
+        Assert.Equal("tls://a.example.net:443", Assert.Single(context.Assets).Id);
+        var skipped = Assert.Single(context.Skipped);
+        Assert.Equal((ScopeId, resourceType), (skipped.ResourceId, skipped.ResourceType));
     }
 
     [Fact]
@@ -181,12 +206,13 @@ public class TlsKeyExchangeAnalyzerTests
     public async Task A_failure_to_list_the_hosts_is_a_skipped_scope_and_nothing_is_probed()
     {
         var probes = new Probes((_, _) => Retry(TlsGroups.X25519));
-        var analyzer = new TlsKeyExchangeAnalyzer("test-provider", (_, _, _) => throw new HttpRequestException("down"), probes.RunAsync, []);
+        var analyzer = new TlsKeyExchangeAnalyzer("test-provider", (_, _, _, _) => throw new HttpRequestException("down"), probes.RunAsync, []);
 
         var context = await RunAsync(analyzer);
 
         Assert.Empty(context.Assets);
-        Assert.Equal(ScopeId, Assert.Single(context.Skipped).ResourceId);
+        Assert.Equal(["Microsoft.Web/sites", "Microsoft.Cdn/profiles/afdendpoints"], context.Skipped.Select(skipped => skipped.ResourceType));
+        Assert.All(context.Skipped, skipped => Assert.Equal(ScopeId, skipped.ResourceId));
         Assert.Empty(probes.Calls);
     }
 
