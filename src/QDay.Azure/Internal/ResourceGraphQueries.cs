@@ -12,9 +12,9 @@ internal static class ResourceGraphQueries
     public const string Vaults =
         "resources | where type =~ 'microsoft.keyvault/vaults' | project id, name, location, resourceGroup, subscriptionId, tenantId, vaultUri = tostring(properties.vaultUri), enableRbacAuthorization = tobool(properties.enableRbacAuthorization), publicNetworkAccess = tostring(properties.publicNetworkAccess), networkDefaultAction = tostring(properties.networkAcls.defaultAction) | order by id asc";
 
-    /// <summary>Lists the Application Gateways with their TLS listener certificates (<c>sslCertificates</c>: name, public certificate data and, when it comes from Key Vault, the secret ID). Nothing else of a gateway is asked for.</summary>
+    /// <summary>Lists the Application Gateways with their TLS listener certificates (<c>sslCertificates</c>: name, public certificate data and, when it comes from Key Vault, the secret ID) and their TLS settings (<c>sslPolicy</c>, <c>defaultPredefinedSslPolicy</c>, <c>sslProfiles</c> and <c>httpListeners</c>). Nothing else of a gateway is asked for.</summary>
     public const string ApplicationGateways =
-        "resources | where type =~ 'microsoft.network/applicationgateways' | project id, location, subscriptionId, tenantId, sslCertificates = properties.sslCertificates | order by id asc";
+        "resources | where type =~ 'microsoft.network/applicationgateways' | project id, location, subscriptionId, tenantId, sslCertificates = properties.sslCertificates, sslPolicy = properties.sslPolicy, defaultPredefinedSslPolicy = properties.defaultPredefinedSslPolicy, sslProfiles = properties.sslProfiles, httpListeners = properties.httpListeners | order by id asc";
 
     /// <summary>Lists the subscriptions as resource containers, for example the ones under a management group.</summary>
     public const string Subscriptions =
