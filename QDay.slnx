@@ -18,5 +18,6 @@
     <Project Path="tests/QDay.Core.Tests/QDay.Core.Tests.csproj" />
     <Project Path="tests/QDay.OpenTelemetry.Tests/QDay.OpenTelemetry.Tests.csproj" />
     <Project Path="tests/QDay.Reporting.Tests/QDay.Reporting.Tests.csproj" />
+    <Project Path="tests/QDay.ScanJob.Tests/QDay.ScanJob.Tests.csproj" />
   </Folder>
 </Solution>
