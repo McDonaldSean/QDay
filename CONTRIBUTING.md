@@ -43,7 +43,7 @@ archives (see Releases).
 | `src/QDay.OpenTelemetry` | `AddQDayInstrumentation` for an OpenTelemetry tracer or meter provider builder. |
 | `src/QDay.Cli` | The `qday` command (System.CommandLine, Native AOT). |
 | `samples/` | Small runnable programs that show the library API, described in `samples/README.md`. |
-| `deploy/` | `QDay.ScanJob`, a run-once scan job that writes the reports to blob storage, described in `deploy/README.md`. It is not packed and not Native AOT. |
+| `deploy/` | `QDay.ScanJob`, a run-once scan job that writes the reports to blob storage, and `QDay.AppHost`, its Aspire app model, both described in `deploy/README.md`. They are not packed and not Native AOT. |
 | `tests/` | One xUnit v3 project per source project. |
 | `docs/` | User-facing documentation, including `docs/scoring.md`. |
 | `.github/workflows` | `pr.yml` checks pull requests, `official.yml` builds `main` and publishes releases, `build.yml` holds the steps both share. Merging into `main` requires one check, `All checks passed` from `pr.yml`, which passes only when every build job passed. |

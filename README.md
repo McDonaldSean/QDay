@@ -304,7 +304,9 @@ Also there when you need it:
 - OpenTelemetry: the optional `QDay.OpenTelemetry` project adds `AddQDayInstrumentation()` for
   a tracer or meter provider. The other libraries do not depend on OpenTelemetry.
 - A scan that runs once and writes its reports to blob storage: the [scan job][deploy] is a generic host
-  that uses all of the above. It is a sample, not a package.
+  that uses all of the above. It is a sample, not a package. `dotnet run --project deploy/QDay.AppHost` runs it
+  with Aspire: one scan of your subscription, the reports in a local storage emulator and the telemetry in the
+  Aspire dashboard.
 
 ## The projects
 
