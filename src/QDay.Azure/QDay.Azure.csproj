@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>Finds the certificates and keys in Azure Key Vault and the TLS listener certificates and the key exchange of the HTTPS listeners of Azure Application Gateways that a quantum computer will break, says for each one whether it is safe, and ranks what to migrate first. It only reads. The Azure provider of QDay. Not affiliated with or endorsed by Microsoft.</Description>
+    <Description>Finds the certificates and keys in Azure Key Vault and the TLS listener certificates and the key exchange of the HTTPS listeners of Azure Application Gateways that a quantum computer will break, says for each one whether it is safe, and ranks what to migrate first. It only reads from Azure; an opt-in probe can also measure which key exchange your App Service and Front Door TLS endpoints negotiate. The Azure provider of QDay. Not affiliated with or endorsed by Microsoft.</Description>
     <PackageTags>$(PackageTags);azure;key-vault;application-gateway</PackageTags>
   </PropertyGroup>
 

@@ -298,6 +298,80 @@ A Key Vault creates a key for each certificate, and that key is the key of the c
 does not report it a second time: it is counted as "keys that back a certificate" and the
 certificate carries it.
 
+## TLS key exchange (the opt-in probe)
+
+With `--probe-tls` (`AzureScanOptions.ProbeTls`, off by default) QDay measures which key exchange the TLS endpoints of App Service
+and Functions sites and of Azure Front Door endpoints negotiate. Key exchange is the part of TLS that "harvest now, decrypt later" targets:
+recorded traffic can be decrypted once a quantum computer breaks the key exchange that protected it, whatever the certificate says. A
+setting does not show what a server really negotiates, so QDay asks the server.
+
+**What it sends.** Two connections per host, to port 443, one after the other. Each carries one TLS ClientHello and nothing else. The
+ClientHello offers TLS 1.3 and TLS 1.2 (three TLS 1.3 cipher suites and ordinary TLS 1.2 suites), the signature algorithms, the host
+name (server_name) and a `supported_groups` list, and an **empty** `key_share`, so QDay generates and sends no key. Per RFC 8446
+section 4.2.8 a client may send an empty list "to request group selection from the server", and a TLS 1.3 server that supports a group
+of the list then answers with a HelloRetryRequest that names the group it selected (section 4.1.4), without any key material. The
+first connection offers only the hybrid groups (does the server support any, and which); the second offers the hybrid groups first and
+then the classical ones (which group does the server prefer when it may pick either). QDay reads the first record of the reply
+(at most 16 KiB) and closes. It never completes a handshake or sends application data. The bytes of the ClientHello are, in order:
+a record header (type 22, version 0x0301, length); a handshake header (type 1, 3-byte length); legacy_version 0x0303; 32 random bytes;
+a 32-byte legacy_session_id; the cipher suites; the null compression method; and the extensions server_name (0), supported_groups (10),
+signature_algorithms (13), supported_versions (43: TLS 1.3 and TLS 1.2) and key_share (51, empty).
+
+The groups it offers, with their code points in the IANA "TLS Supported Groups" registry: the hybrid groups X25519MLKEM768 (0x11EC),
+SecP256r1MLKEM768 (0x11EB) and SecP384r1MLKEM1024 (0x11ED), defined by RFC 10024 (formerly draft-ietf-tls-ecdhe-mlkem), then x25519
+(0x001D), secp256r1 (0x0017), secp384r1 (0x0018), x448 (0x001E) and secp521r1 (0x0019).
+
+**Where the host names come from.** Only from Resource Graph rows of the subscription being scanned: the `enabledHostNames` and
+`hostNames` of `microsoft.web/sites` (App Service and Functions, but not their deployment slots) and the `hostName` of
+`microsoft.cdn/profiles/afdendpoints` (Front Door). A name must be a plain DNS name: an IP address, a wildcard, a name of one label, a
+`.local` name and the Kudu site of an App Service (`name.scm.azurewebsites.net`) are left out, and so are addresses that are loopback,
+link-local, multicast or broadcast after the name resolves. At most 100 names per resource and 1000 hosts per scope are probed, in the order of their names.
+The custom domains of Front Door (`microsoft.cdn/profiles/customdomains`) are not a Resource Graph type, and the listener host names of
+Application Gateways are not read yet: they are not probed.
+
+**How a reply becomes an asset.** An asset of kind Protocol, named after the host, with its ID `tls://{host}:443` and one algorithm use
+with the role KeyExchange. It comes from the second probe (the one a current client would make); when that says nothing about the key
+exchange, the first probe is used.
+
+| Reply | Key exchange of the asset |
+| --- | --- |
+| HelloRetryRequest that names a group (TLS 1.3) | That group |
+| ServerHello of TLS 1.3 with a key share | The group of the key share |
+| ServerHello of TLS 1.2 | ECDHE, DHE or RSA, as the cipher suite says. The group of an ECDHE suite is in a later message that QDay does not read. |
+| Alert, closed connection, not TLS, no group in the reply | None: the host is skipped (see below) unless the other probe gave an answer |
+
+A reply is believed only if it is well-formed and names a group or suite that the ClientHello offered. Anything else is "not TLS".
+
+**Safety.** The group is classified by the same table as every algorithm (see the classes above): the hybrid groups
+(X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024) are **Transitional** and never called safe; x25519, x448 and the secp groups,
+and a TLS 1.2 ECDHE, DHE or RSA key exchange, are **Vulnerable**. A hybrid stays Transitional because it is secure while either of its
+parts holds, and QDay does not accept it on your behalf. A classical key exchange is a Confidentiality finding, QDAY2001, with the
+default score 70 (High) and the dated milestones of key establishment: `NIST-IR-8547-DEPRECATED-2030`, `EO-14412-KEY-ESTABLISHMENT-2030`
+and `NIST-IR-8547-DISALLOWED-2035`, which apply as the table below says. A hybrid is QDAY2004, score 35 (Low) and no milestone. A TLS 1.2
+RSA key exchange also has no forward secrecy. The endpoint is marked provider-controlled: the platform chooses what it negotiates.
+
+**What the asset records.** The properties `azure.tls.host`, `azure.tls.sourceResourceId` (the site or endpoint), `azure.tls.version`
+(`TLS 1.3`, `TLS 1.2`), `azure.tls.keyExchange` (the group, or ECDHE, DHE or RSA), `azure.tls.groupPqOnlyOffer` and
+`azure.tls.groupFullOffer` (the group each probe got), `azure.tls.resultPqOnlyOffer` and `azure.tls.resultFullOffer` (how each probe ended:
+`hrr`, `serverhello`, `alert:40`, `closed`, `malformed`, `timeout`, `refused`, `dns`, `unreachable` or `blocked`) and
+`azure.tls.pqGroupSupported` (`yes` when the hybrid-only offer was answered with a group, `no` after an alert or a TLS 1.2 hello, otherwise
+`unknown`). A server that supports a hybrid group but prefers a classical one is a Vulnerable asset with `pqGroupSupported` `yes`: the
+classical group is what a client that offers both gets today.
+
+**A host that cannot be measured** is a skipped resource with a code and never a finding, and it makes the scan Partial (exit code 2), so
+that a host that was not measured is not taken for a host that is fine: `TlsNameNotResolved`, `TlsConnectionRefused`, `TlsTimeout`,
+`TlsUnreachable` (no answer at all, and the host is not asked again), `TlsAddressNotAllowed`, `TlsAlert{n}` (an alert, for example
+`TlsAlert40` is handshake_failure and `TlsAlert71` is insufficient_security), `TlsConnectionClosed`, `TlsUnreadableReply`, `TlsNoGroup` and
+`TooManyHosts` (for the scope). A private endpoint that the machine running the scan cannot reach is common and shows up here: run the probe
+from a network that can reach it.
+
+Sources: RFC 8446, "The Transport Layer Security (TLS) Protocol Version 1.3", sections 4.1.2 (ClientHello), 4.1.3 and 4.1.4 (ServerHello and
+HelloRetryRequest, with its special Random value), 4.2.7 (supported groups), 4.2.8 (key share, including the empty list), 5.1 (records of at most
+2^14 bytes) and 6 (alerts), <https://www.rfc-editor.org/rfc/rfc8446>; RFC 9846 (July 2026) obsoletes it with the same messages
+(<https://www.rfc-editor.org/rfc/rfc9846>); RFC 10024, "Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3" (August 2026, formerly draft-ietf-tls-ecdhe-mlkem),
+<https://www.rfc-editor.org/rfc/rfc10024>; the IANA registry "TLS Supported Groups",
+<https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml>.
+
 ## Hash algorithms
 
 QDay records the hash algorithm of the signature on a certificate, for example SHA-256, and
@@ -432,6 +506,8 @@ standards are not guessed. When a source changes a date, the catalog and this ta
   reported as skipped, and an algorithm QDay cannot see produces no finding.
 - Some things in an Azure estate are not examined at all, and nothing in a report stands
   for them:
+  - the key exchange of anything that the TLS probe does not reach: it is off by default, and with it on it still reads only the
+    sites and Front Door endpoints named above, and what a server negotiates with one particular client may differ;
   - keys in a Managed HSM (only Key Vaults are scanned);
   - certificates and keys that are stored as secrets;
   - on an Application Gateway, the trusted root, trusted client and authentication certificates, the chain certificates of a

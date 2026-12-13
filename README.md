@@ -5,7 +5,8 @@
 QDay is an open-source .NET scanner for post-quantum cryptography (PQC) readiness. It finds
 the certificates and keys in Azure Key Vault, the TLS listener certificates of Azure
 Application Gateways and the key exchange of their HTTPS listeners that a quantum computer will
-break, says for each one whether it is safe, and ranks what to migrate first. It only reads.
+break, says for each one whether it is safe, and ranks what to migrate first. It only reads. An
+opt-in probe can also measure which key exchange your TLS endpoints negotiate.
 
 Find what breaks on Q-Day.
 
@@ -37,6 +38,7 @@ What it scans today:
 | Azure | Key Vault keys | The key type, its size or curve, and what the key is allowed to do |
 | Azure | Application Gateway listener certificates | The public key and the signature algorithm of the end-entity certificate of each TLS listener certificate |
 | Azure | Application Gateway HTTPS listeners | The TLS policy that applies to each listener (its own SSL profile, the policy of the gateway or the default), the lowest TLS version, whether TLS 1.3 is possible and the weakest key exchange it allows (RSA, DHE or ECDHE) |
+| Azure | TLS key exchange of App Service, Functions and Front Door endpoints (opt-in, `--probe-tls`) | The key exchange group each host name negotiates, and whether it supports a post-quantum hybrid group |
 
 What QDay does not look at yet, so that a clean result is not read as more than it is:
 
@@ -47,8 +49,8 @@ What QDay does not look at yet, so that a clean result is not read as more than 
 - Application Gateways beyond their TLS listener certificates and the TLS policies of their HTTPS
   listeners: the trusted root, trusted client and authentication certificates, and Application Gateway for
   Containers. A gateway is found through a subscription or a management group, never through `--vault`.
-- What a listener really negotiates. QDay reads the TLS policy from the configuration and sends no
-  handshake. The documentation of Application Gateway names no post-quantum key exchange for any
+- What a listener really negotiates. QDay reads the TLS policy from the configuration, and the TLS
+  probe does not measure gateway listeners yet. The documentation of Application Gateway names no post-quantum key exchange for any
   policy (checked 2026-12-12), so each HTTPS listener is reported with a quantum-vulnerable key
   exchange. The lowest TLS version is recorded for each listener but has no finding of its own. The
   TLS connection from the gateway to its backend is not covered, and the TLS and TCP proxy listeners
@@ -56,9 +58,12 @@ What QDay does not look at yet, so that a clean result is not read as more than 
 - The policy of a listener that no policy is set for. QDay does not guess which default applies, so
   such a listener is skipped (`DefaultPolicyNotReported`) and the scan is Partial when the gateway does
   not report its default policy, which older gateways may not. Setting an explicit policy resolves it.
-- Azure Front Door as such. A certificate of your own on Front Door must come from Key Vault, so
+- Azure Front Door as such, apart from the host name of an endpoint that the TLS probe measures. A certificate of your own on Front Door must come from Key Vault, so
   the Key Vault scan judges it there; Front Door's managed certificates are Azure's to renew. What
   is missing is only which Front Door profile serves a vault certificate.
+- The TLS probe only looks at the host names of App Service and Functions sites and of Front Door endpoints. Not yet: the custom
+  domains of Front Door (they are not in Resource Graph), deployment slots, and the listener host names of Application Gateways. It
+  measures the key exchange only: not the certificate, the cipher suites or the TLS policy.
 - Other Azure services, the TLS settings of other services (the TLS key exchange policy of Azure
   Front Door is not read yet), and other clouds. AWS is planned.
 - Certificates and keys that are stored as Key Vault secrets (PEM or PFX files).
@@ -86,6 +91,29 @@ also when the vault is outside the subscriptions that are scanned. It never requ
 certificate then appears both under the vault and under the gateway. When that vault cannot be read (no
 permission, a network rule, a secret that is not a certificate), the listener certificate is reported as
 skipped, with the reason. Each such certificate is read once per run, however many gateways use it.
+
+### The opt-in TLS probe
+
+Certificates alone do not show what a server really negotiates, and recorded traffic can be decrypted later once its key
+exchange is broken, so the key exchange is the urgent part ("harvest now, decrypt later"). `--probe-tls` measures it. It is
+**off by default**, and it is the one thing in QDay that is not a request to Azure: it connects from the machine that runs the
+scan to your own TLS endpoints. It has limits of its own, and the Azure read-only guard is untouched:
+
+- It connects only to host names that the scan found in the subscriptions it scans: the host names of App Service and Functions
+  sites and of Azure Front Door endpoints. Never to an IP address, a wildcard, a `.scm.` name or any other name. Port 443 only. It
+  does not connect to loopback, link-local or multicast addresses.
+- Each host gets two connections, one after the other: the first offers only the hybrid post-quantum groups, the second offers
+  them first and then the classical groups. On each it sends one TLS ClientHello that holds no key, reads the first record of the
+  reply (a HelloRetryRequest that names the group the server selected, a ServerHello or an alert) and closes.
+- It never completes a handshake, sends application data or follows a redirect (it does not speak HTTP), reads more than that
+  one record (at most 16 KiB), or retries. A host that did not answer the first connection is not asked again.
+- At most 4 hosts per scope at a time, at most 1000 hosts per scope, 10 seconds per probe.
+- A host that cannot be measured (it does not resolve, refuses, times out, answers with an alert or is not TLS) is listed as not
+  read, with a code, and makes the scan incomplete, like a vault that cannot be read. A private endpoint that your machine cannot
+  reach shows up this way, so run the probe from a machine that can.
+
+The sites and endpoints are found with one more Resource Graph query (the `Reader` role covers it). [docs/scoring.md][scoring]
+says how a reply becomes an asset and a verdict.
 
 ## Run a scan
 
@@ -134,6 +162,7 @@ Useful options:
 | `--subscription <id>` | Scan a subscription. Can be given more than once. |
 | `--management-group <id>` | Scan the subscriptions of a management group. |
 | `--vault <uri>` | Scan one Key Vault. |
+| `--probe-tls` | Also measure the TLS key exchange of the sites and Front Door endpoints found (see above). Off by default. |
 | `--output cbom,sarif,md,html,csv` | Write report files: a CycloneDX CBOM, SARIF, Markdown, HTML or CSV. |
 | `--out <directory>` | Where the report files go. |
 | `--fail-on <priority>` | Exit with code 1 when a finding has this priority or a higher one. |
@@ -144,7 +173,8 @@ Exit codes: `0` the scan is complete, `1` a finding reached `--fail-on`, `2` the
 incomplete, `3` the scan could not run, `130` it was cancelled. A vault that the account is not
 allowed to read makes a scan incomplete, and the output says which vault and why, so that an
 empty list is never taken for a safe vault. An Application Gateway certificate or HTTPS listener that is
-skipped, and a gateway query that fails or is truncated, make a scan incomplete too.
+skipped, and a gateway query that fails or is truncated, make a scan incomplete too, and so does a host
+that the TLS probe could not measure.
 
 ### Reports and dated milestones
 
@@ -265,6 +295,9 @@ await ReportWriters.Find("sarif")!.WriteAsync(new ScanReport(result, "1.0"), fil
 `ReportWriters.Find` takes `cbom`, `sarif`, `md`, `html` or `csv`. The result also says what
 could not be read, and its status is `Complete` only when nothing was skipped.
 
+To probe TLS endpoints too, set `ProbeTls = true` on the options (with dependency injection, in the `AddAzure` callback). It is
+`false` by default and has the limits described above.
+
 Also there when you need it:
 
 - Dependency injection: `services.AddQDay().AddAzure()`. Each configuration callback has an
@@ -277,7 +310,7 @@ Also there when you need it:
 | Project | What it is | NuGet |
 | --- | --- | --- |
 | `QDay.Core` | The model, the algorithm classification, the scoring and the scan engine. No cloud SDK. | [QDay.Core][nuget-core] |
-| `QDay.Azure` | The Azure provider: Key Vault certificates and keys, Application Gateway listener certificates and the key exchange of HTTPS listeners. | [QDay.Azure][nuget-azure] |
+| `QDay.Azure` | The Azure provider: Key Vault certificates and keys, Application Gateway listener certificates and the key exchange of HTTPS listeners, and the opt-in TLS key exchange probe. | [QDay.Azure][nuget-azure] |
 | `QDay.Reporting` | The report writers: CycloneDX CBOM, SARIF, Markdown, HTML and CSV. | [QDay.Reporting][nuget-reporting] |
 | `QDay.OpenTelemetry` | Optional: connects the telemetry of a scan to OpenTelemetry. | [QDay.OpenTelemetry][nuget-opentelemetry] |
 | `QDay.Cli` | The `qday` command. | Not packaged yet |

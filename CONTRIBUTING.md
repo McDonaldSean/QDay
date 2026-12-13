@@ -54,6 +54,12 @@ libraries without surprises.
 - **The scanner only reads.** It never changes a customer resource, and it reads no secret and
   no private key. Every request goes through the read-only guard in `src/QDay.Azure/Internal`.
   A change that needs a new kind of request adds that read to the guard's list, with tests.
+- **The TLS probe has limits of its own.** The opt-in probe (`--probe-tls`, `AzureScanOptions.ProbeTls`) connects to TLS endpoints and
+  is not an Azure request, so it does not go through the guard, and nothing here weakens the guard. It connects only to host
+  names that the scan found in the customer's own resources, on port 443 and no other, sends one ClientHello with no key per
+  connection, reads the first record of the reply, closes, never completes a handshake, never sends application data, and never
+  retries. It is off by default, has bounded concurrency and time limits, and treats every byte it reads as hostile. A change
+  that adds a host source, a port, a second message or a read of more than the first record needs the maintainers' decision first.
 - **Nothing from a real subscription is committed.** No subscription, tenant or object IDs, no
   real resource or host names, no tokens, keys or recorded responses. Use made-up values in
   code, tests and documentation.
