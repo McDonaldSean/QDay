@@ -1,7 +1,7 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: MIT
 
-using Azure.Core;
+using Azure.Storage.Blobs;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -25,10 +25,9 @@ internal static class ScanJobRunner
         try
         {
             var settings = services.GetRequiredService<ScanJobSettings>();
-            var credential = services.GetRequiredService<TokenCredential>();
 
             // The one thing the job writes besides the reports: the container of its own storage. The scan itself only reads.
-            var container = ReportBlobs.CreateServiceClient(settings.Storage, credential).GetBlobContainerClient(settings.ContainerName);
+            var container = GetBlobServiceClient(services).GetBlobContainerClient(settings.ContainerName);
             await container.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
             var result = await services.GetRequiredService<ScanEngine>().RunAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -48,6 +47,20 @@ internal static class ScanJobRunner
         {
             ScanJobLog.Failed(logger, ex.GetType().Name, ex.Message);
             return ExitCodes.Failed;
+        }
+    }
+
+    // The client is created when it is first asked for. If the connection string is not valid, the message of the Azure SDK can repeat part of it
+    // (the name of a duplicate setting), and the connection string holds a key, so the message is replaced.
+    internal static BlobServiceClient GetBlobServiceClient(IServiceProvider services)
+    {
+        try
+        {
+            return services.GetRequiredService<BlobServiceClient>();
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException)
+        {
+            throw new InvalidOperationException("The storage connection is neither a blob service URI nor a valid connection string.");
         }
     }
 

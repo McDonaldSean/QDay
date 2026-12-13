@@ -9,6 +9,7 @@
 using Azure.Core;
 using Azure.Identity;
 
+using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -43,6 +44,11 @@ builder.Services.AddSingleton(services => ScanJobSettings.From(services.GetRequi
 builder.Services.AddSingleton<TokenCredential>(services => builder.Environment.IsDevelopment()
     ? new DefaultAzureCredential()
     : new ManagedIdentityCredential(services.GetRequiredService<ScanJobSettings>().ManagedIdentity));
+
+// The reports go to the storage of ConnectionStrings__blobs, signed in with the same credential as the scan.
+builder.AddAzureBlobServiceClient(ScanJobOptions.StorageConnectionName,
+    configureClientBuilder: blobs => blobs.WithCredential(services => services.GetRequiredService<TokenCredential>()));
+
 builder.Services.AddQDay().AddAzure((services, options) =>
     services.GetRequiredService<ScanJobSettings>().Apply(options, services.GetRequiredService<TokenCredential>()));
 

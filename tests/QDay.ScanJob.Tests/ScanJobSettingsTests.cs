@@ -52,7 +52,6 @@ public class ScanJobSettingsTests
         Assert.Equal("reports", settings.ContainerName);
         Assert.Equal(ArmEnvironment.AzurePublicCloud, settings.ArmEnvironment);
         Assert.Equal(["cbom", "sarif", "md", "html", "csv"], settings.Reports.Select(writer => writer.Format));
-        Assert.Equal(Storage, settings.Storage);
     }
 
     [Fact]
@@ -184,25 +183,6 @@ public class ScanJobSettingsTests
         Assert.Contains("ConnectionStrings__blobs", failure, StringComparison.Ordinal);
         Assert.Contains("blob service URI or a connection string", failure, StringComparison.Ordinal);
         Assert.Single(Failures(Bind(("ConnectionStrings:blobs", "  "))));
-    }
-
-    [Fact]
-    public void The_storage_is_a_blob_service_uri_or_a_connection_string()
-    {
-        Assert.Equal("https://example.blob.core.windows.net/", Read(("ConnectionStrings:blobs", " https://example.blob.core.windows.net/ ")).Storage);
-        Assert.Equal("DefaultEndpointsProtocol=https;AccountName=example", Read(("ConnectionStrings:blobs", "DefaultEndpointsProtocol=https;AccountName=example")).Storage);
-    }
-
-    [Theory]
-    [InlineData("http://")]
-    [InlineData("https://")]
-    [InlineData("HTTPS://not a uri")]
-    public void A_storage_that_starts_like_a_uri_must_be_one_and_is_not_repeated(string value)
-    {
-        var failure = Assert.Single(Failures(Bind(("ConnectionStrings:blobs", value))));
-
-        Assert.Contains("ConnectionStrings__blobs", failure, StringComparison.Ordinal);
-        Assert.DoesNotContain(value, failure, StringComparison.Ordinal);
     }
 
     [Fact]

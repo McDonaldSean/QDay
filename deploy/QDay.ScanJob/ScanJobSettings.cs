@@ -12,7 +12,7 @@ namespace QDay.ScanJob;
 
 /// <summary>
 /// What one run of the job is told, parsed from <see cref="ScanJobOptions"/>, which come from the <c>QDay:ScanJob</c> section of the configuration
-/// (environment variables such as <c>QDay__ScanJob__Subscriptions</c> work too). Nothing here is a secret, except that the storage can be a connection string with a key.
+/// (environment variables such as <c>QDay__ScanJob__Subscriptions</c> work too).
 /// </summary>
 /// <param name="Targets">What to scan. Empty means every subscription the identity can see.</param>
 /// <param name="ManagedIdentityClientId">The client ID of a user-assigned managed identity, used outside Development, or <see langword="null"/>. Not set together with the resource ID.</param>
@@ -20,15 +20,13 @@ namespace QDay.ScanJob;
 /// <param name="Reports">The report formats to write.</param>
 /// <param name="ContainerName">The blob container the reports go to.</param>
 /// <param name="ArmEnvironment">The Azure cloud.</param>
-/// <param name="Storage">The storage: a blob service URI or a connection string.</param>
 internal sealed record ScanJobSettings(
     IReadOnlyList<AzureScanTarget> Targets,
     string? ManagedIdentityClientId,
     ResourceIdentifier? ManagedIdentityResourceId,
     IReadOnlyList<ReportWriter> Reports,
     string ContainerName,
-    ArmEnvironment ArmEnvironment,
-    string Storage)
+    ArmEnvironment ArmEnvironment)
 {
     private const string AllWord = "all";
     private const string DefaultReports = "cbom,sarif,md,html,csv";
@@ -48,10 +46,6 @@ internal sealed record ScanJobSettings(
         : ManagedIdentityClientId is not null ? ManagedIdentityId.FromUserAssignedClientId(ManagedIdentityClientId)
         : ManagedIdentityId.SystemAssigned;
 
-    /// <summary>Names the type and nothing else. A record would print every value, and the storage can be a connection string with a key.</summary>
-    /// <returns>The name of the type.</returns>
-    public override string ToString() => nameof(ScanJobSettings);
-
     /// <summary>Parses the options. <see cref="ScanJobOptionsValidator"/> has already said what is wrong with them, when it is wrong. Nothing is sent anywhere.</summary>
     /// <param name="options">The options.</param>
     /// <returns>The settings.</returns>
@@ -67,8 +61,7 @@ internal sealed record ScanJobSettings(
             resourceId,
             ReadReports(options.Reports),
             ReadContainerName(options.ContainerName),
-            ReadCloud(options.Cloud),
-            ReadStorage(options.Storage));
+            ReadCloud(options.Cloud));
     }
 
     /// <summary>Sets what the Azure provider scans and how it signs in.</summary>
@@ -85,21 +78,6 @@ internal sealed record ScanJobSettings(
         {
             options.Targets.Add(target);
         }
-    }
-
-    internal static string ReadStorage(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            throw new InvalidOperationException("The storage is not set. Set ConnectionStrings__blobs to a blob service URI or a connection string.");
-        }
-
-        // What starts like a URI must be one. Anything else is a connection string, which is checked when the client is created.
-        var storage = value.Trim();
-        var looksLikeUri = storage.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || storage.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-        return looksLikeUri && !ReportBlobs.TryGetServiceUri(storage, out _)
-            ? throw new InvalidOperationException("ConnectionStrings__blobs starts like a URI but is not an absolute blob service URI.")
-            : storage;
     }
 
     internal static List<AzureScanTarget> ReadTargets(IReadOnlyList<string> subscriptions, IReadOnlyList<string> managementGroups)
