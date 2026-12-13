@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 using Azure.Core;
-using Azure.Identity;
 using Azure.ResourceManager;
 
 using Microsoft.Extensions.Configuration;
@@ -18,7 +17,7 @@ public class ScanJobSettingsTests
     private const string Second = "22222222-2222-2222-2222-222222222222";
 
     private static ScanJobSettings Read(params (string Key, string? Value)[] values) =>
-        ScanJobSettings.Read(new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build(), "Production");
+        ScanJobSettings.Read(new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build());
 
     [Fact]
     public void Nothing_set_scans_every_subscription_with_the_defaults()
@@ -26,7 +25,6 @@ public class ScanJobSettingsTests
         var settings = Read();
 
         Assert.Empty(settings.Targets);
-        Assert.Equal(CredentialKind.ManagedIdentity, settings.Credential);
         Assert.Null(settings.ManagedIdentityClientId);
         Assert.Equal("reports", settings.ContainerName);
         Assert.Equal(ArmEnvironment.AzurePublicCloud, settings.ArmEnvironment);
@@ -91,15 +89,6 @@ public class ScanJobSettingsTests
         Assert.Equal("setting", Read(("QDay:ScanJob:ManagedIdentityClientId", " setting "), ("AZURE_CLIENT_ID", "variable")).ManagedIdentityClientId);
         Assert.Equal("variable", Read(("AZURE_CLIENT_ID", "variable")).ManagedIdentityClientId);
         Assert.Null(Read(("AZURE_CLIENT_ID", "  ")).ManagedIdentityClientId);
-    }
-
-    [Fact]
-    public void The_credential_that_is_created_follows_the_choice()
-    {
-        var development = ScanJobSettings.Read(new ConfigurationBuilder().Build(), "Development");
-
-        Assert.IsType<DefaultAzureCredential>(development.CreateCredential());
-        Assert.IsType<ManagedIdentityCredential>(Read().CreateCredential());
     }
 
     [Fact]

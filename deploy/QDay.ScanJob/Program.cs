@@ -7,6 +7,7 @@
 //   dotnet run --project deploy/QDay.ScanJob          (settings: deploy/README.md)
 
 using Azure.Core;
+using Azure.Identity;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,8 +32,13 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
     telemetry.UseOtlpExporter();
 }
 
-builder.Services.AddSingleton(services => ScanJobSettings.Read(services.GetRequiredService<IConfiguration>(), builder.Environment.EnvironmentName));
-builder.Services.AddSingleton<TokenCredential>(services => services.GetRequiredService<ScanJobSettings>().CreateCredential());
+builder.Services.AddSingleton(services => ScanJobSettings.Read(services.GetRequiredService<IConfiguration>()));
+
+// Development signs in as the developer. Anywhere else the job signs in with the managed identity of the Azure resource
+// it runs in.
+builder.Services.AddSingleton<TokenCredential>(services => builder.Environment.IsDevelopment()
+    ? new DefaultAzureCredential()
+    : new ManagedIdentityCredential(services.GetRequiredService<ScanJobSettings>().ManagedIdentity));
 builder.Services.AddQDay().AddAzure((services, options) =>
     services.GetRequiredService<ScanJobSettings>().Apply(options, services.GetRequiredService<TokenCredential>()));
 
