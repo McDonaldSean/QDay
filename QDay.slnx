@@ -6,6 +6,9 @@
     <Project Path="src/QDay.OpenTelemetry/QDay.OpenTelemetry.csproj" />
     <Project Path="src/QDay.Reporting/QDay.Reporting.csproj" />
   </Folder>
+  <Folder Name="/deploy/">
+    <Project Path="deploy/QDay.ScanJob/QDay.ScanJob.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/QDay.Samples.KeyVaultCertificates/QDay.Samples.KeyVaultCertificates.csproj" />
   </Folder>
