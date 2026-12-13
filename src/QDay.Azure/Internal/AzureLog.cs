@@ -48,4 +48,7 @@ internal static partial class AzureLog
 
     [LoggerMessage(EventId = 123, Level = LogLevel.Debug, Message = "Certificate {CertificateName} of Application Gateway {GatewayName} was skipped: {Reason} ({ErrorCode}).")]
     public static partial void ApplicationGatewayCertificateSkipped(ILogger logger, string gatewayName, string certificateName, SkipReason reason, string errorCode);
+
+    [LoggerMessage(EventId = 124, Level = LogLevel.Debug, Message = "HTTPS listener {ListenerName} of Application Gateway {GatewayName} was skipped: {Reason} ({ErrorCode}).")]
+    public static partial void ApplicationGatewayListenerSkipped(ILogger logger, string gatewayName, string listenerName, SkipReason reason, string errorCode);
 }

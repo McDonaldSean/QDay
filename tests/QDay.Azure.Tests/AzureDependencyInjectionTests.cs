@@ -44,7 +44,7 @@ public class AzureDependencyInjectionTests
         Assert.Same(builder, returned);
         var provider = Single(services);
         Assert.Equal(("azure", "azure"), (provider.Id, provider.Name));
-        Assert.Equal(["azure.keyvault.certificates", "azure.keyvault.keys", "azure.applicationgateway.certificates"], provider.Analyzers.Select(analyzer => analyzer.Descriptor.Id));
+        Assert.Equal(["azure.keyvault.certificates", "azure.keyvault.keys", "azure.applicationgateway.certificates", "azure.applicationgateway.tls"], provider.Analyzers.Select(analyzer => analyzer.Descriptor.Id));
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public class AzureDependencyInjectionTests
 
     // 11.3, in this order, and then the key analyzer after the certificate analyzer.
     [Fact]
-    public void The_permissions_are_the_two_rows_of_the_provider_and_the_two_rows_of_each_analyzer_in_that_order()
+    public void The_permissions_are_the_two_rows_of_the_provider_and_the_rows_of_each_analyzer_in_that_order()
     {
         var builder = NewBuilder(out var services);
         builder.AddAzure();
@@ -171,7 +171,7 @@ public class AzureDependencyInjectionTests
 
         var rows = provider.DescribePermissions();
 
-        Assert.Equal(8, rows.Count);
+        Assert.Equal(9, rows.Count);
         Assert.All(rows, row => Assert.Equal("azure", row.ProviderId));
         Assert.Equal(
             [
@@ -183,6 +183,7 @@ public class AzureDependencyInjectionTests
                 ("azure.keyvault.keys", "Microsoft.KeyVault/vaults/keys/read", PermissionPlane.Data, "each Key Vault in scope", "Key Vault Reader", "Vault access policy with the key permissions Get and List"),
                 ("azure.applicationgateway.certificates", "Microsoft.Network/applicationGateways/read", PermissionPlane.Management, "each subscription in scope", "Reader", (string?)null),
                 ("azure.applicationgateway.certificates", "Microsoft.KeyVault/vaults/certificates/read", PermissionPlane.Data, "each Key Vault that a listener certificate of an Application Gateway names, also outside the subscriptions in scope", "Key Vault Reader", "Vault access policy with the certificate permissions Get and List"),
+                ("azure.applicationgateway.tls", "Microsoft.Network/applicationGateways/read", PermissionPlane.Management, "each subscription in scope", "Reader", (string?)null),
             ],
             rows.Select(row => (row.AnalyzerId, row.Action, row.Plane, row.Scope, row.SuggestedRole, row.Alternative)));
     }
