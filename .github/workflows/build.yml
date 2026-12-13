@@ -47,14 +47,32 @@ jobs:
           path: artifacts/packages
           if-no-files-found: error
 
+  # Native AOT cannot cross-compile, so each platform is built on a runner of its own. The archives that
+  # the Official build attaches to a release are made here, so that every pull request exercises them.
   cli:
-    name: Publish the command line tool
-    runs-on: ubuntu-latest
+    name: Publish qday for ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - rid: linux-x64
+            os: ubuntu-latest
+            executable: qday
+          - rid: win-x64
+            os: windows-latest
+            executable: qday.exe
+    defaults:
+      run:
+        shell: bash
+    env:
+      RID: ${{ matrix.rid }}
+      EXECUTABLE: ${{ matrix.executable }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Nerdbank.GitVersioning reads the version from the git history.
           fetch-depth: 0
           persist-credentials: false
 
@@ -63,13 +81,84 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Native AOT: a trim or AOT warning fails this step, because warnings are errors.
-      - name: Publish qday for Linux x64
-        run: dotnet publish src/QDay.Cli/QDay.Cli.csproj --configuration Release --runtime linux-x64 --output artifacts/cli
+      - name: Restore the tools
+        run: dotnet tool restore
 
-      - name: Keep the executable
+      # The same version that the packages get. tr removes the carriage return that nbgv prints on Windows.
+      - name: Read the version
+        id: version
+        run: |
+          version="$(dotnet nbgv get-version --variable NuGetPackageVersion | tr -d '\r')"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$version' is not a version."
+            exit 1
+          fi
+          echo "Version $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Native AOT: a trim or AOT warning fails this step, because warnings are errors.
+      - name: Publish qday
+        run: dotnet publish src/QDay.Cli/QDay.Cli.csproj --configuration Release --runtime "$RID" --output artifacts/cli
+
+      # The archive holds the executable and the license, nothing else. The symbol file (qday.pdb on Windows,
+      # qday.dbg on Linux) stays out. A native library next to the executable would be missing from the
+      # archive, so it fails here instead.
+      - name: Check what was published
+        run: |
+          ls -l artifacts/cli
+          if [ ! -f "artifacts/cli/$EXECUTABLE" ]; then
+            echo "::error::artifacts/cli/$EXECUTABLE was not published."
+            exit 1
+          fi
+          shopt -s nullglob
+          libraries=(artifacts/cli/*.dll artifacts/cli/*.so artifacts/cli/*.so.* artifacts/cli/*.dylib)
+          if [ ${#libraries[@]} -ne 0 ]; then
+            echo "::error::A native library was published next to the executable: ${libraries[*]}"
+            exit 1
+          fi
+
+      - name: Check that it runs
+        run: ./artifacts/cli/"$EXECUTABLE" --version
+
+      # tar runs here because an uploaded artifact loses the file permissions.
+      - name: Make the archive (Linux)
+        if: runner.os == 'Linux'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          name="qday-$VERSION-$RID"
+          mkdir -p "artifacts/stage/$name" artifacts/release
+          cp artifacts/cli/qday "artifacts/stage/$name/qday"
+          cp LICENSE "artifacts/stage/$name/LICENSE"
+          chmod 755 "artifacts/stage/$name/qday"
+          tar --create --gzip --owner=0 --group=0 --numeric-owner --file "artifacts/release/$name.tar.gz" --directory artifacts/stage "$name"
+
+      - name: Make the archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $name = "qday-$env:VERSION-$env:RID"
+          New-Item -ItemType Directory -Force "artifacts/stage/$name", "artifacts/release" | Out-Null
+          Copy-Item artifacts/cli/qday.exe "artifacts/stage/$name/qday.exe"
+          Copy-Item LICENSE "artifacts/stage/$name/LICENSE"
+          Compress-Archive -Path "artifacts/stage/$name" -DestinationPath "artifacts/release/$name.zip"
+
+      # One line per file, "hash *name", which sha256sum --check reads. --binary hashes the bytes on Windows too.
+      - name: Write the checksums
+        working-directory: artifacts/release
+        run: |
+          shopt -s nullglob
+          for archive in *.tar.gz *.zip; do
+            sha256sum --binary "$archive" > "$archive.sha256"
+          done
+          ls -l
+          cat -- *.sha256
+
+      - name: Keep the archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: qday-linux-x64
-          path: artifacts/cli/qday
+          name: qday-${{ matrix.rid }}
+          path: artifacts/release/*
           if-no-files-found: error
