@@ -5,16 +5,14 @@ using Azure.Core;
 using Azure.Identity;
 using Azure.ResourceManager;
 
-using Microsoft.Extensions.Configuration;
-
 using QDay.Azure;
 using QDay.Reporting;
 
 namespace QDay.ScanJob;
 
 /// <summary>
-/// What one run of the job is told, read from the <c>QDay:ScanJob</c> section of the configuration (environment variables such as <c>QDay__ScanJob__Subscriptions</c> work too).
-/// A list is one comma separated value or several indexed values. Nothing here is a secret.
+/// What one run of the job is told, parsed from <see cref="ScanJobOptions"/>, which come from the <c>QDay:ScanJob</c> section of the configuration
+/// (environment variables such as <c>QDay__ScanJob__Subscriptions</c> work too). Nothing here is a secret, except that the storage can be a connection string with a key.
 /// </summary>
 /// <param name="Targets">What to scan. Empty means every subscription the identity can see.</param>
 /// <param name="ManagedIdentityClientId">The client ID of a user-assigned managed identity, used outside Development, or <see langword="null"/>. Not set together with the resource ID.</param>
@@ -22,62 +20,49 @@ namespace QDay.ScanJob;
 /// <param name="Reports">The report formats to write.</param>
 /// <param name="ContainerName">The blob container the reports go to.</param>
 /// <param name="ArmEnvironment">The Azure cloud.</param>
+/// <param name="Storage">The storage: a blob service URI or a connection string.</param>
 internal sealed record ScanJobSettings(
     IReadOnlyList<AzureScanTarget> Targets,
     string? ManagedIdentityClientId,
     ResourceIdentifier? ManagedIdentityResourceId,
     IReadOnlyList<ReportWriter> Reports,
     string ContainerName,
-    ArmEnvironment ArmEnvironment)
+    ArmEnvironment ArmEnvironment,
+    string Storage)
 {
-    /// <summary>The configuration section.</summary>
-    public const string SectionName = "QDay:ScanJob";
-
     private const string AllWord = "all";
     private const string DefaultReports = "cbom,sarif,md,html,csv";
     private const string DefaultContainerName = "reports";
-    private const string ClientIdVariable = "AZURE_CLIENT_ID";
     private static readonly ResourceType UserAssignedIdentityType = new("Microsoft.ManagedIdentity/userAssignedIdentities");
-
-    /// <summary>Reads the settings and checks them. Nothing is sent anywhere.</summary>
-    /// <param name="configuration">The configuration of the host, which holds the environment variables.</param>
-    /// <returns>The settings.</returns>
-    /// <exception cref="InvalidOperationException">A setting is not valid. The message says which and does not repeat its value.</exception>
-    public static ScanJobSettings Read(IConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        var section = configuration.GetSection(SectionName);
-        var subscriptions = ReadList(section.GetSection("Subscriptions"));
-        var managementGroups = ReadList(section.GetSection("ManagementGroups"));
-
-        var clientId = ReadClientId(section["ManagedIdentityClientId"]);
-        var resourceId = ReadResourceId(section["ManagedIdentityResourceId"]);
-        if (clientId is not null && resourceId is not null)
-        {
-            throw new InvalidOperationException("Set ManagedIdentityClientId or ManagedIdentityResourceId, not both.");
-        }
-
-        // An explicit setting wins over the ambient variable, which the platform may set for another purpose.
-        if (clientId is null && resourceId is null)
-        {
-            clientId = ReadClientId(configuration[ClientIdVariable]);
-        }
-
-        return new ScanJobSettings(
-            ReadTargets(subscriptions, managementGroups),
-            clientId,
-            resourceId,
-            ReadReports(section.GetSection("Reports")),
-            ReadContainerName(section["ContainerName"]),
-            ReadCloud(section["Cloud"]));
-    }
 
     /// <summary>The managed identity to sign in with: the user-assigned one with the resource ID or the client ID, or the system-assigned one.</summary>
     public ManagedIdentityId ManagedIdentity =>
         ManagedIdentityResourceId is not null ? ManagedIdentityId.FromUserAssignedResourceId(ManagedIdentityResourceId)
         : ManagedIdentityClientId is not null ? ManagedIdentityId.FromUserAssignedClientId(ManagedIdentityClientId)
         : ManagedIdentityId.SystemAssigned;
+
+    /// <summary>Names the type and nothing else. A record would print every value, and the storage can be a connection string with a key.</summary>
+    /// <returns>The name of the type.</returns>
+    public override string ToString() => nameof(ScanJobSettings);
+
+    /// <summary>Parses the options. <see cref="ScanJobOptionsValidator"/> has already said what is wrong with them, when it is wrong. Nothing is sent anywhere.</summary>
+    /// <param name="options">The options.</param>
+    /// <returns>The settings.</returns>
+    /// <exception cref="InvalidOperationException">A setting is not valid. The message says which and does not repeat its value.</exception>
+    public static ScanJobSettings From(ScanJobOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var (clientId, resourceId) = ReadIdentity(options.ManagedIdentityClientId, options.ManagedIdentityResourceId);
+        return new ScanJobSettings(
+            ReadTargets(options.Subscriptions, options.ManagementGroups),
+            clientId,
+            resourceId,
+            ReadReports(options.Reports),
+            ReadContainerName(options.ContainerName),
+            ReadCloud(options.Cloud),
+            ReadStorage(options.Storage));
+    }
 
     /// <summary>Sets what the Azure provider scans and how it signs in.</summary>
     /// <param name="options">The options of the provider.</param>
@@ -95,7 +80,22 @@ internal sealed record ScanJobSettings(
         }
     }
 
-    private static List<AzureScanTarget> ReadTargets(List<string> subscriptions, List<string> managementGroups)
+    internal static string ReadStorage(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new InvalidOperationException("The storage is not set. Set ConnectionStrings__blobs to a blob service URI or a connection string.");
+        }
+
+        // What starts like a URI must be one. Anything else is a connection string, which is checked when the client is created.
+        var storage = value.Trim();
+        var looksLikeUri = storage.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || storage.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        return looksLikeUri && !ReportBlobs.TryGetServiceUri(storage, out _)
+            ? throw new InvalidOperationException("ConnectionStrings__blobs starts like a URI but is not an absolute blob service URI.")
+            : storage;
+    }
+
+    internal static List<AzureScanTarget> ReadTargets(IReadOnlyList<string> subscriptions, IReadOnlyList<string> managementGroups)
     {
         // "all" says on purpose what an empty list also means, so that scanning everything is never an accident of a missing value.
         var all = subscriptions.Concat(managementGroups).Any(value => string.Equals(value, AllWord, StringComparison.OrdinalIgnoreCase));
@@ -123,33 +123,16 @@ internal sealed record ScanJobSettings(
         return targets;
     }
 
-    private static AzureScanTarget Create(Func<AzureScanTarget> create, string message)
+    internal static (string? ClientId, ResourceIdentifier? ResourceId) ReadIdentity(string? clientIdValue, string? resourceIdValue)
     {
-        try
-        {
-            return create();
-        }
-        catch (ArgumentException)
-        {
-            throw new InvalidOperationException(message);
-        }
+        var clientId = string.IsNullOrWhiteSpace(clientIdValue) ? null : clientIdValue.Trim();
+        var resourceId = ReadResourceId(resourceIdValue);
+        return clientId is not null && resourceId is not null
+            ? throw new InvalidOperationException("Set ManagedIdentityClientId or ManagedIdentityResourceId, not both.")
+            : (clientId, resourceId);
     }
 
-    private static string? ReadClientId(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static ResourceIdentifier? ReadResourceId(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        return ResourceIdentifier.TryParse(value.Trim(), out var id) && id is not null && id.ResourceType == UserAssignedIdentityType
-            ? id
-            : throw new InvalidOperationException("ManagedIdentityResourceId is not the resource ID of a user-assigned managed identity.");
-    }
-
-    private static ArmEnvironment ReadCloud(string? value) => value?.Trim().ToLowerInvariant() switch
+    internal static ArmEnvironment ReadCloud(string? value) => value?.Trim().ToLowerInvariant() switch
     {
         null or "" or "public" => ArmEnvironment.AzurePublicCloud,
         "usgov" => ArmEnvironment.AzureGovernment,
@@ -157,9 +140,8 @@ internal sealed record ScanJobSettings(
         _ => throw new InvalidOperationException("Cloud must be 'public', 'usgov' or 'china'."),
     };
 
-    private static List<ReportWriter> ReadReports(IConfigurationSection section)
+    internal static List<ReportWriter> ReadReports(IReadOnlyList<string> formats)
     {
-        var formats = ReadList(section);
         if (formats.Count == 0)
         {
             formats = [.. DefaultReports.Split(',')];
@@ -180,7 +162,7 @@ internal sealed record ScanJobSettings(
     }
 
     // The rules of Azure: 3 to 63 characters, lower case letters, digits and hyphens, starting and ending with a letter or a digit, no two hyphens in a row.
-    private static string ReadContainerName(string? value)
+    internal static string ReadContainerName(string? value)
     {
         var name = string.IsNullOrWhiteSpace(value) ? DefaultContainerName : value.Trim();
         var valid = name.Length is >= 3 and <= 63
@@ -191,23 +173,27 @@ internal sealed record ScanJobSettings(
         return valid ? name : throw new InvalidOperationException("ContainerName must be 3 to 63 lower case letters, digits and hyphens, and start and end with a letter or a digit.");
     }
 
-    private static List<string> ReadList(IConfigurationSection section)
+    private static AzureScanTarget Create(Func<AzureScanTarget> create, string message)
     {
-        var values = new List<string>();
-        Add(values, section.Value);
-        foreach (var child in section.GetChildren())
+        try
         {
-            Add(values, child.Value);
+            return create();
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
+
+    private static ResourceIdentifier? ReadResourceId(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
         }
 
-        return values;
-
-        static void Add(List<string> values, string? value)
-        {
-            if (value is not null)
-            {
-                values.AddRange(value.Split([',', ';', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-            }
-        }
+        return ResourceIdentifier.TryParse(value.Trim(), out var id) && id is not null && id.ResourceType == UserAssignedIdentityType
+            ? id
+            : throw new InvalidOperationException("ManagedIdentityResourceId is not the resource ID of a user-assigned managed identity.");
     }
 }
