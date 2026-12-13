@@ -36,7 +36,7 @@ What it scans today:
 | Azure | Key Vault certificates | The public key and the signature algorithm of each certificate |
 | Azure | Key Vault keys | The key type, its size or curve, and what the key is allowed to do |
 | Azure | Application Gateway listener certificates | The public key and the signature algorithm of the end-entity certificate of each TLS listener certificate |
-| Azure | Application Gateway HTTPS listeners | The TLS policy that applies to each listener (its own SSL profile, the policy of the gateway or the default), the lowest TLS version, whether TLS 1.3 is possible and the key exchanges it allows (ECDHE, DHE, RSA) |
+| Azure | Application Gateway HTTPS listeners | The TLS policy that applies to each listener (its own SSL profile, the policy of the gateway or the default), the lowest TLS version, whether TLS 1.3 is possible and the weakest key exchange it allows (RSA, DHE or ECDHE) |
 
 What QDay does not look at yet, so that a clean result is not read as more than it is:
 
@@ -51,7 +51,11 @@ What QDay does not look at yet, so that a clean result is not read as more than 
   handshake. The documentation of Application Gateway names no post-quantum key exchange for any
   policy (checked 2026-12-12), so each HTTPS listener is reported with a quantum-vulnerable key
   exchange. The lowest TLS version is recorded for each listener but has no finding of its own. The
-  TLS connection from the gateway to its backend is not covered.
+  TLS connection from the gateway to its backend is not covered, and the TLS and TCP proxy listeners
+  (`properties.listeners`) are not read yet.
+- The policy of a listener that no policy is set for. QDay does not guess which default applies, so
+  such a listener is skipped (`DefaultPolicyNotReported`) and the scan is Partial when the gateway does
+  not report its default policy, which older gateways may not. Setting an explicit policy resolves it.
 - Azure Front Door as such. A certificate of your own on Front Door must come from Key Vault, so
   the Key Vault scan judges it there; Front Door's managed certificates are Azure's to renew. What
   is missing is only which Front Door profile serves a vault certificate.

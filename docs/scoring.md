@@ -168,7 +168,7 @@ secret that is not a certificate. QDay never requests the secret.
 ## Application Gateway TLS policies
 
 For each HTTPS listener (`httpListeners` with the protocol `Https`) of the Application Gateways in a subscription, QDay reports one
-protocol asset: the TLS policy that applies to the listener, and the key exchanges that policy allows. It reads the same Resource Graph
+protocol asset: the TLS policy that applies to the listener, and the weakest key exchange that policy allows. It reads the same Resource Graph
 row as the listener certificates, so the query is not sent twice, and it sends nothing to a gateway. The asset ID is the ID of the
 gateway, `/httpListeners/` and the listener name, so it does not change between runs. Listeners with another protocol are not reported.
 
@@ -185,8 +185,11 @@ The first of these that exists, for each listener:
    client authentication does not change the policy. A listener that names a profile that the gateway does not have is skipped.
 2. The `sslPolicy` of the gateway.
 3. The policy that the gateway itself reports as its default, in the read-only property `defaultPredefinedSslPolicy`. Which policy is
-   the default depends on the API version the gateway was created with, and on the change of default that Microsoft announced for
-   gateways of the v2 SKU, so QDay does not work it out. A gateway whose row does not report one is skipped.
+   the default depends on the API version the gateway was created with, and on [the change of default that Microsoft announced for
+   gateways of the v2 SKU](https://learn.microsoft.com/en-us/azure/application-gateway/application-gateway-tls-version-retirement),
+   so QDay does not work it out. **A gateway whose row does not report a default policy and that sets no policy of its own is
+   skipped (`DefaultPolicyNotReported`) and the scan is Partial.** This may happen with older gateways. Setting an explicit policy on the
+   gateway, or on the SSL profile of the listener, resolves it.
 
 A predefined policy is read from the table below. A `Custom` or `CustomV2` policy is read from its `minProtocolVersion` and its
 `cipherSuites`: a cipher suite that starts with `TLS_ECDHE_` means an ECDHE key exchange, `TLS_DHE_` DHE, `TLS_RSA_` RSA key transport. TLS 1.3
@@ -204,16 +207,21 @@ policy starts at TLS 1.3, the cipher suites of TLS 1.2 are not used and only ECD
 
 Source: "TLS policy overview for Azure Application Gateway" (page updated 2026-08-26, checked 2026-12-12),
 <https://learn.microsoft.com/en-us/azure/application-gateway/application-gateway-ssl-policy-overview>. The shape of the properties is
-from the Resource Manager reference of `Microsoft.Network/applicationGateways` (API version 2026-05-01):
-<https://learn.microsoft.com/en-us/azure/templates/microsoft.network/applicationgateways>. Listener-specific policies and what they
+from the Resource Manager reference of `Microsoft.Network/applicationGateways`
+(<https://learn.microsoft.com/en-us/azure/templates/microsoft.network/applicationgateways>) and from the REST API specification
+(`applicationGateway.json` of API version 2026-05-01 in the azure-rest-api-specs repository), which has the read-only
+`properties.defaultPredefinedSslPolicy` and the tiers of the SKU. Listener-specific policies and what they
 override: <https://learn.microsoft.com/en-us/azure/application-gateway/application-gateway-configure-listener-specific-ssl-policy>.
 The retirement of TLS 1.0 and 1.1 (August 2025) and the older policies:
 <https://learn.microsoft.com/en-us/azure/application-gateway/application-gateway-tls-version-retirement>.
 
 Notes on the table:
 
-- The documentation lists DHE cipher suites in 20150501 and says that gateways of the v2 SKU do not use DHE suites. QDay does not look
-  at the SKU, so it still reports DHE for that policy. DHE is quantum-vulnerable like ECDHE, so only the label is affected.
+- The documentation lists DHE cipher suites in 20150501 and says that Application Gateway v2 does not use them (the "Limitations" of
+  the TLS policy overview above, and the "DHE Ciphers" row of
+  <https://learn.microsoft.com/en-us/azure/application-gateway/overview-v2>, page updated 2026-10-19). QDay reads the tier of the SKU
+  (`sku.tier`) and leaves DHE out for `Standard_v2`, `WAF_v2`, `Basic`, `Basic_v2` and `Basic_WAF_v2`, which are the v2 tiers; `Standard` and
+  `WAF` are v1 and keep it. A row without a tier keeps DHE, as the policy lists it.
 - The documentation says that the older predefined policies 20150501 and 20170401 and the TLS versions 1.0 and 1.1 of a `Custom` policy
   were retired in August 2025. QDay reports the minimum version that the configuration says, and has no way to know whether Azure still
   serves it.
@@ -224,14 +232,16 @@ Notes on the table:
 
 - Kind `Protocol`. The name is `{gateway}/{listener}`. The remediability is provider-controlled: only Application Gateway can
   offer a post-quantum key exchange on a listener.
-- One algorithm use for each key exchange the policy allows, in the role KeyExchange: `ECDHE` (elliptic-curve family), `DHE`
-  (finite-field Diffie-Hellman) and `RSA` (RSA key transport, where the certificate key encrypts the secret and the connection has no
-  forward secrecy). All three are Vulnerable. A hybrid group such as X25519MLKEM768 would be Transitional, but no policy documents one.
-- Findings are the generic ones. A key exchange is a Confidentiality exposure, so each use is one QDAY2001 finding that scores 70 (High)
-  with the default weights, and an asset has one finding for each of its key exchanges. No rule was added.
+- One algorithm use, in the role KeyExchange, for the weakest key exchange the policy allows: `RSA` (RSA key transport, where the
+  certificate key encrypts the secret and the connection has no forward secrecy), else `DHE` (finite-field Diffie-Hellman), else
+  `ECDHE` (elliptic-curve family). All three are Vulnerable. A listener has one use, so it has one finding, as a certificate has one;
+  the algorithm shown is the weakest allowed, and `azure.applicationGateway.tls.keyExchanges` lists all that are allowed, for example
+  `ECDHE,RSA`. A hybrid group such as X25519MLKEM768 would be Transitional, but no policy documents one.
+- Findings are the generic ones. A key exchange is a Confidentiality exposure, so the use is one QDAY2001 finding that scores 70 (High)
+  with the default weights. No rule was added.
 - The properties are `azure.applicationGateway.id` (the gateway), `.listener`, `.tls.policySource` (`profile`, `gateway` or `default`),
   `.tls.policyType` (`Predefined`, `Custom` or `CustomV2`), `.tls.policyName` (predefined only), `.tls.sslProfile` (when the listener
-  names one), `.tls.minVersion`, `.tls.tls13` (`yes` or `no`) and `.tls.postQuantumKeyExchange`.
+  names one), `.tls.minVersion`, `.tls.tls13` (`yes` or `no`), `.tls.keyExchanges` and `.tls.postQuantumKeyExchange`.
 - `azure.applicationGateway.tls.postQuantumKeyExchange` says "none documented as of 2026-12-12" with the address of the documentation
   page. It is a statement about that page on that day, not about Application Gateway in general and not about any plan of Microsoft.
   When the documentation names a hybrid or post-quantum group for a policy, the table above, the date and this property change
@@ -243,12 +253,14 @@ Notes on the table:
 ### Skipped listeners
 
 A listener that QDay cannot judge is reported as skipped (reason Unsupported) with a code, and has no asset: `InvalidListenerName` and
-`DuplicateListenerName` (the name is not 1 to 80 ASCII letters, digits, underscores, periods or hyphens, or an earlier listener has
-it in any casing; an invalid name is replaced by the position in the array in the ID); `InvalidSslProfileReference` and
-`UnknownSslProfile`; `DefaultPolicyNotReported`; `UnsupportedPolicy` (the policy only disables single protocols, with no policy type);
+`DuplicateListenerName` (the name is not 1 to 80 ASCII letters, digits, underscores, periods or hyphens, or two listeners have
+the same name in any casing, in which case the first in ordinal order of the name is reported and the others are skipped; an invalid
+name is replaced by the position in the array in the ID); `InvalidSslProfileReference` and
+`UnknownSslProfile`; `DefaultPolicyNotReported` (see above); `UnsupportedPolicy` (the policy only disables single protocols, with no policy type);
 `UnreadablePolicy` (a predefined policy with no name, a custom one with no usable minimum version or no key exchange);
 `UnknownPolicyType`; `UnknownPredefinedPolicy` (a name that is not in the table, for example a newer policy); and
-`UnknownCipherSuite`. A skipped listener makes the scan Partial, like any other skipped resource.
+`UnknownCipherSuite`. A skipped listener makes the scan Partial, like any other skipped resource. A gateway query that fails or may be incomplete is
+reported once, as a skipped scope of the certificate analyzer, because both analyzers read the same rows.
 
 ## Key Vault keys
 
@@ -426,6 +438,7 @@ standards are not guessed. When a source changes a date, the catalog and this ta
     listener certificate, the TLS connection to the backend, and what a listener negotiates with a client (QDay reads the
     configuration and does not connect). Application Gateway for Containers is not scanned either;
   - the TLS key exchange policy of Azure Front Door;
+  - the TLS and TCP proxy listeners of an Application Gateway (`properties.listeners`, protocol Tls or Tcp), which are not read yet;
   - older versions of a certificate or key (the current version is read);
   - certificates that are still pending, and deleted items;
   - the certificates of the issuers of a certificate.
