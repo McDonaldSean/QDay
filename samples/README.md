@@ -2,6 +2,9 @@
 
 Small programs that show how to use the QDay libraries from your own code. They only read.
 
+The second sample is the scan job in [`deploy/`](../deploy/README.md): a whole scan with the scan engine, the report writers and
+OpenTelemetry, run once as a generic host that writes the reports to blob storage.
+
 ## QDay.Samples.KeyVaultCertificates
 
 Goes through the Key Vaults of an Azure subscription and lists the certificates and keys that are
