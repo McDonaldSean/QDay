@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\deploy\QDay.ScanJob\QDay.ScanJob.csproj" />
+  </ItemGroup>
+
+</Project>
