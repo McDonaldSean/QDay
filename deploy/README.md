@@ -24,8 +24,9 @@ The environment of the host decides. There is no setting for it.
 - In the `Development` environment (`IsDevelopment()`, which `DOTNET_ENVIRONMENT=Development` sets): `DefaultAzureCredential`, so
   that your `az login` or your IDE sign-in works on your machine.
 - In any other environment: `ManagedIdentityCredential`, the managed identity of the Azure resource the job runs in: the
-  user-assigned identity with the client ID of `ManagedIdentityClientId` or `AZURE_CLIENT_ID`, or the system-assigned
-  identity without one. The full chain is never used outside Development.
+  user-assigned identity with the client ID of `ManagedIdentityClientId` or the resource ID of `ManagedIdentityResourceId`
+  (`AZURE_CLIENT_ID` only when neither is set), or the system-assigned identity without one. The full chain is never used
+  outside Development.
 
 The `qday` command defaults to the Azure CLI login for the same reason: the full chain can pick an identity that nobody
 chose. The scan job uses the chain only in Development, on a developer's machine, and its managed identity everywhere
@@ -41,7 +42,8 @@ indexed values (`QDay__ScanJob__Subscriptions__0`).
 | --- | --- | --- |
 | `Subscriptions` | Subscription IDs (GUIDs) to scan. | all |
 | `ManagementGroups` | Management groups whose subscriptions are scanned. | none |
-| `ManagedIdentityClientId` | Client ID of a user-assigned managed identity, used only when the job signs in with a managed identity. `AZURE_CLIENT_ID` is read when this is not set. | the system-assigned identity |
+| `ManagedIdentityClientId` | Client ID of a user-assigned managed identity, used only when the job signs in with a managed identity. Set this or `ManagedIdentityResourceId`, not both. `AZURE_CLIENT_ID` is read when neither is set. | the system-assigned identity |
+| `ManagedIdentityResourceId` | Resource ID of a user-assigned managed identity, for example `/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/example-identity`. Used only when the job signs in with a managed identity. | the system-assigned identity |
 | `Reports` | Formats: `cbom`, `sarif`, `md`, `html`, `csv`. | all five |
 | `ContainerName` | Blob container for the reports. | `reports` |
 | `Cloud` | `public`, `usgov` or `china`. | `public` |
