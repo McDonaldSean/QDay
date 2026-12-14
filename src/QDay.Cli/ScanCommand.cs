@@ -5,6 +5,8 @@ using System.CommandLine;
 using System.CommandLine.Parsing;
 using System.Globalization;
 
+using Azure.ResourceManager;
+
 using QDay.Azure;
 using QDay.Core.Model;
 using QDay.Core.Scanning;
@@ -15,7 +17,15 @@ namespace QDay.Cli;
 /// <summary>The <c>scan</c> command: describes its options, reads them and runs the scan.</summary>
 internal sealed class ScanCommand
 {
-    private static readonly string[] CloudWords = ["public", "usgov", "china"];
+    // The clouds are named as the Azure SDK names them: the static fields of ArmEnvironment. QDay.Azure refuses the retired AzureGermany, so it is not here.
+    private static readonly Dictionary<string, ArmEnvironment> Clouds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [nameof(ArmEnvironment.AzurePublicCloud)] = ArmEnvironment.AzurePublicCloud,
+        [nameof(ArmEnvironment.AzureGovernment)] = ArmEnvironment.AzureGovernment,
+        [nameof(ArmEnvironment.AzureChina)] = ArmEnvironment.AzureChina,
+    };
+
+    private static readonly string[] CloudWords = [.. Clouds.Keys];
     private static readonly string[] CredentialWords = ["azure-cli", "environment", "workload-identity", "managed-identity", "default"];
     private static readonly string[] PriorityWords = ["info", "low", "medium", "high", "critical"];
 
@@ -63,9 +73,9 @@ internal sealed class ScanCommand
 
         _cloud = new Option<string>("--cloud")
         {
-            Description = "The cloud to scan: public, usgov or china. With azure-cli the sign-in uses the cloud the Azure CLI is set to.",
+            Description = "The cloud to scan, by its name in the Azure SDK: AzurePublicCloud, AzureGovernment or AzureChina. With azure-cli the sign-in uses the cloud the Azure CLI is set to.",
             HelpName = "cloud",
-            DefaultValueFactory = _ => CloudWords[0],
+            DefaultValueFactory = _ => nameof(ArmEnvironment.AzurePublicCloud),
         };
         AcceptOnly(_cloud, "--cloud", CloudWords);
 
@@ -332,7 +342,7 @@ internal sealed class ScanCommand
         return null;
     }
 
-    private static CloudChoice ReadCloud(string word) => Is(word, "usgov") ? CloudChoice.UsGovernment : Is(word, "china") ? CloudChoice.China : CloudChoice.Public;
+    private static ArmEnvironment ReadCloud(string word) => Clouds[word];
 
     private static CredentialChoice ReadCredential(string word) =>
         Is(word, "environment") ? CredentialChoice.Environment
@@ -370,7 +380,7 @@ internal sealed class ScanCommand
             Subscriptions = parseResult.GetValue(_subscription) ?? [],
             ManagementGroups = parseResult.GetValue(_managementGroup) ?? [],
             Vaults = parseResult.GetValue(_vault) ?? [],
-            Cloud = ReadCloud(parseResult.GetValue(_cloud) ?? CloudWords[0]),
+            Cloud = ReadCloud(parseResult.GetValue(_cloud) ?? nameof(ArmEnvironment.AzurePublicCloud)),
             Credential = ReadCredential(parseResult.GetValue(_credential) ?? CredentialWords[0]),
             Tenant = parseResult.GetValue(_tenant),
             Reports = reports,

@@ -1,23 +1,12 @@
 // Copyright (c) Sean McDonald
 // SPDX-License-Identifier: MIT
 
+using Azure.ResourceManager;
+
 using QDay.Core.Model;
 using QDay.Reporting;
 
 namespace QDay.Cli;
-
-/// <summary>The cloud a scan talks to, as chosen with <c>--cloud</c>.</summary>
-internal enum CloudChoice
-{
-    /// <summary><c>public</c>.</summary>
-    Public = 0,
-
-    /// <summary><c>usgov</c>.</summary>
-    UsGovernment = 1,
-
-    /// <summary><c>china</c>.</summary>
-    China = 2,
-}
 
 /// <summary>How to sign in, as chosen with <c>--credential</c>.</summary>
 internal enum CredentialChoice
@@ -50,8 +39,8 @@ internal sealed record ScanSettings
     /// <summary>Gets the Key Vault URIs, in the order given.</summary>
     public IReadOnlyList<string> Vaults { get; init; } = [];
 
-    /// <summary>Gets the cloud.</summary>
-    public CloudChoice Cloud { get; init; } = CloudChoice.Public;
+    /// <summary>Gets the cloud, as chosen with <c>--cloud</c>.</summary>
+    public ArmEnvironment Cloud { get; init; } = ArmEnvironment.AzurePublicCloud;
 
     /// <summary>Gets how to sign in.</summary>
     public CredentialChoice Credential { get; init; } = CredentialChoice.AzureCli;

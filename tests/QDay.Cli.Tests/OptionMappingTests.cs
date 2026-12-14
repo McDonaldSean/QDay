@@ -71,10 +71,10 @@ public class OptionMappingTests
     }
 
     [Theory]
-    [InlineData("public", nameof(ArmEnvironment.AzurePublicCloud))]
-    [InlineData("usgov", nameof(ArmEnvironment.AzureGovernment))]
-    [InlineData("china", nameof(ArmEnvironment.AzureChina))]
-    [InlineData("USGov", nameof(ArmEnvironment.AzureGovernment))]
+    [InlineData("AzurePublicCloud", nameof(ArmEnvironment.AzurePublicCloud))]
+    [InlineData("AzureGovernment", nameof(ArmEnvironment.AzureGovernment))]
+    [InlineData("AzureChina", nameof(ArmEnvironment.AzureChina))]
+    [InlineData("azuregovernment", nameof(ArmEnvironment.AzureGovernment))]
     public async Task Cloud_word_sets_the_environment_of_the_sdk(string word, string expectedName)
     {
         // The SDK's environment is a struct and cannot be theory data, so a row names it.
@@ -264,7 +264,7 @@ public class OptionMappingTests
             },
         });
 
-        var exitCode = await environment.RunAsync("scan", "--quiet", "--cloud", "usgov", "--vault", "https://kv-qday-main.vault.azure.net");
+        var exitCode = await environment.RunAsync("scan", "--quiet", "--cloud", "AzureGovernment", "--vault", "https://kv-qday-main.vault.azure.net");
 
         Assert.Equal(ExitCodes.Failed, exitCode);
         var message = Assert.Single(environment.ErrorLines);
@@ -300,12 +300,20 @@ public class OptionMappingTests
     }
 
     [Theory]
-    [InlineData("Public", "https://login.microsoftonline.com/")]
-    [InlineData("UsGovernment", "https://login.microsoftonline.us/")]
-    [InlineData("China", "https://login.chinacloudapi.cn/")]
+    [InlineData(nameof(ArmEnvironment.AzurePublicCloud), "https://login.microsoftonline.com/")]
+    [InlineData(nameof(ArmEnvironment.AzureGovernment), "https://login.microsoftonline.us/")]
+    [InlineData(nameof(ArmEnvironment.AzureChina), "https://login.chinacloudapi.cn/")]
     public void Authority_host_is_the_one_of_the_cloud(string cloud, string expected)
     {
-        Assert.Equal(new Uri(expected), AzureOptionsFactory.AuthorityHost(Enum.Parse<CloudChoice>(cloud)));
+        // The SDK's environment is a struct and cannot be theory data, so a row names it.
+        var environment = cloud switch
+        {
+            nameof(ArmEnvironment.AzureGovernment) => ArmEnvironment.AzureGovernment,
+            nameof(ArmEnvironment.AzureChina) => ArmEnvironment.AzureChina,
+            _ => ArmEnvironment.AzurePublicCloud,
+        };
+
+        Assert.Equal(new Uri(expected), AzureOptionsFactory.AuthorityHost(environment));
     }
 
     [Fact]

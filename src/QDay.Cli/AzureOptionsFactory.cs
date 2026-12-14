@@ -36,7 +36,7 @@ internal static class AzureOptionsFactory
 
         var options = new AzureScanOptions
         {
-            ArmEnvironment = ToArmEnvironment(settings.Cloud),
+            ArmEnvironment = settings.Cloud,
             TenantId = settings.Tenant,
             Credential = CreateCredential(PlanCredential(settings, getEnvironmentVariable)),
         };
@@ -125,20 +125,10 @@ internal static class AzureOptionsFactory
         return string.IsNullOrWhiteSpace(clientId) ? null : clientId.Trim();
     }
 
-    // The one place where a word of the command line becomes the SDK's environment. The three are the built-in ones, for which QDay.Azure knows the vault suffix.
-    private static ArmEnvironment ToArmEnvironment(CloudChoice cloud) => cloud switch
-    {
-        CloudChoice.UsGovernment => ArmEnvironment.AzureGovernment,
-        CloudChoice.China => ArmEnvironment.AzureChina,
-        _ => ArmEnvironment.AzurePublicCloud,
-    };
-
-    internal static Uri AuthorityHost(CloudChoice cloud) => cloud switch
-    {
-        CloudChoice.UsGovernment => AzureAuthorityHosts.AzureGovernment,
-        CloudChoice.China => AzureAuthorityHosts.AzureChina,
-        _ => AzureAuthorityHosts.AzurePublicCloud,
-    };
+    internal static Uri AuthorityHost(ArmEnvironment cloud) =>
+        cloud == ArmEnvironment.AzureGovernment ? AzureAuthorityHosts.AzureGovernment
+        : cloud == ArmEnvironment.AzureChina ? AzureAuthorityHosts.AzureChina
+        : AzureAuthorityHosts.AzurePublicCloud;
 
     /// <summary>Creates the credential a plan describes, and does nothing else.</summary>
     /// <param name="plan">The plan.</param>
