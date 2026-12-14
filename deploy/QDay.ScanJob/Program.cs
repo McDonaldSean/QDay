@@ -49,8 +49,18 @@ builder.Services.AddSingleton<TokenCredential>(services => builder.Environment.I
 builder.AddAzureBlobServiceClient(ScanJobOptions.StorageConnectionName,
     configureClientBuilder: blobs => blobs.WithCredential(services => services.GetRequiredService<TokenCredential>()));
 
-builder.Services.AddQDay().AddAzure((services, options) =>
-    services.GetRequiredService<ScanJobSettings>().Apply(options, services.GetRequiredService<TokenCredential>()));
+// The scan reads the targets of the settings in their cloud, signed in with the credential above. No target means every
+// subscription the credential can see.
+builder.Services.AddQDay().AddAzure((services, azure) =>
+{
+    var settings = services.GetRequiredService<ScanJobSettings>();
+    azure.Credential = services.GetRequiredService<TokenCredential>();
+    azure.ArmEnvironment = settings.ArmEnvironment;
+    foreach (var target in settings.Targets)
+    {
+        azure.Targets.Add(target);
+    }
+});
 
 using var host = builder.Build();
 try
