@@ -64,22 +64,6 @@ internal sealed record ScanJobSettings(
             ReadCloud(options.Cloud));
     }
 
-    /// <summary>Sets what the Azure provider scans and how it signs in.</summary>
-    /// <param name="options">The options of the provider.</param>
-    /// <param name="credential">The credential.</param>
-    public void Apply(AzureScanOptions options, TokenCredential credential)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(credential);
-
-        options.ArmEnvironment = ArmEnvironment;
-        options.Credential = credential;
-        foreach (var target in Targets)
-        {
-            options.Targets.Add(target);
-        }
-    }
-
     internal static List<AzureScanTarget> ReadTargets(IReadOnlyList<string> subscriptions, IReadOnlyList<string> managementGroups)
     {
         // "all" says on purpose what an empty list also means, so that scanning everything is never an accident of a missing value.

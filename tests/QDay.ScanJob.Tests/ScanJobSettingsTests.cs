@@ -204,35 +204,4 @@ public class ScanJobSettingsTests
         Assert.Contains(failures, failure => failure.Contains("ContainerName", StringComparison.Ordinal));
         Assert.Contains(failures, failure => failure.Contains("Cloud", StringComparison.Ordinal));
     }
-
-    [Fact]
-    public void The_options_of_the_azure_provider_get_the_targets_the_cloud_and_the_credential()
-    {
-        var settings = Read(("QDay:ScanJob:Subscriptions", First), ("QDay:ScanJob:ManagementGroups", "mg-example"), ("QDay:ScanJob:Cloud", "AzureGovernment"));
-        var credential = new StubCredential();
-        var options = new AzureScanOptions();
-
-        settings.Apply(options, credential);
-
-        Assert.Equal([AzureScanTarget.Subscription(First), AzureScanTarget.ManagementGroup("mg-example")], options.Targets);
-        Assert.Equal(ArmEnvironment.AzureGovernment, options.ArmEnvironment);
-        Assert.Same(credential, options.Credential);
-    }
-
-    [Fact]
-    public void No_target_leaves_the_list_empty_which_the_provider_reads_as_every_subscription()
-    {
-        var options = new AzureScanOptions();
-
-        Read().Apply(options, new StubCredential());
-
-        Assert.Empty(options.Targets);
-    }
-
-    private sealed class StubCredential : TokenCredential
-    {
-        public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
 }
