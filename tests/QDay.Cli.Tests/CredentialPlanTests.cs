@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 using Azure.Identity;
+using Azure.ResourceManager;
 
 namespace QDay.Cli.Tests;
 
@@ -18,28 +19,35 @@ public class CredentialPlanTests
     private static readonly Uri GovernmentHost = new("https://login.microsoftonline.us/");
     private static readonly Uri ChinaHost = new("https://login.chinacloudapi.cn/");
 
-    private static Uri HostOf(CloudChoice cloud) => cloud switch
+    // The SDK's environment is a struct and cannot be theory data, so the cases are the names of its fields.
+    private static ArmEnvironment CloudOf(string name) => name switch
     {
-        CloudChoice.UsGovernment => GovernmentHost,
-        CloudChoice.China => ChinaHost,
+        nameof(ArmEnvironment.AzureGovernment) => ArmEnvironment.AzureGovernment,
+        nameof(ArmEnvironment.AzureChina) => ArmEnvironment.AzureChina,
+        _ => ArmEnvironment.AzurePublicCloud,
+    };
+
+    private static Uri HostOf(string name) => name switch
+    {
+        nameof(ArmEnvironment.AzureGovernment) => GovernmentHost,
+        nameof(ArmEnvironment.AzureChina) => ChinaHost,
         _ => PublicHost,
     };
 
     private static string? NoVariable(string name) => null;
 
-    // The enums are internal, so the cases are their names.
     public static TheoryData<string> Clouds => new()
     {
-        nameof(CloudChoice.Public),
-        nameof(CloudChoice.UsGovernment),
-        nameof(CloudChoice.China),
+        nameof(ArmEnvironment.AzurePublicCloud),
+        nameof(ArmEnvironment.AzureGovernment),
+        nameof(ArmEnvironment.AzureChina),
     };
 
     [Theory]
     [MemberData(nameof(Clouds))]
     public void Azure_cli_is_given_the_tenant_and_no_authority_host(string cloudName)
     {
-        var cloud = Enum.Parse<CloudChoice>(cloudName);
+        var cloud = CloudOf(cloudName);
         var without = AzureOptionsFactory.PlanCredential(new ScanSettings { Credential = CredentialChoice.AzureCli, Cloud = cloud }, NoVariable);
         var with = AzureOptionsFactory.PlanCredential(new ScanSettings { Credential = CredentialChoice.AzureCli, Cloud = cloud, Tenant = Tenant }, NoVariable);
 
@@ -51,31 +59,31 @@ public class CredentialPlanTests
     [MemberData(nameof(Clouds))]
     public void Environment_is_given_the_authority_host_of_the_cloud_and_no_tenant(string cloudName)
     {
-        var cloud = Enum.Parse<CloudChoice>(cloudName);
+        var cloud = CloudOf(cloudName);
         var without = AzureOptionsFactory.PlanCredential(new ScanSettings { Credential = CredentialChoice.Environment, Cloud = cloud }, NoVariable);
         var with = AzureOptionsFactory.PlanCredential(new ScanSettings { Credential = CredentialChoice.Environment, Cloud = cloud, Tenant = Tenant }, NoVariable);
 
-        Assert.Equal(new CredentialPlan(CredentialChoice.Environment, null, HostOf(cloud), null), without);
-        Assert.Equal(new CredentialPlan(CredentialChoice.Environment, null, HostOf(cloud), null), with);
+        Assert.Equal(new CredentialPlan(CredentialChoice.Environment, null, HostOf(cloudName), null), without);
+        Assert.Equal(new CredentialPlan(CredentialChoice.Environment, null, HostOf(cloudName), null), with);
     }
 
     [Theory]
     [MemberData(nameof(Clouds))]
     public void Workload_identity_is_given_the_authority_host_of_the_cloud_and_the_tenant(string cloudName)
     {
-        var cloud = Enum.Parse<CloudChoice>(cloudName);
+        var cloud = CloudOf(cloudName);
         var without = AzureOptionsFactory.PlanCredential(new ScanSettings { Credential = CredentialChoice.WorkloadIdentity, Cloud = cloud }, NoVariable);
         var with = AzureOptionsFactory.PlanCredential(new ScanSettings { Credential = CredentialChoice.WorkloadIdentity, Cloud = cloud, Tenant = Tenant }, NoVariable);
 
-        Assert.Equal(new CredentialPlan(CredentialChoice.WorkloadIdentity, null, HostOf(cloud), null), without);
-        Assert.Equal(new CredentialPlan(CredentialChoice.WorkloadIdentity, Tenant, HostOf(cloud), null), with);
+        Assert.Equal(new CredentialPlan(CredentialChoice.WorkloadIdentity, null, HostOf(cloudName), null), without);
+        Assert.Equal(new CredentialPlan(CredentialChoice.WorkloadIdentity, Tenant, HostOf(cloudName), null), with);
     }
 
     [Theory]
     [MemberData(nameof(Clouds))]
     public void Managed_identity_is_given_neither_a_tenant_nor_an_authority_host(string cloudName)
     {
-        var cloud = Enum.Parse<CloudChoice>(cloudName);
+        var cloud = CloudOf(cloudName);
         var plan = AzureOptionsFactory.PlanCredential(new ScanSettings { Credential = CredentialChoice.ManagedIdentity, Cloud = cloud, Tenant = Tenant }, NoVariable);
 
         Assert.Equal(new CredentialPlan(CredentialChoice.ManagedIdentity, null, null, null), plan);
@@ -85,7 +93,7 @@ public class CredentialPlanTests
     [MemberData(nameof(Clouds))]
     public void Default_is_given_nothing_because_the_provider_creates_the_credential(string cloudName)
     {
-        var cloud = Enum.Parse<CloudChoice>(cloudName);
+        var cloud = CloudOf(cloudName);
         var plan = AzureOptionsFactory.PlanCredential(new ScanSettings { Credential = CredentialChoice.Default, Cloud = cloud, Tenant = Tenant }, name => ClientId);
 
         Assert.Equal(new CredentialPlan(CredentialChoice.Default, null, null, null), plan);
@@ -183,7 +191,7 @@ public class CredentialPlanTests
     [MemberData(nameof(Clouds))]
     public void The_environment_options_hold_the_authority_host_of_the_plan(string cloudName)
     {
-        var host = HostOf(Enum.Parse<CloudChoice>(cloudName));
+        var host = HostOf(cloudName);
 
         var options = AzureOptionsFactory.EnvironmentOptions(new CredentialPlan(CredentialChoice.Environment, null, host, null));
 
@@ -194,7 +202,7 @@ public class CredentialPlanTests
     [MemberData(nameof(Clouds))]
     public void The_workload_options_hold_the_authority_host_and_the_tenant_of_the_plan(string cloudName)
     {
-        var host = HostOf(Enum.Parse<CloudChoice>(cloudName));
+        var host = HostOf(cloudName);
 
         var options = AzureOptionsFactory.WorkloadOptions(new CredentialPlan(CredentialChoice.WorkloadIdentity, Tenant, host, null));
 

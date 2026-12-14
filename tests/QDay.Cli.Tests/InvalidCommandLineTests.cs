@@ -13,7 +13,7 @@ public class InvalidCommandLineTests
         { ["scan", "--management-group", "not valid!"], "--management-group" },
         { ["scan", "--vault", "http://kv-qday-main.vault.azure.net"], "--vault" },
         { ["scan", "--vault", "not a uri"], "--vault" },
-        { ["scan", "--cloud", "mars"], "mars" },
+        { ["scan", "--cloud", "AzureGermany"], "AzureGermany" },
         { ["scan", "--credential", "magic"], "magic" },
         { ["scan", "--output", "pdf"], "pdf" },
         { ["scan", "--output", "csv,pdf"], "pdf" },
